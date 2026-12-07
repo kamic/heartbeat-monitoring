@@ -5,11 +5,15 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Application\Security\AuthorizationService;
+use App\Application\Service\Auth\AuthService;
+use App\Application\Service\Auth\RecoveryCodeService;
+use App\Application\Service\Auth\TotpService;
 use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
 use App\Application\Service\Setup\SetupService;
 use App\Config\BootstrapConfig;
+use App\Http\Controller\AuthController;
 use App\Http\Controller\SetupController;
 use App\Http\CookieHelper;
 use App\Http\HostPolicy;
@@ -172,6 +176,56 @@ final class ContainerFactory
                 $sessionService,
                 $cookieHelper,
                 $cfg,
+                $twig,
+            ),
+
+            TotpService::class => static fn (
+                EntityManagerInterface $em,
+                CryptoService $crypto,
+            ): TotpService => new TotpService($em, $crypto),
+
+            RecoveryCodeService::class => static fn (
+                EntityManagerInterface $em,
+                TokenGenerator $tokenGenerator,
+                PasswordService $passwordService,
+                AuditLogger $auditLogger,
+            ): RecoveryCodeService => new RecoveryCodeService($em, $tokenGenerator, $passwordService, $auditLogger),
+
+            AuthService::class => static fn (
+                EntityManagerInterface $em,
+                PasswordService $passwordService,
+                CryptoService $crypto,
+                TokenGenerator $tokenGenerator,
+                RateLimiterService $rateLimiter,
+                SessionService $sessionService,
+                SettingsService $settings,
+                TotpService $totpService,
+                RecoveryCodeService $recoveryCodeService,
+                AuditLogger $auditLogger,
+            ): AuthService => new AuthService(
+                $em,
+                $passwordService,
+                $crypto,
+                $tokenGenerator,
+                $rateLimiter,
+                $sessionService,
+                $settings,
+                $totpService,
+                $recoveryCodeService,
+                $auditLogger,
+            ),
+
+            AuthController::class => static fn (
+                AuthService $authService,
+                AuthorizationService $authorizationService,
+                SessionService $sessionService,
+                CookieHelper $cookieHelper,
+                TwigEnvironment $twig,
+            ): AuthController => new AuthController(
+                $authService,
+                $authorizationService,
+                $sessionService,
+                $cookieHelper,
                 $twig,
             ),
 

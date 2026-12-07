@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2-Faktor-Bestätigung – Heartbeat Monitoring</title>
+</head>
+<body>
+<main>
+    <h1>2-Faktor-Bestätigung</h1>
+    <p>Bitte den aktuellen 6-stelligen Code aus deiner Authenticator-App (TOTP) oder einen unbenutzten Einmal-Recovery-Code (<code>XXXXX-XXXXX</code>) eingeben.</p>
+
+    {% if error %}
+        <div role="alert">
+            <p>{{ error }}</p>
+        </div>
+    {% endif %}
+
+    <form method="post" action="/login/mfa">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+
+        <div>
+            <label for="code">Bestätigungscode oder Recovery-Code</label>
+            <input id="code" name="code" type="text" maxlength="24" autocomplete="one-time-code" required>
+        </div>
+
+        <button type="submit">Anmelden</button>
+    </form>
+
+    <p><a href="/login">Zurück zur Anmeldung</a></p>
+</main>
+</body>
+</html>

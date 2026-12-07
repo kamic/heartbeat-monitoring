@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Anmeldung – Heartbeat Monitoring</title>
+</head>
+<body>
+<main>
+    <h1>Anmeldung</h1>
+
+    {% if error %}
+        <div role="alert">
+            <p>{{ error }}</p>
+        </div>
+    {% endif %}
+
+    <form method="post" action="/login">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+
+        <div>
+            <label for="identifier">Benutzername oder E-Mail-Adresse</label>
+            <input id="identifier" name="identifier" type="text" maxlength="254" autocomplete="username" value="{{ identifier }}" required>
+        </div>
+
+        <div>
+            <label for="password">Passwort</label>
+            <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+        </div>
+
+        <button type="submit">Weiter</button>
+    </form>
+</main>
+</body>
+</html>

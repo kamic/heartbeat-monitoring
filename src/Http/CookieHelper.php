@@ -25,6 +25,12 @@ final readonly class CookieHelper
     public const string PROD_PRELOGIN_CSRF_COOKIE = '__Host-hb_csrf';
     public const string DEV_PRELOGIN_CSRF_COOKIE = 'hb_csrf_dev';
 
+    public const string PROD_MFA_PENDING_COOKIE = '__Host-hb_mfa_pending';
+    public const string DEV_MFA_PENDING_COOKIE = 'hb_mfa_pending_dev';
+
+    public const string PROD_TOTP_SETUP_COOKIE = '__Host-hb_totp_setup';
+    public const string DEV_TOTP_SETUP_COOKIE = 'hb_totp_setup_dev';
+
     public const string CLEAR_SITE_DATA_VALUE = '"cache", "cookies", "storage"';
 
     public function __construct(
@@ -44,6 +50,20 @@ final readonly class CookieHelper
         return $this->useSecureHostCookies()
             ? self::PROD_PRELOGIN_CSRF_COOKIE
             : self::DEV_PRELOGIN_CSRF_COOKIE;
+    }
+
+    public function getMfaPendingCookieName(): string
+    {
+        return $this->useSecureHostCookies()
+            ? self::PROD_MFA_PENDING_COOKIE
+            : self::DEV_MFA_PENDING_COOKIE;
+    }
+
+    public function getTotpSetupCookieName(): string
+    {
+        return $this->useSecureHostCookies()
+            ? self::PROD_TOTP_SETUP_COOKIE
+            : self::DEV_TOTP_SETUP_COOKIE;
     }
 
     public function useSecureHostCookies(): bool
@@ -91,6 +111,46 @@ final readonly class CookieHelper
         );
     }
 
+    public function buildMfaPendingCookieHeader(string $encryptedToken, int $maxAgeSeconds = 300): string
+    {
+        return $this->formatCookie(
+            name: $this->getMfaPendingCookieName(),
+            value: $encryptedToken,
+            maxAgeSeconds: max(0, $maxAgeSeconds),
+            expired: false,
+        );
+    }
+
+    public function buildExpiredMfaPendingCookieHeader(): string
+    {
+        return $this->formatCookie(
+            name: $this->getMfaPendingCookieName(),
+            value: '',
+            maxAgeSeconds: 0,
+            expired: true,
+        );
+    }
+
+    public function buildTotpSetupCookieHeader(string $encryptedToken, int $maxAgeSeconds = 600): string
+    {
+        return $this->formatCookie(
+            name: $this->getTotpSetupCookieName(),
+            value: $encryptedToken,
+            maxAgeSeconds: max(0, $maxAgeSeconds),
+            expired: false,
+        );
+    }
+
+    public function buildExpiredTotpSetupCookieHeader(): string
+    {
+        return $this->formatCookie(
+            name: $this->getTotpSetupCookieName(),
+            value: '',
+            maxAgeSeconds: 0,
+            expired: true,
+        );
+    }
+
     public function attachSessionCookie(
         ResponseInterface $response,
         CreatedSession $created,
@@ -98,7 +158,9 @@ final readonly class CookieHelper
     ): ResponseInterface {
         return $response
             ->withAddedHeader('Set-Cookie', $this->buildSessionCookieHeader($created->rawSessionToken, $maxAgeSeconds))
-            ->withAddedHeader('Set-Cookie', $this->buildExpiredPreLoginCsrfCookieHeader());
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredPreLoginCsrfCookieHeader())
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredMfaPendingCookieHeader())
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredTotpSetupCookieHeader());
     }
 
     /**
@@ -109,6 +171,8 @@ final readonly class CookieHelper
         return $response
             ->withAddedHeader('Set-Cookie', $this->buildExpiredSessionCookieHeader())
             ->withAddedHeader('Set-Cookie', $this->buildExpiredPreLoginCsrfCookieHeader())
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredMfaPendingCookieHeader())
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredTotpSetupCookieHeader())
             ->withHeader('Clear-Site-Data', self::CLEAR_SITE_DATA_VALUE);
     }
 

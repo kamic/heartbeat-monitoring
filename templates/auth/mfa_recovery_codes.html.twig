@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Einmal-Recovery-Codes – Heartbeat Monitoring</title>
+</head>
+<body>
+<main>
+    <h1>TOTP aktiviert – Einmal-Recovery-Codes sichern</h1>
+    <p>Diese 10 Notfall-Codes werden ausschließlich gehasht gespeichert und nur jetzt einmalig angezeigt. Jeder Code kann genau einmal als Ersatz für die Authenticator-App verwendet werden.</p>
+
+    <ul>
+        {% for code in recovery_codes %}
+            <li><code>{{ code }}</code></li>
+        {% endfor %}
+    </ul>
+
+    <p><a href="/">Weiter zum Dashboard</a></p>
+</main>
+</body>
+</html>

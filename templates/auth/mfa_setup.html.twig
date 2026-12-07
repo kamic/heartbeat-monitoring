@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>2-Faktor-Authentifizierung einrichten – Heartbeat Monitoring</title>
+</head>
+<body>
+<main>
+    <h1>2-Faktor-Authentifizierung (TOTP) einrichten</h1>
+    {% if is_onboarding %}
+        <p>Zur Einhaltung der Sicherheitsrichtlinie (OWASP ASVS Level 2) muss mindestens ein zweiter Faktor eingerichtet werden, bevor das Dashboard genutzt werden kann.</p>
+    {% endif %}
+
+    {% if error %}
+        <div role="alert">
+            <p>{{ error }}</p>
+        </div>
+    {% endif %}
+
+    {% if qr_code_data_uri %}
+        <section aria-labelledby="qr-heading">
+            <h2 id="qr-heading">1. QR-Code mit deiner Authenticator-App scannen</h2>
+            <p>Der QR-Code wird vollständig lokal auf dem Server generiert (kein externer Dienst).</p>
+            <img src="{{ qr_code_data_uri }}" alt="TOTP QR-Code zur Einrichtung">
+            <p>Manueller Einrichtungsschlüssel (Base32): <code>{{ secret }}</code></p>
+        </section>
+    {% endif %}
+
+    <section aria-labelledby="verify-heading">
+        <h2 id="verify-heading">2. Aktuellen 6-stelligen Code bestätigen</h2>
+        <form method="post" action="/mfa/setup/totp">
+            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+
+            <div>
+                <label for="code">6-stelliger Bestätigungscode</label>
+                <input id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
+            </div>
+
+            <button type="submit">TOTP aktivieren &amp; Recovery-Codes erzeugen</button>
+        </form>
+    </section>
+
+    <form method="post" action="/logout">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <button type="submit">Abmelden</button>
+    </form>
+</main>
+</body>
+</html>
