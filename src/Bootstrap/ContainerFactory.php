@@ -6,6 +6,7 @@ namespace App\Bootstrap;
 
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Auth\AuthService;
+use App\Application\Service\Auth\PasskeyService;
 use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
 use App\Application\Service\RateLimiterService;
@@ -14,6 +15,7 @@ use App\Application\Service\SettingsService;
 use App\Application\Service\Setup\SetupService;
 use App\Config\BootstrapConfig;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\PasskeyController;
 use App\Http\Controller\SetupController;
 use App\Http\CookieHelper;
 use App\Http\HostPolicy;
@@ -227,6 +229,42 @@ final class ContainerFactory
                 $sessionService,
                 $cookieHelper,
                 $twig,
+            ),
+
+            PasskeyService::class => static fn (
+                BootstrapConfig $cfg,
+                EntityManagerInterface $em,
+                CryptoService $crypto,
+                TokenGenerator $tokenGenerator,
+                SettingsService $settings,
+                SessionService $sessionService,
+                RecoveryCodeService $recoveryCodeService,
+                RateLimiterService $rateLimiter,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): PasskeyService => new PasskeyService(
+                $cfg,
+                $em,
+                $crypto,
+                $tokenGenerator,
+                $settings,
+                $sessionService,
+                $recoveryCodeService,
+                $rateLimiter,
+                $authorizationService,
+                $auditLogger,
+            ),
+
+            PasskeyController::class => static fn (
+                PasskeyService $passkeyService,
+                AuthService $authService,
+                SessionService $sessionService,
+                CookieHelper $cookieHelper,
+            ): PasskeyController => new PasskeyController(
+                $passkeyService,
+                $authService,
+                $sessionService,
+                $cookieHelper,
             ),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),

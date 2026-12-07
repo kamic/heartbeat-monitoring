@@ -31,6 +31,9 @@ final readonly class CookieHelper
     public const string PROD_TOTP_SETUP_COOKIE = '__Host-hb_totp_setup';
     public const string DEV_TOTP_SETUP_COOKIE = 'hb_totp_setup_dev';
 
+    public const string PROD_WEBAUTHN_CHALLENGE_COOKIE = '__Host-hb_webauthn_challenge';
+    public const string DEV_WEBAUTHN_CHALLENGE_COOKIE = 'hb_webauthn_challenge_dev';
+
     public const string CLEAR_SITE_DATA_VALUE = '"cache", "cookies", "storage"';
 
     public function __construct(
@@ -64,6 +67,13 @@ final readonly class CookieHelper
         return $this->useSecureHostCookies()
             ? self::PROD_TOTP_SETUP_COOKIE
             : self::DEV_TOTP_SETUP_COOKIE;
+    }
+
+    public function getWebAuthnChallengeCookieName(): string
+    {
+        return $this->useSecureHostCookies()
+            ? self::PROD_WEBAUTHN_CHALLENGE_COOKIE
+            : self::DEV_WEBAUTHN_CHALLENGE_COOKIE;
     }
 
     public function useSecureHostCookies(): bool
@@ -151,6 +161,26 @@ final readonly class CookieHelper
         );
     }
 
+    public function buildWebAuthnChallengeCookieHeader(string $encryptedToken, int $maxAgeSeconds = 300): string
+    {
+        return $this->formatCookie(
+            name: $this->getWebAuthnChallengeCookieName(),
+            value: $encryptedToken,
+            maxAgeSeconds: max(0, $maxAgeSeconds),
+            expired: false,
+        );
+    }
+
+    public function buildExpiredWebAuthnChallengeCookieHeader(): string
+    {
+        return $this->formatCookie(
+            name: $this->getWebAuthnChallengeCookieName(),
+            value: '',
+            maxAgeSeconds: 0,
+            expired: true,
+        );
+    }
+
     public function attachSessionCookie(
         ResponseInterface $response,
         CreatedSession $created,
@@ -160,7 +190,8 @@ final readonly class CookieHelper
             ->withAddedHeader('Set-Cookie', $this->buildSessionCookieHeader($created->rawSessionToken, $maxAgeSeconds))
             ->withAddedHeader('Set-Cookie', $this->buildExpiredPreLoginCsrfCookieHeader())
             ->withAddedHeader('Set-Cookie', $this->buildExpiredMfaPendingCookieHeader())
-            ->withAddedHeader('Set-Cookie', $this->buildExpiredTotpSetupCookieHeader());
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredTotpSetupCookieHeader())
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredWebAuthnChallengeCookieHeader());
     }
 
     /**
@@ -173,6 +204,7 @@ final readonly class CookieHelper
             ->withAddedHeader('Set-Cookie', $this->buildExpiredPreLoginCsrfCookieHeader())
             ->withAddedHeader('Set-Cookie', $this->buildExpiredMfaPendingCookieHeader())
             ->withAddedHeader('Set-Cookie', $this->buildExpiredTotpSetupCookieHeader())
+            ->withAddedHeader('Set-Cookie', $this->buildExpiredWebAuthnChallengeCookieHeader())
             ->withHeader('Clear-Site-Data', self::CLEAR_SITE_DATA_VALUE);
     }
 

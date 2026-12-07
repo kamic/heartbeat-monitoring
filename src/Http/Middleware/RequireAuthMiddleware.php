@@ -25,6 +25,7 @@ final readonly class RequireAuthMiddleware implements MiddlewareInterface
      */
     private const array MFA_ONBOARDING_ALLOWED_PREFIXES = [
         '/mfa/setup',
+        '/passkeys/register',
         '/logout',
     ];
 

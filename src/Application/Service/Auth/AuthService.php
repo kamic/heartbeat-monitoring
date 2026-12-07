@@ -430,6 +430,11 @@ final readonly class AuthService
         return $this->resolvePendingMfaUser($pendingMfaToken, $this->toUtc($now)) instanceof User;
     }
 
+    public function getPendingMfaUser(string $pendingMfaToken, ?DateTimeImmutable $now = null): ?User
+    {
+        return $this->resolvePendingMfaUser($pendingMfaToken, $this->toUtc($now));
+    }
+
     private function findUserByIdentifier(string $normalizedIdentifier): ?User
     {
         $user = $this->entityManager->getRepository(User::class)->findOneBy(['username' => $normalizedIdentifier]);
