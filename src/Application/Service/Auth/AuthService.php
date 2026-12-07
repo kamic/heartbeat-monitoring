@@ -435,6 +435,100 @@ final readonly class AuthService
         return $this->resolvePendingMfaUser($pendingMfaToken, $this->toUtc($now));
     }
 
+    /**
+     * Führt eine erneute Authentifizierung für sensible Kontoaktionen durch (ASVS V7.5.1 / V7.5.2).
+     *
+     * Prüft aktuelles Passwort (+ TOTP-Code, sofern TOTP aktiviert ist) unter Rate-Limiting
+     * und regeneriert die Session-ID mit frischem `reauthenticatedAt`-Zeitstempel (ASVS V7.2.4).
+     */
+    public function reauthenticate(
+        User $user,
+        UserSession $currentSession,
+        string $password,
+        ?string $totpCode,
+        string $ipAddress,
+        string $userAgent,
+        ?DateTimeImmutable $now = null,
+    ): AuthResult {
+        $utcNow = $this->toUtc($now);
+        $ipBucket = $this->ipLoginBucket($ipAddress);
+        $userBucket = $this->userIpLoginBucket($user->getUsername(), $ipAddress);
+
+        $ipCheck = $this->rateLimiter->check($ipBucket, $utcNow);
+        if (!$ipCheck->allowed) {
+            return $this->rateLimitedResponse($ipAddress, $ipCheck->retryAfterSeconds, 'reauth_ip_limit', $user->getId(), $utcNow);
+        }
+
+        $userCheck = $this->rateLimiter->check($userBucket, $utcNow);
+        if (!$userCheck->allowed) {
+            return $this->rateLimitedResponse($ipAddress, $userCheck->retryAfterSeconds, 'reauth_user_backoff', $user->getId(), $utcNow);
+        }
+
+        $passwordOk = $password !== '' && $this->passwordService->verify($password, $user->getPasswordHash());
+        $secondFactorOk = true;
+
+        if ($passwordOk && $user->isTotpEnabled()) {
+            $secondFactorOk = is_string($totpCode)
+                && $totpCode !== ''
+                && $this->totpService->verifyAndConsumeForUser($user, $totpCode, $utcNow);
+        }
+
+        if (!$passwordOk || !$secondFactorOk) {
+            $ipRes = $this->rateLimiter->consume($ipBucket, self::IP_MAX_FAILURES_PER_WINDOW, self::IP_WINDOW_SECONDS, null, $utcNow);
+            $userRes = $this->rateLimiter->recordFailure($userBucket, self::USER_IP_BACKOFF_THRESHOLD, self::IP_WINDOW_SECONDS, RateLimiterService::DEFAULT_LOGIN_BACKOFF_SECONDS, $utcNow);
+
+            $this->auditLogger->log(
+                eventType: 'auth.reauth.failed',
+                severity: AuditSeverity::Warning,
+                actorUserId: $user->getId(),
+                ipAddress: $ipAddress,
+                targetType: 'user',
+                targetId: $user->getId() !== null ? (string) $user->getId() : null,
+                details: ['reason' => !$passwordOk ? 'invalid_password' : 'invalid_totp'],
+                occurredAt: $utcNow,
+            );
+
+            if (!$ipRes->allowed || !$userRes->allowed) {
+                return new AuthResult(
+                    status: AuthResult::STATUS_RATE_LIMITED,
+                    retryAfterSeconds: !$ipRes->allowed ? $ipRes->retryAfterSeconds : $userRes->retryAfterSeconds,
+                    errorMessage: 'Zu viele fehlgeschlagene Bestätigungsversuche. Bitte kurz warten.',
+                );
+            }
+
+            return new AuthResult(
+                status: AuthResult::STATUS_INVALID_CREDENTIALS,
+                errorMessage: 'Erneute Authentifizierung fehlgeschlagen.',
+            );
+        }
+
+        $this->rateLimiter->reset($userBucket);
+        $regenerated = $this->sessionService->regenerateSession(
+            $currentSession,
+            $ipAddress,
+            $userAgent,
+            true,
+            $utcNow,
+        );
+
+        $this->auditLogger->log(
+            eventType: 'auth.reauth.success',
+            severity: AuditSeverity::Info,
+            actorUserId: $user->getId(),
+            ipAddress: $ipAddress,
+            targetType: 'user',
+            targetId: $user->getId() !== null ? (string) $user->getId() : null,
+            details: ['factor' => $user->isTotpEnabled() ? 'password+totp' : 'password'],
+            occurredAt: $utcNow,
+        );
+
+        return new AuthResult(
+            status: AuthResult::STATUS_AUTHENTICATED,
+            createdSession: $regenerated,
+            factorUsed: $user->isTotpEnabled() ? 'password+totp' : 'password',
+        );
+    }
+
     private function findUserByIdentifier(string $normalizedIdentifier): ?User
     {
         $user = $this->entityManager->getRepository(User::class)->findOneBy(['username' => $normalizedIdentifier]);

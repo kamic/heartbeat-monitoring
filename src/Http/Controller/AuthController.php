@@ -324,6 +324,99 @@ final readonly class AuthController
         return $response->withStatus(302)->withHeader('Location', '/login');
     }
 
+    public function showReauth(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$user instanceof User) {
+            return $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        $query = $request->getQueryParams();
+        $returnPath = $this->sanitizeRelativeReturnPath(is_string($query['return'] ?? null) ? $query['return'] : '/');
+
+        $html = $this->twig->render('auth/reauth.html.twig', [
+            'csrf_token' => $this->getCsrfToken($request),
+            'error' => null,
+            'return_path' => $returnPath,
+            'totp_enabled' => $user->isTotpEnabled(),
+        ]);
+
+        $response = $response->withHeader('Content-Type', 'text/html; charset=UTF-8');
+        $response->getBody()->write($html);
+
+        return $response;
+    }
+
+    public function reauth(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $user = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$user instanceof User || !$session instanceof UserSession) {
+            return $response->withStatus(401);
+        }
+
+        $input = $this->extractBodyFields($request, ['password', 'code', 'return']);
+        $password = is_string($input['password'] ?? null) ? $input['password'] : '';
+        $code = is_string($input['code'] ?? null) ? $input['code'] : null;
+        $returnPath = $this->sanitizeRelativeReturnPath(is_string($input['return'] ?? null) ? $input['return'] : '/');
+
+        $result = $this->authService->reauthenticate(
+            user: $user,
+            currentSession: $session,
+            password: $password,
+            totpCode: $code,
+            ipAddress: $this->getRemoteIp($request),
+            userAgent: $request->getHeaderLine('User-Agent'),
+        );
+
+        if ($result->status === AuthResult::STATUS_RATE_LIMITED) {
+            return $this->respondError(
+                $request,
+                $response,
+                429,
+                $result->errorMessage ?? 'Zu viele Versuche.',
+                'auth/reauth.html.twig',
+                ['return_path' => $returnPath, 'totp_enabled' => $user->isTotpEnabled()],
+                ['Retry-After' => (string) max(1, $result->retryAfterSeconds)],
+            );
+        }
+
+        if ($result->status === AuthResult::STATUS_AUTHENTICATED && $result->createdSession !== null) {
+            $response = $this->cookieHelper->attachSessionCookie(
+                $response,
+                $result->createdSession,
+                $this->sessionService->getAbsoluteTimeoutSeconds(),
+            );
+
+            if ($this->wantsJson($request)) {
+                return $this->jsonResponse($response, 200, [
+                    'status' => 'reauthenticated',
+                    'return_path' => $returnPath,
+                ]);
+            }
+
+            return $response->withStatus(302)->withHeader('Location', $returnPath);
+        }
+
+        return $this->respondError(
+            $request,
+            $response,
+            401,
+            $result->errorMessage ?? 'Erneute Authentifizierung fehlgeschlagen.',
+            'auth/reauth.html.twig',
+            ['return_path' => $returnPath, 'totp_enabled' => $user->isTotpEnabled()],
+        );
+    }
+
+    private function sanitizeRelativeReturnPath(string $path): string
+    {
+        if (preg_match('#^/(?!/)[A-Za-z0-9/_\-.]*$#', $path) === 1) {
+            return $path;
+        }
+
+        return '/';
+    }
+
     /**
      * @param list<string> $allowedFields
      *

@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Identität bestätigen – Heartbeat Monitoring</title>
+</head>
+<body>
+<main>
+    <h1>Identität erneut bestätigen</h1>
+    <p>Für diese sicherheitsrelevante Aktion ist eine frische Authentifizierung erforderlich (maximal 10 Minuten alt).</p>
+
+    {% if error %}
+        <div role="alert">
+            <p>{{ error }}</p>
+        </div>
+    {% endif %}
+
+    <form method="post" action="/reauth">
+        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        <input type="hidden" name="return" value="{{ return_path }}">
+
+        <div>
+            <label for="password">Aktuelles Passwort</label>
+            <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+        </div>
+
+        {% if totp_enabled %}
+            <div>
+                <label for="code">6-stelliger TOTP-Code</label>
+                <input id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
+            </div>
+        {% endif %}
+
+        <button type="submit">Bestätigen &amp; fortfahren</button>
+    </form>
+</main>
+</body>
+</html>

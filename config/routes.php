@@ -2,10 +2,13 @@
 
 declare(strict_types=1);
 
+use App\Http\Controller\AccountController;
+use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\SetupController;
 use App\Http\Middleware\CsrfMiddleware;
+use App\Http\Middleware\RequireAdminMiddleware;
 use App\Http\Middleware\RequireAuthMiddleware;
 use App\Http\Middleware\RequireRecentAuthMiddleware;
 use App\Http\Middleware\SessionMiddleware;
@@ -39,9 +42,11 @@ return static function (App $app): void {
         $ui->post('/login/mfa/passkey/options', [PasskeyController::class, 'beginSecondFactor']);
         $ui->post('/login/mfa/passkey/verify', [PasskeyController::class, 'completeSecondFactor']);
 
-        // Authentifizierte UI-Routen (inkl. zwingendem Erst-MFA-Onboarding & Logout)
+        // Authentifizierte UI-Routen (inkl. zwingendem Erst-MFA-Onboarding, Re-Auth & Logout)
         $ui->group('', function (RouteCollectorProxy $auth): void {
             $auth->post('/logout', [AuthController::class, 'logout']);
+            $auth->get('/reauth', [AuthController::class, 'showReauth']);
+            $auth->post('/reauth', [AuthController::class, 'reauth']);
             $auth->get('/mfa/setup', [AuthController::class, 'showMfaSetup']);
             $auth->post('/mfa/setup/totp', [AuthController::class, 'completeTotpSetup']);
 
@@ -54,6 +59,32 @@ return static function (App $app): void {
                 ->add(RequireRecentAuthMiddleware::class);
             $auth->post('/passkeys/{id:[0-9]+}/delete', [PasskeyController::class, 'delete'])
                 ->add(RequireRecentAuthMiddleware::class);
+
+            // Konto-Selbstverwaltung (T2.6)
+            $auth->get('/account/sessions', [AccountController::class, 'listSessions']);
+            $auth->post('/account/notifications', [AccountController::class, 'updateNotifications']);
+            $auth->post('/account/password', [AccountController::class, 'changePassword'])
+                ->add(RequireRecentAuthMiddleware::class);
+            $auth->post('/account/email', [AccountController::class, 'changeEmail'])
+                ->add(RequireRecentAuthMiddleware::class);
+            $auth->post('/account/mfa/totp/disable', [AccountController::class, 'disableTotp'])
+                ->add(RequireRecentAuthMiddleware::class);
+            $auth->post('/account/sessions/{id:[0-9a-f]{64}}/revoke', [AccountController::class, 'revokeSession'])
+                ->add(RequireRecentAuthMiddleware::class);
+            $auth->post('/account/sessions/revoke-others', [AccountController::class, 'revokeOtherSessions'])
+                ->add(RequireRecentAuthMiddleware::class);
+
+            // Administrative Benutzer- & Session-Verwaltung (T2.6)
+            $auth->group('/admin', function (RouteCollectorProxy $admin): void {
+                $admin->get('/users', [AdminUserController::class, 'listUsers']);
+                $admin->post('/users', [AdminUserController::class, 'createUser']);
+                $admin->post('/users/{id:[0-9]+}', [AdminUserController::class, 'updateUser']);
+                $admin->post('/users/{id:[0-9]+}/deactivate', [AdminUserController::class, 'deactivateUser']);
+                $admin->post('/users/{id:[0-9]+}/delete', [AdminUserController::class, 'deleteUser']);
+                $admin->post('/users/{id:[0-9]+}/sessions/revoke', [AdminUserController::class, 'revokeUserSessions']);
+                $admin->post('/sessions/revoke-all', [AdminUserController::class, 'revokeAllSessionsGlobal'])
+                    ->add(RequireRecentAuthMiddleware::class);
+            })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })
         ->add(CsrfMiddleware::class)

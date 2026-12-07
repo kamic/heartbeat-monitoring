@@ -5,6 +5,8 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Application\Security\AuthorizationService;
+use App\Application\Service\Account\AccountService;
+use App\Application\Service\Account\UserManagementService;
 use App\Application\Service\Auth\AuthService;
 use App\Application\Service\Auth\PasskeyService;
 use App\Application\Service\Auth\RecoveryCodeService;
@@ -14,6 +16,8 @@ use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
 use App\Application\Service\Setup\SetupService;
 use App\Config\BootstrapConfig;
+use App\Http\Controller\AccountController;
+use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\SetupController;
@@ -265,6 +269,58 @@ final class ContainerFactory
                 $authService,
                 $sessionService,
                 $cookieHelper,
+            ),
+
+            AccountService::class => static fn (
+                EntityManagerInterface $em,
+                PasswordService $passwordService,
+                SessionService $sessionService,
+                SettingsService $settings,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): AccountService => new AccountService(
+                $em,
+                $passwordService,
+                $sessionService,
+                $settings,
+                $authorizationService,
+                $auditLogger,
+            ),
+
+            UserManagementService::class => static fn (
+                EntityManagerInterface $em,
+                AuthorizationService $authorizationService,
+                PasswordService $passwordService,
+                SessionService $sessionService,
+                SettingsService $settings,
+                AuditLogger $auditLogger,
+            ): UserManagementService => new UserManagementService(
+                $em,
+                $authorizationService,
+                $passwordService,
+                $sessionService,
+                $settings,
+                $auditLogger,
+            ),
+
+            AccountController::class => static fn (
+                AccountService $accountService,
+                AuthorizationService $authorizationService,
+                SessionService $sessionService,
+                CookieHelper $cookieHelper,
+            ): AccountController => new AccountController(
+                $accountService,
+                $authorizationService,
+                $sessionService,
+                $cookieHelper,
+            ),
+
+            AdminUserController::class => static fn (
+                UserManagementService $userManagementService,
+                AuthorizationService $authorizationService,
+            ): AdminUserController => new AdminUserController(
+                $userManagementService,
+                $authorizationService,
             ),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
