@@ -1,0 +1,69 @@
+# ==============================================================================
+# Vorlage: Dedizierte UI-/Admin-Subdomain (getrenntes DocumentRoot)
+# ==============================================================================
+# Beispiel: https://ops-example.deinedomain.at
+# OWASP ASVS 5.0.0: V3.4.1–V3.4.6, V3.5.4, V4.1.1, V4.1.2, V13.4.1–V13.4.5
+# ==============================================================================
+
+Options -Indexes -MultiViews
+AddDefaultCharset UTF-8
+
+<FilesMatch "(^\.|(\.(bak|conf|dist|env|example|htpasswd|ini|key|log|neon|pem|phar|sh|sql|sqlite|sqlite3|xml|yaml|yml)$))">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Optionaler vorgelagerter Basisschutz (.htpasswd) NUR auf der UI-Subdomain (ADR-03).
+# Passwortdatei außerhalb des Webroots anlegen (`htpasswd -cB /pfad/.htpasswd benutzer`).
+# <If "%{REQUEST_URI} !~ m#^/\.well-known/acme-challenge/#">
+#     AuthType Basic
+#     AuthName "Heartbeat Monitoring"
+#     AuthUserFile /home/.sites/DEINE_SITE/heartbeat-monitoring/config/.htpasswd
+#     Require valid-user
+# </If>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # ASVS V13.4.4: TRACE und TRACK ablehnen
+    RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)$ [NC]
+    RewriteRule ^ - [R=405,L]
+
+    # ASVS V13.4.1: Dotfiles/.git/.env sperren (ACME-Challenge ausnehmen)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule "(^|/)\." - [F,L]
+
+    # ASVS V4.1.2: Automatischer HTTP→HTTPS-Redirect für die Browser-UI
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ https://ops-example.deinedomain.at%{REQUEST_URI} [R=301,L,NE]
+
+    # ASVS V3.5.4: Ping-/Cron-Routen auf der UI-Subdomain bereits im Apache blockieren
+    RewriteRule ^(ping|api|webhook|cron)(/|$) - [R=404,L,NC]
+
+    # Slim 4 Front-Controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always setifempty X-Content-Type-Options "nosniff"
+    Header always setifempty Referrer-Policy "no-referrer"
+    Header always setifempty X-Frame-Options "DENY"
+    Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+    Header always setifempty Cross-Origin-Opener-Policy "same-origin"
+    Header always setifempty Cross-Origin-Resource-Policy "same-origin"
+    Header always setifempty Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'; upgrade-insecure-requests"
+
+    <FilesMatch "\.(css|js|svg|png|ico|woff2)$">
+        Header set Cache-Control "public, max-age=86400"
+    </FilesMatch>
+</IfModule>

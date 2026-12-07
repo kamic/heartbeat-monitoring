@@ -48,6 +48,11 @@ final readonly class BootstrapConfig
         if ($uiHost === '' || $pingHost === '') {
             throw new InvalidArgumentException('UI-Host und Ping-Host müssen konfiguriert sein.');
         }
+
+        // OWASP ASVS 5.0.0 V3.5.4: Im 2-Subdomain-Betrieb müssen UI- und Ping-Host zwingend getrennt sein.
+        if (!$singleHostMode && $uiHost === $pingHost) {
+            throw new InvalidArgumentException('Im 2-Subdomain-Betrieb müssen UI-Host und Ping-Host unterschiedlich sein.');
+        }
     }
 
     /**

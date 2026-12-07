@@ -1,0 +1,86 @@
+# ==============================================================================
+# Vorlage: 2-Subdomain-Betrieb mit GEMEINSAMEM DocumentRoot (`public/`)
+# ==============================================================================
+# Einsatzszenario (z. B. World4You):
+#   - UI-Subdomain:   ops-example.deinedomain.at  -> zeigt auf `public/`
+#   - Ping-Subdomain: hb.deinedomain.at           -> zeigt auf `public/`
+#
+# Einrichtung:
+#   1. Ersetze `ops-example\.deinedomain\.at` (und Hostnamen) durch deine echte UI-Subdomain.
+#   2. Ersetze `hb\.deinedomain\.at` durch deine echte Ping-/Cron-Subdomain.
+#   3. Optional: Aktiviere den `.htpasswd`-Block NUR für die UI-Subdomain
+#      (Passwortdatei außerhalb von `public/` anlegen: `htpasswd -cB /pfad/.htpasswd admin`).
+#   4. Als `public/.htaccess` auf dem Zielserver ablegen.
+# ==============================================================================
+
+Options -Indexes -MultiViews
+AddDefaultCharset UTF-8
+
+<FilesMatch "(^\.|(\.(bak|conf|dist|env|example|htpasswd|ini|key|log|neon|pem|phar|sh|sql|sqlite|sqlite3|xml|yaml|yml)$))">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+# Optionaler zusätzlicher Basisschutz (.htpasswd) AUSSCHLIESSLICH auf der UI-Subdomain (ADR-03).
+# Die Ping-/Cron-Subdomain sowie Let's-Encrypt-Challenges bleiben davon unberührt!
+# <If "%{HTTP_HOST} =~ /^ops-example\.deinedomain\.at$/i && %{REQUEST_URI} !~ m#^/\.well-known/acme-challenge/#">
+#     AuthType Basic
+#     AuthName "Heartbeat Monitoring"
+#     AuthUserFile /home/.sites/DEINE_SITE/heartbeat-monitoring/config/.htpasswd
+#     Require valid-user
+# </If>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # ASVS V13.4.4: TRACE und TRACK ablehnen
+    RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)$ [NC]
+    RewriteRule ^ - [R=405,L]
+
+    # ASVS V13.4.1: Dotfiles/.git/.env sperren (ACME-Challenge ausnehmen)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule "(^|/)\." - [F,L]
+
+    # Authorization-Header an PHP weiterreichen
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # ASVS V4.1.2: HTTP→HTTPS-Redirect AUSSCHLIESSLICH für die UI-Subdomain!
+    # Unverschlüsselte Anfragen an die Ping-/Cron-Subdomain (`hb.deinedomain.at`)
+    # werden bewusst NICHT umgeleitet, sondern laufen in `HostIsolationMiddleware`
+    # und erhalten dort HTTP 426 Upgrade Required.
+    RewriteCond %{HTTPS} !=on
+    RewriteCond %{HTTP_HOST} ^ops-example\.deinedomain\.at$ [NC]
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ https://ops-example.deinedomain.at%{REQUEST_URI} [R=301,L,NE]
+
+    # Defense-in-Depth (ASVS V3.5.4): Maschinen-Routen auf UI-Subdomain direkt mit 404 abweisen
+    RewriteCond %{HTTP_HOST} ^ops-example\.deinedomain\.at$ [NC]
+    RewriteRule ^(ping|api|webhook|cron)(/|$) - [R=404,L,NC]
+
+    # Slim 4 Front-Controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always setifempty X-Content-Type-Options "nosniff"
+    Header always setifempty Referrer-Policy "no-referrer"
+    Header always setifempty X-Frame-Options "DENY"
+    Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+    Header always setifempty Cross-Origin-Opener-Policy "same-origin"
+    Header always setifempty Cross-Origin-Resource-Policy "same-origin"
+    Header always setifempty Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'"
+
+    <FilesMatch "\.(css|js|svg|png|ico|woff2)$">
+        Header set Cache-Control "public, max-age=86400"
+    </FilesMatch>
+</IfModule>

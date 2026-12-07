@@ -1,0 +1,63 @@
+# ==============================================================================
+# Vorlage: Dedizierte Ping-/Cron-Subdomain (getrenntes DocumentRoot)
+# ==============================================================================
+# Beispiel: https://hb.deinedomain.at
+# OWASP ASVS 5.0.0: V3.4.1–V3.4.6, V3.5.4, V4.1.1, V4.1.2, V13.4.1–V13.4.5
+#
+# WICHTIG:
+# - KEIN automatischer HTTP→HTTPS-Redirect (ASVS V4.1.2)! Klartext-Pings werden
+#   von `HostIsolationMiddleware` hart mit HTTP 426 Upgrade Required abgelehnt.
+# - KEINE `.htpasswd`-Authentifizierung auf dieser Subdomain, damit externe
+#   Clients (Home Assistant, NAS, cron-job.org) ungehindert pingen können.
+# ==============================================================================
+
+Options -Indexes -MultiViews
+AddDefaultCharset UTF-8
+
+<FilesMatch "(^\.|(\.(bak|conf|dist|env|example|htpasswd|ini|key|log|neon|pem|phar|sh|sql|sqlite|sqlite3|xml|yaml|yml)$))">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # ASVS V13.4.4: TRACE und TRACK ablehnen
+    RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)$ [NC]
+    RewriteRule ^ - [R=405,L]
+
+    # ASVS V13.4.1: Dotfiles/.git/.env sperren (ACME-Challenge ausnehmen)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule "(^|/)\." - [F,L]
+
+    # Authorization-Header für PHP-FPM/FastCGI erhalten (Bearer-Auth für /cron/run & /api/v1/heartbeat)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # ASVS V3.5.4: Ausschließlich Ping-, API-, Webhook- und Cron-Routen zulassen
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteCond %{REQUEST_URI} !^/(ping|api|webhook|cron)(/|$) [NC]
+    RewriteRule ^ - [R=404,L]
+
+    # Slim 4 Front-Controller (kein Zugriff auf statische UI-Assets über Ping-Subdomain)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    Header always unset X-Powered-By
+    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always setifempty X-Content-Type-Options "nosniff"
+    Header always setifempty Referrer-Policy "no-referrer"
+    Header always setifempty X-Frame-Options "DENY"
+    Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+    Header always setifempty Cross-Origin-Opener-Policy "same-origin"
+    Header always setifempty Cross-Origin-Resource-Policy "same-origin"
+    Header always setifempty Content-Security-Policy "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+    Header always setifempty Cache-Control "no-store"
+</IfModule>

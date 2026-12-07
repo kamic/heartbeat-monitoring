@@ -1,0 +1,77 @@
+# ==============================================================================
+# Heartbeat Monitoring – Apache Härtung & Front-Controller (public/.htaccess)
+# ==============================================================================
+# OWASP ASVS 5.0.0: V3.4.1–V3.4.6, V4.1.1, V4.1.2, V13.4.1–V13.4.5
+#
+# Hinweis für den 2-Subdomain-Produktivbetrieb (World4You):
+# Fertige Vorlagen inkl. UI-HTTPS-Redirect & optionaler .htpasswd-Schicht nur
+# auf der UI-Subdomain liegen in `config/htaccess/`.
+# ==============================================================================
+
+# ASVS V13.4.3: Verzeichnis-Listing und Content-Negotiation deaktivieren
+Options -Indexes -MultiViews
+
+# ASVS V4.1.1: Sichere Standard-Zeichenkodierung UTF-8
+AddDefaultCharset UTF-8
+
+# ASVS V13.4.1 / V13.4.5: Versteckte Dateien, Backups, Konfigurationen & Logs sperren
+<FilesMatch "(^\.|(\.(bak|conf|dist|env|example|htpasswd|ini|key|log|neon|pem|phar|sh|sql|sqlite|sqlite3|xml|yaml|yml)$))">
+    <IfModule mod_authz_core.c>
+        Require all denied
+    </IfModule>
+    <IfModule !mod_authz_core.c>
+        Order allow,deny
+        Deny from all
+    </IfModule>
+</FilesMatch>
+
+<IfModule mod_rewrite.c>
+    RewriteEngine On
+
+    # ASVS V13.4.4: HTTP TRACE und TRACK konsequent ablehnen
+    RewriteCond %{REQUEST_METHOD} ^(TRACE|TRACK)$ [NC]
+    RewriteRule ^ - [R=405,L]
+
+    # ASVS V13.4.1: Zugriff auf Dotfiles/.git/.svn/.env blockieren
+    # (Let's Encrypt HTTP-01 Challenge unter /.well-known/acme-challenge/ bleibt erlaubt)
+    RewriteCond %{REQUEST_URI} !^/\.well-known/acme-challenge/
+    RewriteRule "(^|/)\." - [F,L]
+
+    # Authorization-Header für PHP-FPM/FastCGI erhalten (Cron- & API-Bearer-Auth)
+    RewriteCond %{HTTP:Authorization} .
+    RewriteRule ^ - [E=HTTP_AUTHORIZATION:%{HTTP:Authorization}]
+
+    # WICHTIG (ASVS V4.1.2):
+    # Hier wird KEIN pauschaler HTTP→HTTPS-Redirect ausgeführt, da die Ping-/Cron-
+    # Subdomain Klartext-Anfragen mit HTTP 426 ablehnen muss. Die Host-abhängige
+    # Durchsetzung übernimmt `HostIsolationMiddleware` (bzw. die Vorlagen unter
+    # `config/htaccess/`).
+
+    # Slim 4 Front-Controller
+    RewriteCond %{REQUEST_FILENAME} !-f
+    RewriteCond %{REQUEST_FILENAME} !-d
+    RewriteRule ^ index.php [QSA,L]
+</IfModule>
+
+<IfModule mod_headers.c>
+    # Server-/PHP-Versionsinformationen unterdrücken
+    Header always unset X-Powered-By
+
+    # Sicherheitsheader für statische Assets und Apache-Fehlerseiten.
+    # `setifempty` stellt sicher, dass PHP (`SecurityHeadersMiddleware`) für
+    # dynamische Antworten (z. B. zonenabhängige CSP & Cache-Control: no-store)
+    # stets maßgeblich bleibt.
+    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    Header always setifempty X-Content-Type-Options "nosniff"
+    Header always setifempty Referrer-Policy "no-referrer"
+    Header always setifempty X-Frame-Options "DENY"
+    Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
+    Header always setifempty Cross-Origin-Opener-Policy "same-origin"
+    Header always setifempty Cross-Origin-Resource-Policy "same-origin"
+    Header always setifempty Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'"
+
+    # Moderates Caching ausschließlich für statische Frontend-Assets
+    <FilesMatch "\.(css|js|svg|png|ico|woff2)$">
+        Header set Cache-Control "public, max-age=86400"
+    </FilesMatch>
+</IfModule>

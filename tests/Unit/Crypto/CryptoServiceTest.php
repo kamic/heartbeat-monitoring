@@ -46,8 +46,10 @@ final class CryptoServiceTest extends TestCase
     public function testDecryptFailsOnTamperedCiphertext(): void
     {
         $cipher = $this->crypto->encrypt('integrity-protected-payload', 'aad');
-        $lastChar = substr($cipher, -1);
-        $tampered = substr($cipher, 0, -1) . ($lastChar === 'A' ? 'B' : 'A');
+        // Zeichen innerhalb des Poly1305-Tags manipulieren (nicht das letzte Base64Url-Padding-Zeichen).
+        $pos = strlen($cipher) - 4;
+        $char = $cipher[$pos];
+        $tampered = substr($cipher, 0, $pos) . ($char === 'A' ? 'B' : 'A') . substr($cipher, $pos + 1);
 
         $this->expectException(CryptoException::class);
         $this->crypto->decrypt($tampered, 'aad');

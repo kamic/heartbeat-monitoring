@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Config\BootstrapConfig;
+use App\Http\HostPolicy;
+use App\Http\Middleware\HostIsolationMiddleware;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
@@ -15,7 +18,9 @@ use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
 use Psr\Container\ContainerInterface;
+use Psr\Http\Message\ResponseFactoryInterface;
 use Psr\Log\LoggerInterface;
+use Slim\Psr7\Factory\ResponseFactory;
 use Twig\Environment as TwigEnvironment;
 use Twig\Loader\FilesystemLoader;
 
@@ -31,6 +36,21 @@ final class ContainerFactory
 
         $builder->addDefinitions([
             BootstrapConfig::class => $config,
+
+            ResponseFactoryInterface::class => static fn (): ResponseFactoryInterface => new ResponseFactory(),
+
+            HostPolicy::class => static fn (BootstrapConfig $cfg): HostPolicy => new HostPolicy($cfg),
+
+            HostIsolationMiddleware::class => static fn (
+                BootstrapConfig $cfg,
+                HostPolicy $hostPolicy,
+                ResponseFactoryInterface $responseFactory,
+            ): HostIsolationMiddleware => new HostIsolationMiddleware($cfg, $hostPolicy, $responseFactory),
+
+            SecurityHeadersMiddleware::class => static fn (
+                BootstrapConfig $cfg,
+                HostPolicy $hostPolicy,
+            ): SecurityHeadersMiddleware => new SecurityHeadersMiddleware($cfg, $hostPolicy),
 
             CryptoService::class => static fn (BootstrapConfig $cfg): CryptoService => CryptoService::fromBootstrapConfig($cfg),
 

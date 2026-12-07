@@ -7,10 +7,18 @@ use App\Config\BootstrapConfig;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+// OWASP ASVS V13.4.2 / Information-Leakage-Schutz: PHP-Versionsheader entfernen.
+if (function_exists('header_remove')) {
+    header_remove('X-Powered-By');
+}
+
 $bootstrapFile = dirname(__DIR__) . '/config/bootstrap.php';
 if (!is_file($bootstrapFile)) {
     http_response_code(503);
     header('Content-Type: text/plain; charset=UTF-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
     echo 'Anwendung ist noch nicht konfiguriert.';
     exit;
 }
@@ -20,6 +28,9 @@ $rawConfig = require $bootstrapFile;
 if (!is_array($rawConfig)) {
     http_response_code(500);
     header('Content-Type: text/plain; charset=UTF-8');
+    header('X-Content-Type-Options: nosniff');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
     echo 'Ungültige Systemkonfiguration.';
     exit;
 }
