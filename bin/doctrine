@@ -1,0 +1,71 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use App\Config\BootstrapConfig;
+use App\Infrastructure\Persistence\EntityManagerFactory;
+use App\Infrastructure\Persistence\MigrationRunnerFactory;
+use Doctrine\Migrations\Tools\Console\ConsoleRunner as MigrationsConsoleRunner;
+use Doctrine\ORM\Tools\Console\ConsoleRunner as OrmConsoleRunner;
+use Doctrine\ORM\Tools\Console\EntityManagerProvider\SingleManagerProvider;
+use Symfony\Component\Console\Application;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$rootDir = dirname(__DIR__);
+$bootstrapFile = $rootDir . '/config/bootstrap.php';
+
+if (getenv('DOCTRINE_MEMORY_SQLITE') === '1' || !is_file($bootstrapFile)) {
+    $config = BootstrapConfig::fromArray([
+        'environment' => 'test',
+        'debug' => false,
+        'app_master_key' => str_repeat('0', 64),
+        'hosts' => [
+            'ui_host' => 'ops.example.test',
+            'ping_host' => 'hb.example.test',
+            'single_host_mode' => false,
+            'require_https' => true,
+        ],
+        'database' => [
+            'driver' => 'pdo_sqlite',
+            'memory' => true,
+        ],
+        'paths' => [
+            'root' => $rootDir,
+        ],
+    ]);
+} else {
+    /** @var mixed $rawConfig */
+    $rawConfig = require $bootstrapFile;
+    if (!is_array($rawConfig)) {
+        fwrite(STDERR, "Ungültige config/bootstrap.php\n");
+        exit(1);
+    }
+    $config = BootstrapConfig::fromArray($rawConfig);
+}
+
+$entityManager = EntityManagerFactory::create($config);
+$migrationsPath = $rootDir . '/migrations';
+
+// Im SQLite-In-Memory-CLI-Modus optional automatisch migrieren (für `orm:validate-schema` gegen leere DB).
+if (getenv('DOCTRINE_AUTO_MIGRATE') === '1') {
+    MigrationRunnerFactory::migrate($entityManager, $migrationsPath, 'latest');
+}
+
+// Bei `migrations:*`-CLI-Befehlen muss die interne Tabelle `doctrine_migration_versions`
+// für den SchemaManager sichtbar sein.
+$requestedCommand = $argv[1] ?? '';
+if (is_string($requestedCommand) && str_starts_with($requestedCommand, 'migrations:')) {
+    $entityManager->getConnection()->getConfiguration()->setSchemaAssetsFilter(static fn (): bool => true);
+}
+
+$cli = new Application('Heartbeat Monitoring Doctrine CLI');
+$cli->setCatchExceptions(true);
+
+OrmConsoleRunner::addCommands($cli, new SingleManagerProvider($entityManager));
+
+$dependencyFactory = MigrationRunnerFactory::createDependencyFactory($entityManager, $migrationsPath);
+MigrationsConsoleRunner::addCommands($cli, $dependencyFactory);
+
+$cli->run();

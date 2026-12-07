@@ -11,7 +11,10 @@ use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
+use App\Infrastructure\Persistence\EntityManagerFactory;
 use DI\ContainerBuilder;
+use Doctrine\DBAL\Connection;
+use Doctrine\ORM\EntityManagerInterface;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\RotatingFileHandler;
 use Monolog\Handler\TestHandler;
@@ -53,6 +56,10 @@ final class ContainerFactory
             ): SecurityHeadersMiddleware => new SecurityHeadersMiddleware($cfg, $hostPolicy),
 
             CryptoService::class => static fn (BootstrapConfig $cfg): CryptoService => CryptoService::fromBootstrapConfig($cfg),
+
+            EntityManagerInterface::class => static fn (BootstrapConfig $cfg): EntityManagerInterface => EntityManagerFactory::create($cfg),
+
+            Connection::class => static fn (EntityManagerInterface $em): Connection => $em->getConnection(),
 
             TokenGenerator::class => static fn (): TokenGenerator => new TokenGenerator(),
 
