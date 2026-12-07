@@ -49,4 +49,37 @@ sudo apt update && sudo apt install -y \
   php8.5-bcmath php8.5-gmp composer unzip
 ```
 
-*(Installations-, Test- und Deployment-Befehle werden mit dem Aufbau von `composer.json` und dem Release-Skript ergänzt.)*
+### Einrichtung & Bootstrap
+
+```bash
+# Abhängigkeiten installieren
+composer install
+
+# Bootstrap-Konfiguration anlegen (außerhalb des Webroots, niemals in Git einchecken!)
+cp config/bootstrap.example.php config/bootstrap.php
+chmod 600 config/bootstrap.php
+
+# 256-Bit APP_MASTER_KEY (64 Hex-Zeichen) generieren und in config/bootstrap.php eintragen
+php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+```
+
+Für den 2-Subdomain-Produktivbetrieb (UI-Subdomain inkl. optionaler `.htpasswd` vs. isolierte Ping-/Cron-Subdomain ohne Redirect) liegen fertige Apache-Vorlagen unter [`config/htaccess/`](config/htaccess/README.md).
+
+### Tests, Statische Analyse & Doctrine CLI
+
+```bash
+# Vollständige Prüfung (PHPStan Level 8 + Strict Rules + PHPUnit)
+composer check
+
+# Einzeln ausführen
+composer analyse
+composer test
+
+# Doctrine Schema-Validierung gegen SQLite In-Memory inkl. Migrationen
+DOCTRINE_MEMORY_SQLITE=1 DOCTRINE_AUTO_MIGRATE=1 php bin/doctrine orm:validate-schema
+
+# Datenbank-Migrationen gegen konfigurierte DB in config/bootstrap.php ausführen
+php bin/doctrine migrations:migrate
+```
+
+*(Die Anleitung für das World4You-SFTP-Release-Paket inkl. `scripts/build-release.ps1` und Go-Live-Checkliste wird nach Fertigstellung der Kernmodule ergänzt.)*
