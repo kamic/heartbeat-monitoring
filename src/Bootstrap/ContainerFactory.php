@@ -4,13 +4,17 @@ declare(strict_types=1);
 
 namespace App\Bootstrap;
 
+use App\Application\Service\RateLimiterService;
+use App\Application\Service\SettingsService;
 use App\Config\BootstrapConfig;
 use App\Http\HostPolicy;
+use App\Http\Middleware\ErrorHandlerMiddleware;
 use App\Http\Middleware\HostIsolationMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
+use App\Infrastructure\Logging\AuditLogger;
 use App\Infrastructure\Persistence\EntityManagerFactory;
 use DI\ContainerBuilder;
 use Doctrine\DBAL\Connection;
@@ -54,6 +58,26 @@ final class ContainerFactory
                 BootstrapConfig $cfg,
                 HostPolicy $hostPolicy,
             ): SecurityHeadersMiddleware => new SecurityHeadersMiddleware($cfg, $hostPolicy),
+
+            ErrorHandlerMiddleware::class => static fn (
+                HostPolicy $hostPolicy,
+                ResponseFactoryInterface $responseFactory,
+                LoggerInterface $logger,
+            ): ErrorHandlerMiddleware => new ErrorHandlerMiddleware($hostPolicy, $responseFactory, $logger),
+
+            SettingsService::class => static fn (
+                EntityManagerInterface $em,
+                CryptoService $crypto,
+            ): SettingsService => new SettingsService($em, $crypto),
+
+            AuditLogger::class => static fn (
+                Connection $connection,
+                LoggerInterface $logger,
+            ): AuditLogger => new AuditLogger($connection, $logger),
+
+            RateLimiterService::class => static fn (
+                Connection $connection,
+            ): RateLimiterService => new RateLimiterService($connection),
 
             CryptoService::class => static fn (BootstrapConfig $cfg): CryptoService => CryptoService::fromBootstrapConfig($cfg),
 
