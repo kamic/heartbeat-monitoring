@@ -6,6 +6,9 @@ namespace App\Tests\Smoke;
 
 use App\Bootstrap\ApplicationFactory;
 use App\Config\BootstrapConfig;
+use App\Infrastructure\Crypto\CryptoService;
+use App\Infrastructure\Crypto\PasswordService;
+use App\Infrastructure\Crypto\TokenGenerator;
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\LoggerInterface;
@@ -70,6 +73,9 @@ final class AppBootstrapTest extends TestCase
         $container = $app->getContainer();
 
         self::assertInstanceOf(LoggerInterface::class, $container->get(LoggerInterface::class));
+        self::assertInstanceOf(CryptoService::class, $container->get(CryptoService::class));
+        self::assertInstanceOf(TokenGenerator::class, $container->get(TokenGenerator::class));
+        self::assertInstanceOf(PasswordService::class, $container->get(PasswordService::class));
         $twig = $container->get(TwigEnvironment::class);
         self::assertInstanceOf(TwigEnvironment::class, $twig);
 

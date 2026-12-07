@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Config\BootstrapConfig;
+use App\Infrastructure\Crypto\CryptoService;
+use App\Infrastructure\Crypto\PasswordService;
+use App\Infrastructure\Crypto\TokenGenerator;
 use DI\ContainerBuilder;
 use Monolog\Formatter\JsonFormatter;
 use Monolog\Handler\RotatingFileHandler;
@@ -28,6 +31,14 @@ final class ContainerFactory
 
         $builder->addDefinitions([
             BootstrapConfig::class => $config,
+
+            CryptoService::class => static fn (BootstrapConfig $cfg): CryptoService => CryptoService::fromBootstrapConfig($cfg),
+
+            TokenGenerator::class => static fn (): TokenGenerator => new TokenGenerator(),
+
+            PasswordService::class => static fn (BootstrapConfig $cfg): PasswordService => new PasswordService(
+                commonPasswordsFile: $cfg->rootPath . '/resources/data/common-passwords.txt',
+            ),
 
             LoggerInterface::class => static function (BootstrapConfig $cfg): LoggerInterface {
                 $logger = new Logger('heartbeat');
