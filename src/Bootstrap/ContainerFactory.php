@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap;
 
+use App\Application\Security\AuthorizationService;
 use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
@@ -13,6 +14,9 @@ use App\Http\HostPolicy;
 use App\Http\Middleware\CsrfMiddleware;
 use App\Http\Middleware\ErrorHandlerMiddleware;
 use App\Http\Middleware\HostIsolationMiddleware;
+use App\Http\Middleware\RequireAdminMiddleware;
+use App\Http\Middleware\RequireAuthMiddleware;
+use App\Http\Middleware\RequireRecentAuthMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\SessionMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
@@ -112,6 +116,26 @@ final class ContainerFactory
                 ResponseFactoryInterface $responseFactory,
                 AuditLogger $auditLogger,
             ): CsrfMiddleware => new CsrfMiddleware($cfg, $hostPolicy, $responseFactory, $auditLogger),
+
+            AuthorizationService::class => static fn (
+                AuditLogger $auditLogger,
+            ): AuthorizationService => new AuthorizationService($auditLogger),
+
+            RequireAuthMiddleware::class => static fn (
+                ResponseFactoryInterface $responseFactory,
+            ): RequireAuthMiddleware => new RequireAuthMiddleware($responseFactory),
+
+            RequireAdminMiddleware::class => static fn (
+                AuthorizationService $authorizationService,
+                ResponseFactoryInterface $responseFactory,
+                AuditLogger $auditLogger,
+            ): RequireAdminMiddleware => new RequireAdminMiddleware($authorizationService, $responseFactory, $auditLogger),
+
+            RequireRecentAuthMiddleware::class => static fn (
+                SessionService $sessionService,
+                ResponseFactoryInterface $responseFactory,
+                AuditLogger $auditLogger,
+            ): RequireRecentAuthMiddleware => new RequireRecentAuthMiddleware($sessionService, $responseFactory, $auditLogger),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
 

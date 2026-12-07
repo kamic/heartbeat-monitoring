@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Middleware;
 
+use App\Application\Security\AuthorizationException;
 use App\Http\HostPolicy;
 use App\Http\HostZone;
 use App\Infrastructure\Logging\LogSanitizer;
@@ -130,7 +131,7 @@ final readonly class ErrorHandlerMiddleware implements MiddlewareInterface
             return [401, 'Authentifizierung erforderlich.', []];
         }
 
-        if ($exception instanceof HttpForbiddenException) {
+        if ($exception instanceof AuthorizationException || $exception instanceof HttpForbiddenException) {
             return [403, 'Zugriff verweigert.', []];
         }
 
