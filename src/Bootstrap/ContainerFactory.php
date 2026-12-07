@@ -5,12 +5,16 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Application\Service\RateLimiterService;
+use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
 use App\Config\BootstrapConfig;
+use App\Http\CookieHelper;
 use App\Http\HostPolicy;
+use App\Http\Middleware\CsrfMiddleware;
 use App\Http\Middleware\ErrorHandlerMiddleware;
 use App\Http\Middleware\HostIsolationMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use App\Http\Middleware\SessionMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
@@ -54,6 +58,8 @@ final class ContainerFactory
 
             HostPolicy::class => static fn (BootstrapConfig $cfg): HostPolicy => new HostPolicy($cfg),
 
+            CookieHelper::class => static fn (BootstrapConfig $cfg): CookieHelper => new CookieHelper($cfg),
+
             HostIsolationMiddleware::class => static fn (
                 BootstrapConfig $cfg,
                 HostPolicy $hostPolicy,
@@ -84,6 +90,28 @@ final class ContainerFactory
             RateLimiterService::class => static fn (
                 Connection $connection,
             ): RateLimiterService => new RateLimiterService($connection),
+
+            SessionService::class => static fn (
+                EntityManagerInterface $em,
+                TokenGenerator $tokenGenerator,
+                CryptoService $crypto,
+                SettingsService $settings,
+                AuditLogger $auditLogger,
+            ): SessionService => new SessionService($em, $tokenGenerator, $crypto, $settings, $auditLogger),
+
+            SessionMiddleware::class => static fn (
+                HostPolicy $hostPolicy,
+                CookieHelper $cookieHelper,
+                SessionService $sessionService,
+                TokenGenerator $tokenGenerator,
+            ): SessionMiddleware => new SessionMiddleware($hostPolicy, $cookieHelper, $sessionService, $tokenGenerator),
+
+            CsrfMiddleware::class => static fn (
+                BootstrapConfig $cfg,
+                HostPolicy $hostPolicy,
+                ResponseFactoryInterface $responseFactory,
+                AuditLogger $auditLogger,
+            ): CsrfMiddleware => new CsrfMiddleware($cfg, $hostPolicy, $responseFactory, $auditLogger),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
 
