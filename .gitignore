@@ -1,0 +1,107 @@
+# ==============================================================================
+# Umgebung & Zugangsdaten (Secrets)
+# ==============================================================================
+.env
+.env.local
+.env.*.local
+.env.production
+.env.development
+!.env.example
+
+config.local.php
+config/bootstrap.php
+*.local.php
+*.pem
+*.key
+.htpasswd
+*.htpasswd
+/dist/
+/var/backups/
+/var/tmp/
+
+# ==============================================================================
+# PHP & Composer
+# ==============================================================================
+/vendor/
+composer.phar
+.phpunit.result.cache
+.php-cs-fixer.cache
+.phpstan/
+
+# ==============================================================================
+# MySQL & Datenbank-Dumps
+# ==============================================================================
+*.sql
+*.sql.gz
+*.sql.zip
+*.sql.bak
+*.dump
+*.sqlite
+*.sqlite3
+# Falls Schema- oder Migrations-Dateien versioniert werden sollen, auskommentieren:
+# !schema.sql
+# !database/migrations/*.sql
+
+# ==============================================================================
+# Logs, Cache, Sessions & Temporäre Dateien
+# ==============================================================================
+*.log
+error_log
+php_errors.log
+/logs/
+/cache/
+/tmp/
+/temp/
+/sessions/
+/var/cache/
+/var/log/
+
+# ==============================================================================
+# Benutzer-Uploads
+# ==============================================================================
+/uploads/*
+!/uploads/.gitkeep
+/public/uploads/*
+!/public/uploads/.gitkeep
+
+# ==============================================================================
+# Frontend & Node.js (falls Assets gebaut werden)
+# ==============================================================================
+/node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+.vite/
+.sass-cache/
+
+# ==============================================================================
+# IDEs & Editoren
+# ==============================================================================
+.idea/
+.vscode/
+*.sublime-project
+*.sublime-workspace
+*.swp
+*.swo
+*~
+
+# ==============================================================================
+# Betriebssystem-Dateien
+# ==============================================================================
+# Windows
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+
+# macOS
+.DS_Store
+._*
+.Spotlight-V100
+.Trashes
+
+# ==============================================================================
+# KI-Agent Arbeitsordner (Pläne, Notizen, Entwürfe)
+# ==============================================================================
+/.agent-workspace/
+
