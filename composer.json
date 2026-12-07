@@ -1,0 +1,61 @@
+{
+    "name": "kamic/heartbeat-monitoring",
+    "description": "Gehärtetes zentrales Status-Dashboard & Heartbeat-Monitoring für Shared-Webhosting (PHP 8.5, Slim 4, Doctrine ORM 3, OWASP ASVS 5.0.0 L2)",
+    "type": "project",
+    "license": "proprietary",
+    "require": {
+        "php": "^8.5",
+        "ext-bcmath": "*",
+        "ext-curl": "*",
+        "ext-fileinfo": "*",
+        "ext-gmp": "*",
+        "ext-intl": "*",
+        "ext-mbstring": "*",
+        "ext-openssl": "*",
+        "ext-pdo": "*",
+        "ext-sodium": "*",
+        "chillerlan/php-qrcode": "^5.0",
+        "doctrine/dbal": "^4.2",
+        "doctrine/migrations": "^3.8",
+        "doctrine/orm": "^3.3",
+        "dragonmantank/cron-expression": "^3.4",
+        "monolog/monolog": "^3.8",
+        "php-di/php-di": "^7.0",
+        "slim/psr7": "^1.7",
+        "slim/slim": "^4.14",
+        "spomky-labs/otphp": "^11.3",
+        "symfony/cache": "^7.2 || ^8.0",
+        "symfony/mailer": "^7.2 || ^8.0",
+        "twig/twig": "^3.19",
+        "web-auth/webauthn-lib": "^5.0"
+    },
+    "require-dev": {
+        "ext-pdo_sqlite": "*",
+        "phpstan/phpstan": "^2.1",
+        "phpstan/phpstan-strict-rules": "^2.0",
+        "phpunit/phpunit": "^11.5 || ^12.0"
+    },
+    "autoload": {
+        "psr-4": {
+            "App\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "App\\Tests\\": "tests/"
+        }
+    },
+    "scripts": {
+        "test": "phpunit",
+        "analyse": "phpstan analyse --memory-limit=512M",
+        "check": [
+            "@analyse",
+            "@test"
+        ]
+    },
+    "config": {
+        "optimize-autoloader": true,
+        "sort-packages": true,
+        "allow-plugins": {}
+    }
+}

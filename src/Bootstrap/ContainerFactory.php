@@ -1,0 +1,84 @@
+<?php
+
+declare(strict_types=1);
+
+namespace App\Bootstrap;
+
+use App\Config\BootstrapConfig;
+use DI\ContainerBuilder;
+use Monolog\Formatter\JsonFormatter;
+use Monolog\Handler\RotatingFileHandler;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
+use Psr\Container\ContainerInterface;
+use Psr\Log\LoggerInterface;
+use Twig\Environment as TwigEnvironment;
+use Twig\Loader\FilesystemLoader;
+
+/**
+ * Baut den zentralen PHP-DI-Container für die Anwendung auf.
+ */
+final class ContainerFactory
+{
+    public static function create(BootstrapConfig $config): ContainerInterface
+    {
+        $builder = new ContainerBuilder();
+        $builder->useAutowiring(true);
+
+        $builder->addDefinitions([
+            BootstrapConfig::class => $config,
+
+            LoggerInterface::class => static function (BootstrapConfig $cfg): LoggerInterface {
+                $logger = new Logger('heartbeat');
+                $logger->setTimezone(new \DateTimeZone('UTC'));
+
+                if ($cfg->environment === 'test') {
+                    $logger->pushHandler(new TestHandler(Level::Debug));
+
+                    return $logger;
+                }
+
+                if (!is_dir($cfg->logsPath)) {
+                    mkdir($cfg->logsPath, 0750, true);
+                }
+
+                $handler = new RotatingFileHandler(
+                    $cfg->logsPath . '/app.log',
+                    30,
+                    $cfg->debug ? Level::Debug : Level::Info,
+                );
+                $handler->setFormatter(new JsonFormatter());
+                $logger->pushHandler($handler);
+
+                return $logger;
+            },
+
+            TwigEnvironment::class => static function (BootstrapConfig $cfg): TwigEnvironment {
+                if (!is_dir($cfg->templatesPath)) {
+                    mkdir($cfg->templatesPath, 0755, true);
+                }
+
+                $loader = new FilesystemLoader($cfg->templatesPath);
+
+                $cache = false;
+                if ($cfg->isProduction()) {
+                    $twigCacheDir = $cfg->cachePath . '/twig';
+                    if (!is_dir($twigCacheDir)) {
+                        mkdir($twigCacheDir, 0750, true);
+                    }
+                    $cache = $twigCacheDir;
+                }
+
+                return new TwigEnvironment($loader, [
+                    'cache' => $cache,
+                    'debug' => $cfg->debug,
+                    'autoescape' => 'html',
+                    'strict_variables' => true,
+                ]);
+            },
+        ]);
+
+        return $builder->build();
+    }
+}
