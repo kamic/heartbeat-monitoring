@@ -8,7 +8,9 @@ use App\Application\Security\AuthorizationService;
 use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
+use App\Application\Service\Setup\SetupService;
 use App\Config\BootstrapConfig;
+use App\Http\Controller\SetupController;
 use App\Http\CookieHelper;
 use App\Http\HostPolicy;
 use App\Http\Middleware\CsrfMiddleware;
@@ -136,6 +138,42 @@ final class ContainerFactory
                 ResponseFactoryInterface $responseFactory,
                 AuditLogger $auditLogger,
             ): RequireRecentAuthMiddleware => new RequireRecentAuthMiddleware($sessionService, $responseFactory, $auditLogger),
+
+            SetupService::class => static fn (
+                BootstrapConfig $cfg,
+                EntityManagerInterface $em,
+                SettingsService $settings,
+                PasswordService $passwordService,
+                TokenGenerator $tokenGenerator,
+                CryptoService $crypto,
+                SessionService $sessionService,
+                AuditLogger $auditLogger,
+            ): SetupService => new SetupService(
+                $cfg,
+                $em,
+                $settings,
+                $passwordService,
+                $tokenGenerator,
+                $crypto,
+                $sessionService,
+                $auditLogger,
+            ),
+
+            SetupController::class => static fn (
+                SetupService $setupService,
+                AuthorizationService $authorizationService,
+                SessionService $sessionService,
+                CookieHelper $cookieHelper,
+                BootstrapConfig $cfg,
+                TwigEnvironment $twig,
+            ): SetupController => new SetupController(
+                $setupService,
+                $authorizationService,
+                $sessionService,
+                $cookieHelper,
+                $cfg,
+                $twig,
+            ),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
 

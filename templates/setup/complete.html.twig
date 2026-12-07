@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Setup abgeschlossen – Heartbeat Monitoring</title>
+</head>
+<body>
+<main>
+    <h1>Erst-Setup erfolgreich abgeschlossen</h1>
+    <p>Das Administratorkonto <strong>{{ admin_username }}</strong> wurde erstellt und der Setup-Assistent dauerhaft gesperrt.</p>
+
+    <section aria-labelledby="cron-heading">
+        <h2 id="cron-heading">Einmalige Anzeige: Cron-Bearer-Token (für cron-job.org)</h2>
+        <p>Dieses 256-Bit-Token wird in der Datenbank ausschließlich als Hash gespeichert und nur jetzt einmalig angezeigt. Bitte sicher notieren (jederzeit in den Admin-Einstellungen rotierbar):</p>
+        <dl>
+            <dt>Endpunkt-URL (Methode: POST)</dt>
+            <dd><code>{{ cron_endpoint }}</code></dd>
+            <dt>HTTP-Header</dt>
+            <dd><code>Authorization: Bearer {{ cron_token }}</code></dd>
+        </dl>
+    </section>
+
+    <section aria-labelledby="next-heading">
+        <h2 id="next-heading">Nächster Schritt: Zwingende 2-Faktor-Authentifizierung (MFA)</h2>
+        <p>Zur Einhaltung von OWASP ASVS Level 2 muss nun mindestens ein zweiter Faktor (TOTP-App oder Passkey) eingerichtet werden.</p>
+        <p><a href="/mfa/setup">Weiter zur MFA-Einrichtung</a></p>
+    </section>
+</main>
+</body>
+</html>

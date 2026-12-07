@@ -28,6 +28,13 @@ final class ApplicationFactory
         $container = ContainerFactory::create($config);
         $app = SlimAppFactory::createFromContainer($container);
 
+        $routesFile = $config->rootPath . '/config/routes.php';
+        if (is_file($routesFile)) {
+            /** @var callable(App<ContainerInterface>): void $registerRoutes */
+            $registerRoutes = require $routesFile;
+            $registerRoutes($app);
+        }
+
         // Slim 4 führt Middleware in LIFO-Reihenfolge aus (zuletzt registriert = ganz außen):
         // 1. SecurityHeadersMiddleware (ganz außen: schützt jede Antwort inkl. 404/405/426/301/500)
         // 2. ErrorHandlerMiddleware (globaler Fail-Closed-Fehlerhandler ohne Stacktrace-Leak, ASVS V16.5.1–V16.5.3)
