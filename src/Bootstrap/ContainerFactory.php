@@ -14,6 +14,12 @@ use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
+use App\Infrastructure\Http\CurlHttpTransport;
+use App\Infrastructure\Http\DnsResolverInterface;
+use App\Infrastructure\Http\HttpTransportInterface;
+use App\Infrastructure\Http\NativeDnsResolver;
+use App\Infrastructure\Http\SafeHttpClient;
+use App\Infrastructure\Http\SafeHttpClientInterface;
 use App\Infrastructure\Logging\AuditLogger;
 use App\Infrastructure\Persistence\EntityManagerFactory;
 use DI\ContainerBuilder;
@@ -78,6 +84,18 @@ final class ContainerFactory
             RateLimiterService::class => static fn (
                 Connection $connection,
             ): RateLimiterService => new RateLimiterService($connection),
+
+            DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
+
+            HttpTransportInterface::class => static fn (): HttpTransportInterface => new CurlHttpTransport(),
+
+            SafeHttpClient::class => static fn (
+                DnsResolverInterface $dnsResolver,
+                HttpTransportInterface $transport,
+                LoggerInterface $logger,
+            ): SafeHttpClient => new SafeHttpClient($dnsResolver, $transport, $logger),
+
+            SafeHttpClientInterface::class => static fn (SafeHttpClient $client): SafeHttpClientInterface => $client,
 
             CryptoService::class => static fn (BootstrapConfig $cfg): CryptoService => CryptoService::fromBootstrapConfig($cfg),
 
