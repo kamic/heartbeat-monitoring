@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** In aktiver Entwicklung – **Phasen 0 bis 4** sowie **T5.1** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 0 Fehler`, `PHPUnit: 281 Tests / 1834 Assertions`).
+> **Status:** In aktiver Entwicklung – **Phasen 0 bis 5** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 245/245, 0 Fehler`, `PHPUnit: 302 Tests / 2367 Assertions`).
 
 ---
 
@@ -15,7 +15,7 @@ Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und 
 | **Phase 2** | DB-Sessions (`__Host-`-Cookie) & Anti-CSRF, `AuthorizationService` (Admin/Viewer, IDOR/BOPLA), Erst-Setup-Assistent (`/setup`), Login + TOTP (lokaler SVG-QR, Replay-Schutz) + Recovery-Codes, Passkeys/WebAuthn (FIDO2 mit UV), Konto- & Admin-Benutzerverwaltung | ✅ Erledigt |
 | **Phase 3** | Standorte (128-Bit `ping_key` + Rotation, Pause), Zeitpläne & deutscher Cron-Expression-Übersetzer inkl. Cheatsheet/DST-Sicherheit, Geräte (Auto-Slug mit Dubletten-Auflösung, UUIDv4 + `ping_token`), `PingFilterService` (`healthchecks.io`-Logik) & `MetricRuleService` (8 Operatoren, max. 30 Regeln/Gerät) | ✅ Erledigt |
 | **Phase 4** | Zentrale `HeartbeatIngestionService`-Pipeline (10-KB-Body-Limit, 30/Min-Rate-Limit, atomare Status-/Recovery-Events) & **alle 5 Heartbeat-Eingangsadapter** (Healthchecks.io, Uptime Kuma Push, Custom-JSON-Metrik-API, Generischer Webhook, Pure-PHP-TLS-IMAP) | ✅ Erledigt |
-| **Phase 5** | Alarmierungs-Engine (`NotificationChannelInterface`, Registry, Scope, Quiet Hours inkl. Mitternacht-Übergang, Wiederholungs-Timer, automatischer E-Mail-Fallback ✅ T5.1); ausstehend: Benachrichtigungs-Adapter (T5.2–T5.3), Cron-Services & `/cron/run` (T5.4–T5.5), In-App-Update- & CVE-Prüfung (T5.6) | 🔄 In Arbeit |
+| **Phase 5** | Alarmierungs-Engine (`NotificationDispatcher`, Quiet Hours inkl. Mitternacht-Übergang, Wiederholungen, automatischer E-Mail-Fallback), **alle 8 Benachrichtigungs-Adapter** (E-Mail SMTP/TLS, Pushover, ntfy, Telegram, Gotify, Discord, Slack, Webhook), Hintergrund-Services (`CheckEvaluatorService`, `DailyDigestService`, `WatchdogService`, `RetentionService`), externer Cron-Endpunkt `POST /cron/run` (Bearer-Auth, DB-Mutex `cron_locks`, < 15 s Budget, < 1 KB JSON) sowie Admin-exklusive In-App-Update- & CVE-Prüfung (`ComponentUpdateCheckService`, 17. Tabelle `component_updates`) | ✅ Erledigt |
 | **Phase 6** | Modernes responsives Twig-/CSS-/Vanilla-JS-UI, SVG-Metrik-Charts, Hilfeseiten (`/help`), Pure-PHP verschlüsseltes Backup & Host-Umzugs-Restore | ⬜ Offen |
 | **Phase 7** | Dedizierte OWASP-ASVS-5.0.0-L2-Testsuite, SBOM/`composer audit`, World4You-Release-Skript (`scripts/build-release.ps1`) & Go-Live-Checkliste | ⬜ Offen |
 
@@ -30,8 +30,9 @@ Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und 
   - **Eigener Custom-JSON-Metrik-Endpunkt:** `POST /api/v1/heartbeat` mit `Authorization: Bearer <ping_token>` (Fallback `/api/v1/heartbeat/{token}`), striktes Whitelist-JSON-Schema für `status`, `message`, `duration_ms`, `exit_code`, `run_id` und bis zu 50 Metriken (`{value, unit}` oder Skalar/Bool) inkl. sofortiger Schwellwert-Auswertung.
   - **Generischer Webhook:** `GET`/`POST` `/webhook/{token}` (oder `/webhook` mit Bearer) für `application/json`, `application/x-www-form-urlencoded` und `text/plain` (z. B. Synology DSM, TrueNAS, Proxmox VE, Home Assistant) mit optionaler Status-/Metrik-Extraktion und `PingFilterService`.
   - **E-Mail via IMAP:** Pure-PHP-8.5-TLS-IMAP4rev1-Client (ohne `ext-imap`, TLS >= 1.2 + Zertifikatsprüfung, 5s-Zeitbudget, max. 20 Mails/Batch), Zuordnung über Plus-Adressierung (`hb+<token|uuid>@...`) oder Betreff-Token (`[hb:<token>]`, UUID), Absender-Allowlist & Subject/Body-Keywords.
-- **Benutzer & Alarmierungskanäle:** Rollenmodell (`Admin` & `Viewer` mit Standort-Zuweisung), benutzerspezifische Alarmierung über **E-Mail (regulär & automatischer Fallback)**, **Pushover**, **ntfy**, **Telegram**, **Gotify**, **Discord**, **Slack** und **Generische Webhooks**, Scope-Filterung (`all`/`locations`/`devices`), Ruhezeiten (Quiet Hours inkl. Zeitzone & Mitternacht-Übergang), Wiederholungs-Intervalle, täglicher Kurzbericht per Mail sowie Outbound-Watchdog-Heartbeat.
-- **Externer Cron-Trigger & In-App-Update-Check:** Ausfallerkennung, IMAP-Abruf, Watchdog, Tagesbericht, Auto-Pruning und 1× tägliche PHP-/Composer-Update- & CVE-Prüfung (Admin-exklusiv über `SafeHttpClient`) über `/cron/run` (ausgelegt für `cron-job.org`).
+- **Benutzer & 8 Alarmierungskanäle:** Rollenmodell (`Admin` & `Viewer` mit Standort-Zuweisung), benutzerspezifische Alarmierung über **E-Mail (Symfony Mailer mit TLS >= 1.2, regulär & automatischer Fallback)**, **Pushover**, **ntfy** (Cloud & Self-Hosted), **Telegram**, **Gotify**, **Discord (native Embeds)**, **Slack (native Block-Kit-Nachrichten)** und **Generische Webhooks (inkl. HMAC-SHA256-Signatur)**, Scope-Filterung (`all`/`locations`/`devices`), Ruhezeiten (Quiet Hours inkl. Zeitzone & Mitternacht-Übergang), Wiederholungs-Intervalle, idempotenter täglicher Kurzbericht per Mail (`DailyDigestService`) sowie Outbound-Watchdog-Heartbeat (`WatchdogService`).
+- **Externer Cron-Trigger (`/cron/run`) & Auto-Pruning:** Ein einzelner `POST /cron/run`-Endpunkt für `cron-job.org` (Bearer-Token in konstanter Zeit `hash_equals`, Brute-Force-Limit `429`, atomarer DB-Mutex `cron_locks` mit 60s-Crash-Recovery, striktes <15s-Zeitbudget, kompakte JSON-Antwort < 1 KB) steuert IMAP-Abruf, Fälligkeitsprüfung (`CheckEvaluatorService`), Watchdog, Tagesbericht, Auto-Pruning (`RetentionService`) und den 1× täglichen Update-/CVE-Check.
+- **In-App-Update- & CVE-Erinnerungen (Admin-exklusiv):** Prüft 1× täglich im Cron-Lauf sowie per rate-limitiertem Admin-Endpunkt (`/admin/system-updates*`) alle installierten Composer-Pakete (direkt + transitiv) auf Sicherheits-Advisories sowie direkte Pakete und `PHP_VERSION` gegen harte Host-Allowlist (`packagist.org`, `repo.packagist.org`, `www.php.net`) über `SafeHttpClient` ohne interne Host-/Nutzerdaten. CVEs lösen sofortige Admin-Alarme + 7-Tage-Wiederholung aus; reguläre Minor-/Major-Updates erscheinen konfigurierbar 1× je neuer Version im Admin-Tagesbericht und lassen sich je Version quittieren oder stummschalten (Snooze). Für `Viewer` strikt unsichtbar (`403`).
 - **Portables Komplett-Backup:** Alle Daten und Einstellungen liegen in MySQL; eine reine PHP-Engine erstellt passwortgeschützte, verschlüsselte Backups (Argon2id + `libsodium`) für einen nahtlosen Host-Umzug.
 
 ### Beispiel: Eigener Custom-JSON-Metrik-Endpunkt (`/api/v1/heartbeat`)
@@ -50,6 +51,13 @@ curl -fsS -X POST "https://hb.example.at/api/v1/heartbeat" \
       "backup_ok": true
     }
   }'
+```
+
+### Beispiel: Externer Cron-Aufruf (`POST /cron/run`, z. B. via `cron-job.org`)
+
+```bash
+curl -fsS -X POST "https://hb.example.at/cron/run" \
+  -H "Authorization: Bearer <CRON_BEARER_TOKEN>"
 ```
 
 ---
@@ -72,18 +80,18 @@ heartbeat-monitoring/
 │   ├── bootstrap.example.php       # Vorlage für DB-Zugang, APP_MASTER_KEY & Subdomains
 │   ├── htaccess/                   # Apache-Vorlagen für 2-Subdomain-Betrieb (+ optional .htpasswd)
 │   └── routes.php                  # Stateless Ping-Routen & gehärtete UI-Routen
-├── migrations/                     # Versionierte Doctrine-DB-Migrationen
+├── migrations/                     # Versionierte Doctrine-DB-Migrationen (17 Tabellen)
 ├── public/                         # Apache DocumentRoot (Front-Controller + .htaccess)
 ├── resources/data/                 # Lokale Passwort-Blocklist (ASVS V6.2.4)
 ├── src/
 │   ├── Adapter/
 │   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry
-│   │   └── Notification/           # NotificationChannelInterface + NotificationChannelRegistry
-│   ├── Application/                # Security & Domänen-Services (Auth, Device, Filter, Metric, Heartbeat, Notification, ...)
+│   │   └── Notification/           # 8 modulare Benachrichtigungs-Adapter + NotificationChannelRegistry
+│   ├── Application/                # Security & Services (Auth, Device, Filter, Metric, Heartbeat, Notification, Background, Cron, System)
 │   ├── Bootstrap/                  # ApplicationFactory & PHP-DI ContainerFactory
-│   ├── Domain/                     # 15 Doctrine-ORM-3-Entities & Domain-Enums
+│   ├── Domain/                     # 16 Doctrine-ORM-3-Entities (17 Tabellen) & Domain-Enums
 │   ├── Http/                       # Controller, HostPolicy, CookieHelper & PSR-15 Middlewares
-│   └── Infrastructure/             # Crypto, SafeHttpClient, Pure-PHP-TLS-IMAP, Logging, Persistence
+│   └── Infrastructure/             # Crypto, SafeHttpClient, Pure-PHP-TLS-IMAP, SMTP-TLS-Mailer, Logging, Persistence
 ├── templates/                      # Twig-Templates (Auto-Escaping, CSP-konform)
 └── tests/                          # PHPUnit Unit- & Integrationstests inkl. Test-Doubles
 ```
