@@ -45,6 +45,10 @@ return static function (App $app): void {
     $app->post('/api/v1/heartbeat', [HeartbeatPingController::class, 'customApi']);
     $app->post('/api/v1/heartbeat/{token}', [HeartbeatPingController::class, 'customApi']);
 
+    // Adapter 4 – Generischer Webhook (T4.5)
+    $app->map(['GET', 'POST'], '/webhook', [HeartbeatPingController::class, 'webhook']);
+    $app->map(['GET', 'POST'], '/webhook/{token}', [HeartbeatPingController::class, 'webhook']);
+
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.
     $app->group('', function (RouteCollectorProxy $ui): void {

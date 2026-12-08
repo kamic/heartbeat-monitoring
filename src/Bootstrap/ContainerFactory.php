@@ -8,6 +8,7 @@ use App\Adapter\Heartbeat\CustomApiHeartbeatAdapter;
 use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
+use App\Adapter\Heartbeat\WebhookHeartbeatAdapter;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
@@ -465,14 +466,23 @@ final class ContainerFactory
                 $ingestionService,
             ),
 
+            WebhookHeartbeatAdapter::class => static fn (
+                DeviceService $deviceService,
+                HeartbeatIngestionService $ingestionService,
+            ): WebhookHeartbeatAdapter => new WebhookHeartbeatAdapter(
+                $deviceService,
+                $ingestionService,
+            ),
+
             HeartbeatAdapterRegistry::class => static fn (
                 SettingsService $settingsService,
                 HealthchecksHeartbeatAdapter $healthchecksAdapter,
                 UptimeKumaHeartbeatAdapter $uptimeKumaAdapter,
                 CustomApiHeartbeatAdapter $customApiAdapter,
+                WebhookHeartbeatAdapter $webhookAdapter,
             ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry(
                 $settingsService,
-                [$healthchecksAdapter, $uptimeKumaAdapter, $customApiAdapter],
+                [$healthchecksAdapter, $uptimeKumaAdapter, $customApiAdapter, $webhookAdapter],
             ),
 
             HeartbeatPingController::class => static fn (

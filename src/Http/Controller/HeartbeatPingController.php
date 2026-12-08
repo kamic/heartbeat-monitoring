@@ -75,4 +75,22 @@ final readonly class HeartbeatPingController
             $args,
         );
     }
+
+    /**
+     * Adapter 4 – Generischer Webhook (`/webhook/{token}` & optional `/webhook` mit Bearer).
+     *
+     * @param array<string, string> $args
+     */
+    public function webhook(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args = [],
+    ): ResponseInterface {
+        return $this->adapterRegistry->dispatchHttp(
+            HeartbeatAdapterType::Webhook,
+            $request,
+            $response,
+            $args,
+        );
+    }
 }
