@@ -48,6 +48,11 @@ final class HeartbeatAdapterRegistry
         }
     }
 
+    public static function getSettingKeyForType(HeartbeatAdapterType $type): string
+    {
+        return self::SETTING_KEY_MAP[$type->value];
+    }
+
     public function register(HeartbeatAdapterInterface $adapter): void
     {
         $typeKey = $adapter->getType()->value;
@@ -139,7 +144,7 @@ final class HeartbeatAdapterRegistry
             || !$adapter->isHttpEndpoint()
             || !$this->isEnabled($type)
         ) {
-            return $this->buildNotFoundResponse($response);
+            return $this->buildNotFoundResponse($response, strtoupper($request->getMethod()) === 'HEAD');
         }
 
         return $adapter->handleHttpRequest($request, $response, $routeArgs);
@@ -148,13 +153,16 @@ final class HeartbeatAdapterRegistry
     /**
      * Erstellt eine generische `404 Not Found`-Antwort ohne Informationsleck (ASVS V4.1.1, V13.4.5).
      */
-    public function buildNotFoundResponse(ResponseInterface $response): ResponseInterface
+    public function buildNotFoundResponse(ResponseInterface $response, bool $isHead = false): ResponseInterface
     {
         $payload = json_encode(['error' => 'Not Found', 'status' => 404], JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES);
         $response = $response
             ->withStatus(404)
             ->withHeader('Content-Type', 'application/json; charset=UTF-8');
-        $response->getBody()->write($payload !== false ? $payload : '{"error":"Not Found","status":404}');
+
+        if (!$isHead) {
+            $response->getBody()->write($payload !== false ? $payload : '{"error":"Not Found","status":404}');
+        }
 
         return $response;
     }

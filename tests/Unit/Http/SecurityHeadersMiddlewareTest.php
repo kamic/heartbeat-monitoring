@@ -159,7 +159,7 @@ final class SecurityHeadersMiddlewareTest extends TestCase
 
             return $response->withHeader('Content-Type', 'text/html');
         });
-        $app->get('/ping/ok', function (ServerRequestInterface $request, ResponseInterface $response): ResponseInterface {
+        $app->get('/cron/security-headers-probe', function (ServerRequestInterface $request, ResponseInterface $response): ResponseInterface {
             $response->getBody()->write('OK');
 
             return $response->withHeader('Content-Type', 'text/plain; charset=UTF-8');
@@ -173,13 +173,13 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         self::assertSame('text/html; charset=UTF-8', $uiOk->getHeaderLine('Content-Type'));
         $this->assertBaselineSecurityHeaders($uiOk);
 
-        // 2. Reguläre Ping-Antwort
-        $pingOk = $app->handle($factory->createServerRequest('GET', 'https://hb.example.test/ping/ok'));
+        // 2. Reguläre Ping-/Cron-Antwort
+        $pingOk = $app->handle($factory->createServerRequest('GET', 'https://hb.example.test/cron/security-headers-probe'));
         self::assertSame(200, $pingOk->getStatusCode());
         $this->assertBaselineSecurityHeaders($pingOk);
 
-        // 3. Ping-Route auf UI-Host -> 404 inkl. Security-Header
-        $pingOnUi = $app->handle($factory->createServerRequest('GET', 'https://ops.example.test/ping/ok'));
+        // 3. Ping-/Cron-Route auf UI-Host -> 404 inkl. Security-Header
+        $pingOnUi = $app->handle($factory->createServerRequest('GET', 'https://ops.example.test/cron/security-headers-probe'));
         self::assertSame(404, $pingOnUi->getStatusCode());
         $this->assertBaselineSecurityHeaders($pingOnUi);
 
@@ -189,7 +189,7 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         $this->assertBaselineSecurityHeaders($uiOnPing);
 
         // 5. Plain-HTTP auf Ping-Host -> 426 inkl. Security-Header
-        $plainHttpPing = $app->handle($factory->createServerRequest('GET', 'http://hb.example.test/ping/ok'));
+        $plainHttpPing = $app->handle($factory->createServerRequest('GET', 'http://hb.example.test/cron/security-headers-probe'));
         self::assertSame(426, $plainHttpPing->getStatusCode());
         self::assertSame('', $plainHttpPing->getHeaderLine('Location'));
         $this->assertBaselineSecurityHeaders($plainHttpPing);

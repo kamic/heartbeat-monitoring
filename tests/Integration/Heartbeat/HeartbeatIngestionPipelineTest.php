@@ -72,8 +72,7 @@ final class HeartbeatIngestionPipelineTest extends TestCase
         $settings = $container->get(SettingsService::class);
         $settings->seedDefaults();
 
-        /** @var HeartbeatAdapterRegistry $registry */
-        $registry = $container->get(HeartbeatAdapterRegistry::class);
+        $registry = new HeartbeatAdapterRegistry($settings);
 
         $stubAdapter = new class () implements HttpHeartbeatAdapterInterface {
             public function getType(): HeartbeatAdapterType

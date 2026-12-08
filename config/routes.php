@@ -6,6 +6,7 @@ use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\DeviceController;
+use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\MetricRuleController;
 use App\Http\Controller\PasskeyController;
@@ -29,6 +30,13 @@ use Slim\Routing\RouteCollectorProxy;
  * @param App<ContainerInterface> $app
  */
 return static function (App $app): void {
+    // Zustandslose Maschinen-zu-Maschinen Heartbeat-Endpunkte (ohne Session/CSRF, Ping-Subdomain, ADR-03 / ADR-07)
+    // Adapter 1 – Healthchecks.io (T4.2)
+    $app->map(['GET', 'POST', 'HEAD'], '/ping', [HeartbeatPingController::class, 'healthchecks']);
+    $app->map(['GET', 'POST', 'HEAD'], '/ping/{seg1}', [HeartbeatPingController::class, 'healthchecks']);
+    $app->map(['GET', 'POST', 'HEAD'], '/ping/{seg1}/{seg2}', [HeartbeatPingController::class, 'healthchecks']);
+    $app->map(['GET', 'POST', 'HEAD'], '/ping/{seg1}/{seg2}/{seg3}', [HeartbeatPingController::class, 'healthchecks']);
+
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.
     $app->group('', function (RouteCollectorProxy $ui): void {

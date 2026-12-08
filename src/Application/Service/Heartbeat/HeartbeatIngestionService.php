@@ -63,7 +63,6 @@ final class HeartbeatIngestionService
      */
     public function __construct(
         private readonly EntityManagerInterface $entityManager,
-        private readonly HeartbeatAdapterRegistry $adapterRegistry,
         private readonly SettingsService $settingsService,
         private readonly RateLimiterService $rateLimiter,
         private readonly PingFilterService $pingFilterService,
@@ -165,11 +164,8 @@ final class HeartbeatIngestionService
     public function ingest(Device $device, HeartbeatPayload $payload): HeartbeatIngestionResult
     {
         // 1. Adapter-Toggle prüfen (deaktivierter Endpunkt -> 404, ASVS V13.4.5 / V15.2.3)
-        $isAdapterEnabled = $this->adapterRegistry->has($payload->adapter)
-            ? $this->adapterRegistry->isEnabled($payload->adapter)
-            : $this->adapterRegistry->isSettingEnabled($payload->adapter);
-
-        if (!$isAdapterEnabled) {
+        $settingKey = HeartbeatAdapterRegistry::getSettingKeyForType($payload->adapter);
+        if (!$this->settingsService->getBool($settingKey, false)) {
             throw new HeartbeatAdapterDisabledException();
         }
 

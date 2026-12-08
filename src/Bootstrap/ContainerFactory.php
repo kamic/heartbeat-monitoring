@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap;
 
+use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
@@ -29,6 +30,7 @@ use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\DeviceController;
+use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\MetricRuleController;
 use App\Http\Controller\PasskeyController;
@@ -415,13 +417,8 @@ final class ContainerFactory
                 $authorizationService,
             ),
 
-            HeartbeatAdapterRegistry::class => static fn (
-                SettingsService $settingsService,
-            ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry($settingsService),
-
             HeartbeatIngestionService::class => static fn (
                 EntityManagerInterface $em,
-                HeartbeatAdapterRegistry $adapterRegistry,
                 SettingsService $settingsService,
                 RateLimiterService $rateLimiter,
                 PingFilterService $pingFilterService,
@@ -432,7 +429,6 @@ final class ContainerFactory
                 LoggerInterface $logger,
             ): HeartbeatIngestionService => new HeartbeatIngestionService(
                 $em,
-                $adapterRegistry,
                 $settingsService,
                 $rateLimiter,
                 $pingFilterService,
@@ -442,6 +438,26 @@ final class ContainerFactory
                 $auditLogger,
                 $logger,
             ),
+
+            HealthchecksHeartbeatAdapter::class => static fn (
+                DeviceService $deviceService,
+                HeartbeatIngestionService $ingestionService,
+            ): HealthchecksHeartbeatAdapter => new HealthchecksHeartbeatAdapter(
+                $deviceService,
+                $ingestionService,
+            ),
+
+            HeartbeatAdapterRegistry::class => static fn (
+                SettingsService $settingsService,
+                HealthchecksHeartbeatAdapter $healthchecksAdapter,
+            ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry(
+                $settingsService,
+                [$healthchecksAdapter],
+            ),
+
+            HeartbeatPingController::class => static fn (
+                HeartbeatAdapterRegistry $adapterRegistry,
+            ): HeartbeatPingController => new HeartbeatPingController($adapterRegistry),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
 
