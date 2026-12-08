@@ -46,6 +46,7 @@ final class AppTwigExtension extends AbstractExtension
             new TwigFunction('t', [$this, 'translate']),
             new TwigFunction('csrf_input', [$this, 'csrfInput'], ['is_safe' => ['html']]),
             new TwigFunction('svg_icon', [$this, 'svgIcon'], ['is_safe' => ['html']]),
+            new TwigFunction('metric_chart_svg', [$this, 'metricChartSvg'], ['is_safe' => ['html']]),
             new TwigFunction('asset_url', [$this, 'assetUrl']),
             new TwigFunction('status_badge_class', [$this, 'statusBadgeClass']),
             new TwigFunction('status_label', [$this, 'statusLabel']),
@@ -124,6 +125,14 @@ final class AppTwigExtension extends AbstractExtension
             $safeSize,
             $spriteUrl,
         );
+    }
+
+    /**
+     * Gibt das vorgenerierte, strikt XML-kodierte SVG eines `SvgMetricChart` aus (ASVS V1.2.1 / V1.3.4).
+     */
+    public function metricChartSvg(SvgMetricChart $chart): string
+    {
+        return $chart->svgMarkup;
     }
 
     /**

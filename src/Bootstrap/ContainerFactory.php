@@ -35,6 +35,7 @@ use App\Application\Service\Cron\CronLockService;
 use App\Application\Service\Cron\CronRunnerService;
 use App\Application\Service\Cron\CronUpdateCheckRunnerInterface;
 use App\Application\Service\Dashboard\DashboardService;
+use App\Application\Service\Device\DeviceDetailService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
@@ -95,6 +96,7 @@ use App\Infrastructure\Mail\SymfonySmtpMailerFactory;
 use App\Infrastructure\Persistence\EntityManagerFactory;
 use App\View\AppTwigExtension;
 use App\View\SvgIconRegistry;
+use App\View\SvgMetricChartBuilder;
 use App\View\Translator;
 use DI\ContainerBuilder;
 use Doctrine\DBAL\Connection;
@@ -454,12 +456,42 @@ final class ContainerFactory
                 $auditLogger,
             ),
 
+            DeviceDetailService::class => static fn (
+                EntityManagerInterface $em,
+                DeviceService $deviceService,
+                LocationService $locationService,
+                MetricRuleService $metricRuleService,
+                HeartbeatAdapterRegistry $adapterRegistry,
+                HeartbeatIngestionService $ingestionService,
+                CronGermanTranslator $cronTranslator,
+                SvgMetricChartBuilder $chartBuilder,
+                SettingsService $settingsService,
+                AuthorizationService $authorizationService,
+                BootstrapConfig $cfg,
+            ): DeviceDetailService => new DeviceDetailService(
+                $em,
+                $deviceService,
+                $locationService,
+                $metricRuleService,
+                $adapterRegistry,
+                $ingestionService,
+                $cronTranslator,
+                $chartBuilder,
+                $settingsService,
+                $authorizationService,
+                $cfg,
+            ),
+
             DeviceController::class => static fn (
                 DeviceService $deviceService,
+                DeviceDetailService $deviceDetailService,
                 AuthorizationService $authorizationService,
+                TwigEnvironment $twig,
             ): DeviceController => new DeviceController(
                 $deviceService,
+                $deviceDetailService,
                 $authorizationService,
+                $twig,
             ),
 
             PingFilterService::class => static fn (): PingFilterService => new PingFilterService(),
@@ -478,10 +510,14 @@ final class ContainerFactory
 
             MetricRuleController::class => static fn (
                 MetricRuleService $metricRuleService,
+                DeviceDetailService $deviceDetailService,
                 AuthorizationService $authorizationService,
+                TwigEnvironment $twig,
             ): MetricRuleController => new MetricRuleController(
                 $metricRuleService,
+                $deviceDetailService,
                 $authorizationService,
+                $twig,
             ),
 
             SmtpMailerFactoryInterface::class => static fn (): SmtpMailerFactoryInterface => new SymfonySmtpMailerFactory(),
@@ -865,6 +901,8 @@ final class ContainerFactory
             ),
 
             SvgIconRegistry::class => static fn (): SvgIconRegistry => new SvgIconRegistry(),
+
+            SvgMetricChartBuilder::class => static fn (): SvgMetricChartBuilder => new SvgMetricChartBuilder(),
 
             AppTwigExtension::class => static fn (
                 Translator $translator,

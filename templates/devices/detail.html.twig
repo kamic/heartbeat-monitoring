@@ -1,0 +1,651 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ detail.name }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb cluster" aria-label="Breadcrumb">
+    <a class="cluster" href="/">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('location.back_to_dashboard') }}</span>
+    </a>
+    <span class="text-muted" aria-hidden="true">/</span>
+    <a href="/locations/{{ detail.locationId }}">{{ detail.locationName }}</a>
+</nav>
+
+<section class="card device-banner device-banner--{{ detail.effectiveStatus.value }}" aria-label="{{ t('device.status_banner_label') }}">
+    <div class="device-banner__top">
+        <div class="device-banner__title-wrap">
+            <div class="cluster">
+                <h1>{{ detail.name }}</h1>
+                <span class="badge {{ status_badge_class(detail.effectiveStatus) }}">
+                    {{ status_label(detail.effectiveStatus) }}
+                </span>
+            </div>
+            <div class="device-banner__meta cluster">
+                <span class="cluster">
+                    {{ svg_icon('map-pin', 'xs') }}
+                    <a href="/locations/{{ detail.locationId }}">{{ detail.locationName }}</a>
+                </span>
+                {% if detail.placement %}
+                    <span class="text-muted">• {{ detail.placement }}</span>
+                {% endif %}
+                <span class="text-muted text-mono">• {{ detail.slug }}</span>
+            </div>
+            {% if detail.description %}
+                <p class="device-banner__description">{{ detail.description }}</p>
+            {% endif %}
+        </div>
+
+        {% if current_user.isAdmin() %}
+            <div class="device-banner__actions cluster">
+                <form method="post" action="/devices/{{ detail.deviceId }}/test-ping">
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--primary btn--sm">
+                        {{ svg_icon('activity', 'xs') }}
+                        <span>{{ t('device.test_ping_button') }}</span>
+                    </button>
+                </form>
+            </div>
+        {% endif %}
+    </div>
+
+    {% if detail.isEffectivelyPaused %}
+        <div class="alert alert--warning device-banner__pause-alert" role="status">
+            <div class="alert__body">
+                {% if detail.isPaused %}
+                    {% if detail.pausedUntil is not null %}
+                        {{ t('device.paused_until_label', {'until': detail.pausedUntil|format_datetime}) }}
+                    {% else %}
+                        {{ t('device.paused_indefinite_label') }}
+                    {% endif %}
+                {% elseif detail.isLocationPaused %}
+                    {% if detail.locationPausedUntil is not null %}
+                        {{ t('device.location_paused_until_label', {'location': detail.locationName, 'until': detail.locationPausedUntil|format_datetime}) }}
+                    {% else %}
+                        {{ t('device.location_paused_indefinite_label', {'location': detail.locationName}) }}
+                    {% endif %}
+                {% endif %}
+            </div>
+        </div>
+    {% endif %}
+
+    <dl class="device-meta-grid">
+        <div class="device-meta-grid__item">
+            <dt>{{ t('device.meta_last_ping') }}</dt>
+            <dd>
+                {% if detail.lastPingAt is not null %}
+                    <strong>{{ detail.lastPingAt|relative_time }}</strong>
+                    <span class="form-help">{{ detail.lastPingAt|format_datetime }}</span>
+                {% else %}
+                    <span class="text-muted">{{ t('common.never') }}</span>
+                {% endif %}
+            </dd>
+        </div>
+        <div class="device-meta-grid__item">
+            <dt>{{ t('device.meta_next_due') }}</dt>
+            <dd>
+                {% if detail.isEffectivelyPaused %}
+                    <span class="text-muted">{{ t('status.paused') }}</span>
+                {% elseif detail.nextDueAt is not null %}
+                    <strong>{{ detail.nextDueAt|relative_time }}</strong>
+                    <span class="form-help">{{ detail.nextDueAt|format_datetime }}</span>
+                {% else %}
+                    <span class="text-muted">–</span>
+                {% endif %}
+            </dd>
+        </div>
+        <div class="device-meta-grid__item">
+            <dt>{{ t('device.meta_schedule') }}</dt>
+            <dd>
+                <strong>{{ detail.scheduleSummary }}</strong>
+                {% if detail.cronExpression %}
+                    <span class="form-help text-mono">{{ detail.cronExpression }} ({{ detail.cronTimezone }})</span>
+                {% endif %}
+            </dd>
+        </div>
+        <div class="device-meta-grid__item">
+            <dt>{{ t('device.meta_grace') }}</dt>
+            <dd>
+                <strong>{{ detail.graceSummary }}</strong>
+                <span class="form-help">{{ t('device.meta_grace_help') }}</span>
+            </dd>
+        </div>
+    </dl>
+</section>
+
+{% if action_errors is not empty %}
+    <div class="alert alert--danger" role="alert">
+        <div class="alert__body">
+            <ul>
+                {% for err in action_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+{# Aktuelle Metrik-Karten #}
+<section class="section-block" aria-label="{{ t('device.current_metrics_heading') }}">
+    <div class="section-header">
+        <h2 class="cluster">
+            {{ svg_icon('activity', 'sm') }}
+            <span>{{ t('device.current_metrics_heading') }}</span>
+        </h2>
+    </div>
+
+    {% if detail.currentMetrics is empty %}
+        <div class="card">
+            <p class="text-muted">{{ t('device.current_metrics_empty') }}</p>
+        </div>
+    {% else %}
+        <div class="metric-cards-grid">
+            {% for metric in detail.currentMetrics %}
+                <article class="card metric-card">
+                    <div class="metric-card__key">{{ metric.key }}</div>
+                    <div class="metric-card__value">
+                        <span>{{ metric.displayValue }}</span>
+                        {% if metric.unit %}
+                            <span class="metric-card__unit">{{ metric.unit }}</span>
+                        {% endif %}
+                    </div>
+                    {% if metric.recordedAt is not null %}
+                        <div class="form-help">{{ metric.recordedAt|relative_time }}</div>
+                    {% endif %}
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+
+{# Lokale SVG-Verlaufs-Charts für numerische Metriken #}
+<section class="section-block" aria-label="{{ t('device.charts_heading') }}">
+    <div class="section-header">
+        <h2 class="cluster">
+            {{ svg_icon('clock', 'sm') }}
+            <span>{{ t('device.charts_heading') }}</span>
+        </h2>
+        <div class="range-tabs" role="navigation" aria-label="{{ t('device.charts_range_label') }}">
+            <a
+                class="range-tab {% if detail.selectedRange == '24h' %}range-tab--active{% endif %}"
+                href="/devices/{{ detail.deviceId }}?range=24h"
+            >{{ t('device.range_24h') }}</a>
+            <a
+                class="range-tab {% if detail.selectedRange == '7d' %}range-tab--active{% endif %}"
+                href="/devices/{{ detail.deviceId }}?range=7d"
+            >{{ t('device.range_7d') }}</a>
+            <a
+                class="range-tab {% if detail.selectedRange == '30d' %}range-tab--active{% endif %}"
+                href="/devices/{{ detail.deviceId }}?range=30d"
+            >{{ t('device.range_30d') }}</a>
+        </div>
+    </div>
+
+    {% if detail.metricCharts is empty %}
+        <div class="card">
+            <p class="text-muted">{{ t('device.charts_empty') }}</p>
+        </div>
+    {% else %}
+        <div class="charts-grid">
+            {% for chart in detail.metricCharts %}
+                <article class="card chart-card">
+                    <div class="chart-card__header">
+                        <div>
+                            <h3 class="chart-card__title">{{ chart.metricKey }}</h3>
+                            <span class="form-help">{{ t('device.chart_points_count', {'count': chart.pointCount}) }}</span>
+                        </div>
+                        <div class="chart-card__latest">
+                            <strong>{{ chart.latestValueFormatted }}</strong>
+                            {% if chart.unit %}
+                                <span class="metric-card__unit">{{ chart.unit }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="metric-chart__wrap">
+                        {{ metric_chart_svg(chart) }}
+                    </div>
+
+                    <dl class="chart-card__stats">
+                        <div>
+                            <dt>{{ t('device.chart_min') }}</dt>
+                            <dd>{{ chart.minValueFormatted }}{% if chart.unit %} {{ chart.unit }}{% endif %}</dd>
+                        </div>
+                        <div>
+                            <dt>{{ t('device.chart_avg') }}</dt>
+                            <dd>{{ chart.avgValueFormatted }}{% if chart.unit %} {{ chart.unit }}{% endif %}</dd>
+                        </div>
+                        <div>
+                            <dt>{{ t('device.chart_max') }}</dt>
+                            <dd>{{ chart.maxValueFormatted }}{% if chart.unit %} {{ chart.unit }}{% endif %}</dd>
+                        </div>
+                    </dl>
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+
+{# Metrik-Schwellwertregeln #}
+<section id="metric-rules" class="section-block" aria-label="{{ t('device.rules_heading') }}">
+    <div class="section-header">
+        <h2 class="cluster">
+            {{ svg_icon('sliders', 'sm') }}
+            <span>{{ t('device.rules_heading') }}</span>
+        </h2>
+        <span class="badge badge--neutral">{{ detail.metricRules|length }} / {{ detail.maxMetricRules }}</span>
+    </div>
+
+    {% if rule_errors is not empty %}
+        <div class="alert alert--danger" role="alert">
+            <div class="alert__body">
+                <ul>
+                    {% for err in rule_errors %}
+                        <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+
+    {% if detail.metricRules is empty %}
+        <div class="card stack stack--sm">
+            <p class="text-muted">{{ t('device.rules_empty') }}</p>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{{ t('device.rule_col_metric') }}</th>
+                        <th>{{ t('device.rule_col_condition') }}</th>
+                        <th>{{ t('device.rule_col_severity') }}</th>
+                        <th>{{ t('device.rule_col_status') }}</th>
+                        <th>{{ t('device.rule_col_description') }}</th>
+                        {% if current_user.isAdmin() %}
+                            <th>{{ t('device.rule_col_actions') }}</th>
+                        {% endif %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for rule in detail.metricRules %}
+                        <tr>
+                            <td class="text-mono">{{ rule.getMetricKey() }}</td>
+                            <td class="text-mono">{{ rule.getOperator().value }} {{ rule.getThresholdValue() }}</td>
+                            <td>
+                                {% if rule.getSeverity().value == 'down' %}
+                                    <span class="badge badge--down">{{ t('status.down') }}</span>
+                                {% else %}
+                                    <span class="badge badge--warning">{{ t('status.warning') }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if rule.isEnabled() %}
+                                    <span class="badge badge--up">{{ t('device.rule_enabled') }}</span>
+                                {% else %}
+                                    <span class="badge badge--paused">{{ t('device.rule_disabled') }}</span>
+                                {% endif %}
+                            </td>
+                            <td>{{ rule.getDescription() ? rule.getDescription() : '–' }}</td>
+                            {% if current_user.isAdmin() %}
+                                <td>
+                                    <div class="cluster">
+                                        <form method="post" action="/devices/{{ detail.deviceId }}/metric-rules/{{ rule.getId() }}/toggle">
+                                            {{ csrf_input(csrf_token) }}
+                                            <input type="hidden" name="is_enabled" value="{{ rule.isEnabled() ? '0' : '1' }}">
+                                            <button type="submit" class="btn btn--secondary btn--sm">
+                                                {{ rule.isEnabled() ? t('device.rule_disable_btn') : t('device.rule_enable_btn') }}
+                                            </button>
+                                        </form>
+                                        <form
+                                            method="post"
+                                            action="/devices/{{ detail.deviceId }}/metric-rules/{{ rule.getId() }}/delete"
+                                            data-confirm="{{ t('device.rule_delete_confirm') }}"
+                                        >
+                                            {{ csrf_input(csrf_token) }}
+                                            <button type="submit" class="btn btn--danger btn--sm">
+                                                {{ svg_icon('trash', 'xs') }}
+                                                <span class="sr-only">{{ t('action.delete') }}</span>
+                                            </button>
+                                        </form>
+                                    </div>
+                                </td>
+                            {% endif %}
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+
+    {% if current_user.isAdmin() and detail.metricRules|length < detail.maxMetricRules %}
+        <article class="card stack stack--sm rule-create-card">
+            <h3 class="card__title cluster">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('device.rule_add_heading') }}</span>
+            </h3>
+            <form method="post" action="/devices/{{ detail.deviceId }}/metric-rules" class="form-stack">
+                {{ csrf_input(csrf_token) }}
+                <div class="rule-form-grid">
+                    <div class="form-group">
+                        <label class="form-label" for="rule-metric-key">{{ t('device.rule_col_metric') }}</label>
+                        <input
+                            class="form-input"
+                            id="rule-metric-key"
+                            name="metric_key"
+                            type="text"
+                            maxlength="64"
+                            required
+                            value="{{ rule_form.metric_key }}"
+                            placeholder="z. B. disk_percent"
+                        >
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="rule-operator">{{ t('device.rule_operator_label') }}</label>
+                        <select class="form-select" id="rule-operator" name="operator">
+                            <option value=">" {% if rule_form.operator == '>' %}selected{% endif %}>&gt; (größer als)</option>
+                            <option value=">=" {% if rule_form.operator == '>=' %}selected{% endif %}>&gt;= (größer/gleich)</option>
+                            <option value="<" {% if rule_form.operator == '<' %}selected{% endif %}>&lt; (kleiner als)</option>
+                            <option value="<=" {% if rule_form.operator == '<=' %}selected{% endif %}>&lt;= (kleiner/gleich)</option>
+                            <option value="==" {% if rule_form.operator == '==' %}selected{% endif %}>== (gleich)</option>
+                            <option value="!=" {% if rule_form.operator == '!=' %}selected{% endif %}>!= (ungleich)</option>
+                            <option value="contains" {% if rule_form.operator == 'contains' %}selected{% endif %}>contains (enthält Text)</option>
+                            <option value="not_contains" {% if rule_form.operator == 'not_contains' %}selected{% endif %}>not_contains (enthält nicht)</option>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="rule-threshold">{{ t('device.rule_threshold_label') }}</label>
+                        <input
+                            class="form-input"
+                            id="rule-threshold"
+                            name="threshold_value"
+                            type="text"
+                            maxlength="255"
+                            required
+                            value="{{ rule_form.threshold_value }}"
+                            placeholder="z. B. 85"
+                        >
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="rule-severity">{{ t('device.rule_col_severity') }}</label>
+                        <select class="form-select" id="rule-severity" name="severity">
+                            <option value="warning" {% if rule_form.severity == 'warning' %}selected{% endif %}>{{ t('status.warning') }}</option>
+                            <option value="down" {% if rule_form.severity == 'down' %}selected{% endif %}>{{ t('status.down') }}</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="rule-description">{{ t('device.rule_col_description') }} ({{ t('common.optional') }})</label>
+                    <input
+                        class="form-input"
+                        id="rule-description"
+                        name="description"
+                        type="text"
+                        maxlength="255"
+                        value="{{ rule_form.description }}"
+                        placeholder="z. B. Speicherbelegung über 85 %"
+                    >
+                </div>
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--primary btn--sm">
+                        {{ svg_icon('plus', 'xs') }}
+                        <span>{{ t('device.rule_add_button') }}</span>
+                    </button>
+                </div>
+            </form>
+        </article>
+    {% endif %}
+</section>
+
+{# Ping- und Event-Historie #}
+<section class="section-block" aria-label="{{ t('device.history_heading') }}">
+    <div class="section-header">
+        <h2 class="cluster">
+            {{ svg_icon('server', 'sm') }}
+            <span>{{ t('device.history_heading') }}</span>
+        </h2>
+        <span class="form-help">{{ t('device.history_limit_note') }}</span>
+    </div>
+
+    {% if detail.pingHistory is empty %}
+        <div class="card">
+            <p class="text-muted">{{ t('device.history_empty') }}</p>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{{ t('device.history_col_time') }}</th>
+                        <th>{{ t('device.history_col_signal') }}</th>
+                        <th>{{ t('device.history_col_adapter') }}</th>
+                        <th>{{ t('device.history_col_duration') }}</th>
+                        <th>{{ t('device.history_col_details') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for ping in detail.pingHistory %}
+                        <tr>
+                            <td>
+                                <div>{{ ping.receivedAt|relative_time }}</div>
+                                <div class="form-help">{{ ping.receivedAt|format_datetime }}</div>
+                            </td>
+                            <td>
+                                <span class="badge {{ ping.signalBadgeClass }}">{{ ping.signalLabel }}</span>
+                                {% if ping.exitCode is not null %}
+                                    <div class="form-help text-mono">Exit {{ ping.exitCode }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <span class="badge badge--neutral">{{ ping.adapterLabel }}</span>
+                                {% if ping.metricCount > 0 %}
+                                    <div class="form-help">{{ t('device.history_metrics_count', {'count': ping.metricCount}) }}</div>
+                                {% endif %}
+                            </td>
+                            <td class="text-mono">
+                                {% if ping.durationMs is not null %}
+                                    {{ ping.durationMs }} ms
+                                {% else %}
+                                    <span class="text-muted">–</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if ping.bodyExcerpt %}
+                                    <div class="ping-excerpt">{{ ping.bodyExcerpt }}</div>
+                                {% else %}
+                                    <span class="text-muted">–</span>
+                                {% endif %}
+                                {% if ping.runId or ping.remoteIp %}
+                                    <div class="form-help text-mono">
+                                        {% if ping.runId %}rid: {{ ping.runId }}{% endif %}
+                                        {% if ping.runId and ping.remoteIp %} • {% endif %}
+                                        {% if ping.remoteIp %}IP: {{ ping.remoteIp }}{% endif %}
+                                    </div>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</section>
+
+{# Admin-exklusiver Bereich: Endpunkte, Pause-Steuerung, Token-Rotation & Filter-Regeln (ASVS V8.2.3) #}
+{% if current_user.isAdmin() %}
+    <section class="section-block" aria-label="{{ t('device.endpoints_heading') }}">
+        <div class="section-header">
+            <h2 class="cluster">
+                {{ svg_icon('key', 'sm') }}
+                <span>{{ t('device.endpoints_heading') }}</span>
+            </h2>
+            <span class="badge badge--neutral">{{ t('device.admin_only_badge') }}</span>
+        </div>
+
+        {% if detail.endpointGuides is empty %}
+            <div class="alert alert--warning" role="status">
+                <div class="alert__body">{{ t('device.endpoints_none_enabled') }}</div>
+            </div>
+        {% else %}
+            <div class="endpoint-grid">
+                {% for guide in detail.endpointGuides %}
+                    <article class="card endpoint-card stack stack--sm">
+                        <div class="card__header">
+                            <h3 class="card__title">{{ guide.label }}</h3>
+                        </div>
+
+                        <div class="form-group">
+                            <span class="form-label">{{ guide.primaryLabel }}</span>
+                            <div class="code-copy">
+                                <code id="endpoint-primary-{{ guide.adapterKey }}" class="code-copy__value">{{ guide.primaryValue }}</code>
+                                <button
+                                    type="button"
+                                    class="btn btn--secondary btn--sm"
+                                    data-copy-target="endpoint-primary-{{ guide.adapterKey }}"
+                                    data-copied-label="{{ t('action.copied') }}"
+                                >
+                                    {{ svg_icon('copy', 'xs') }}
+                                    <span data-copy-label>{{ t('action.copy') }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        {% if guide.secondaryLabel and guide.secondaryValue %}
+                            <div class="form-group">
+                                <span class="form-label">{{ guide.secondaryLabel }}</span>
+                                <div class="code-copy">
+                                    <code id="endpoint-secondary-{{ guide.adapterKey }}" class="code-copy__value">{{ guide.secondaryValue }}</code>
+                                    <button
+                                        type="button"
+                                        class="btn btn--secondary btn--sm"
+                                        data-copy-target="endpoint-secondary-{{ guide.adapterKey }}"
+                                        data-copied-label="{{ t('action.copied') }}"
+                                    >
+                                        {{ svg_icon('copy', 'xs') }}
+                                        <span data-copy-label>{{ t('action.copy') }}</span>
+                                    </button>
+                                </div>
+                            </div>
+                        {% endif %}
+
+                        <div class="form-group">
+                            <span class="form-label">{{ guide.exampleLabel }}</span>
+                            <div class="code-copy code-copy--multiline">
+                                <code id="endpoint-example-{{ guide.adapterKey }}" class="code-copy__value">{{ guide.exampleCommand }}</code>
+                                <button
+                                    type="button"
+                                    class="btn btn--secondary btn--sm"
+                                    data-copy-target="endpoint-example-{{ guide.adapterKey }}"
+                                    data-copied-label="{{ t('action.copied') }}"
+                                >
+                                    {{ svg_icon('copy', 'xs') }}
+                                    <span data-copy-label>{{ t('action.copy') }}</span>
+                                </button>
+                            </div>
+                        </div>
+
+                        <p class="form-help">{{ guide.hint }}</p>
+                    </article>
+                {% endfor %}
+            </div>
+        {% endif %}
+
+        {% if detail.disabledAdapterLabels is not empty %}
+            <p class="form-help device-disabled-adapters">
+                {{ t('device.disabled_adapters_note', {'adapters': detail.disabledAdapterLabels|join(', ')}) }}
+            </p>
+        {% endif %}
+    </section>
+
+    <section class="admin-panels" aria-label="{{ t('device.admin_controls_label') }}">
+        <article class="card stack stack--sm">
+            <div class="card__header">
+                <h2 class="card__title cluster">
+                    {{ svg_icon('pause-circle', 'sm') }}
+                    <span>{{ t('device.pause_heading') }}</span>
+                </h2>
+            </div>
+            <p class="form-help">{{ t('device.pause_help') }}</p>
+
+            {% if detail.isPaused %}
+                <form method="post" action="/devices/{{ detail.deviceId }}/pause">
+                    {{ csrf_input(csrf_token) }}
+                    <input type="hidden" name="is_paused" value="0">
+                    <button type="submit" class="btn btn--primary btn--sm">
+                        {{ svg_icon('check-circle', 'xs') }}
+                        <span>{{ t('device.resume_button') }}</span>
+                    </button>
+                </form>
+            {% else %}
+                <form method="post" action="/devices/{{ detail.deviceId }}/pause" class="form-stack">
+                    {{ csrf_input(csrf_token) }}
+                    <input type="hidden" name="is_paused" value="1">
+                    <div class="form-group">
+                        <label class="form-label" for="device-pause-preset">{{ t('location.pause_duration_label') }}</label>
+                        <select class="form-select" id="device-pause-preset" name="pause_preset">
+                            <option value="1h">{{ t('location.pause_1h') }}</option>
+                            <option value="4h">{{ t('location.pause_4h') }}</option>
+                            <option value="24h">{{ t('location.pause_24h') }}</option>
+                            <option value="7d">{{ t('location.pause_7d') }}</option>
+                            <option value="">{{ t('location.pause_indefinite') }}</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn--secondary btn--sm">
+                            {{ svg_icon('pause-circle', 'xs') }}
+                            <span>{{ t('device.pause_button') }}</span>
+                        </button>
+                    </div>
+                </form>
+            {% endif %}
+        </article>
+
+        <article class="card stack stack--sm">
+            <div class="card__header">
+                <h2 class="card__title cluster">
+                    {{ svg_icon('shield', 'sm') }}
+                    <span>{{ t('device.security_actions_heading') }}</span>
+                </h2>
+            </div>
+
+            {% if detail.filterRulesSummary is not empty %}
+                <div class="form-group">
+                    <span class="form-label">{{ t('device.active_filter_rules_label') }}</span>
+                    <ul class="filter-summary-list">
+                        {% for item in detail.filterRulesSummary %}
+                            <li>{{ item }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            {% endif %}
+
+            <p class="form-help">{{ t('device.rotate_token_help') }}</p>
+            <div class="cluster">
+                <form
+                    method="post"
+                    action="/devices/{{ detail.deviceId }}/rotate-token"
+                    data-confirm="{{ t('device.rotate_token_confirm') }}"
+                >
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--secondary btn--sm">
+                        {{ svg_icon('refresh-cw', 'xs') }}
+                        <span>{{ t('device.rotate_token_button') }}</span>
+                    </button>
+                </form>
+
+                <form
+                    method="post"
+                    action="/devices/{{ detail.deviceId }}/delete"
+                    data-confirm="{{ t('device.delete_confirm') }}"
+                >
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--danger btn--sm">
+                        {{ svg_icon('trash', 'xs') }}
+                        <span>{{ t('device.delete_button') }}</span>
+                    </button>
+                </form>
+            </div>
+        </article>
+    </section>
+{% endif %}
+{% endblock %}

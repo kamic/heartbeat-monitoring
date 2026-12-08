@@ -132,6 +132,8 @@ return static function (App $app): void {
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/devices/{id:[0-9]+}/rotate-token', [DeviceController::class, 'rotatePingToken'])
                 ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{id:[0-9]+}/test-ping', [DeviceController::class, 'sendTestPing'])
+                ->add(RequireAdminMiddleware::class);
             $auth->post('/devices/{id:[0-9]+}/pause', [DeviceController::class, 'setPause'])
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/devices/{id:[0-9]+}/delete', [DeviceController::class, 'deleteDevice'])

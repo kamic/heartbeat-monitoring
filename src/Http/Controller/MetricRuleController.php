@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controller;
 
 use App\Application\Security\AuthorizationService;
+use App\Application\Service\Device\DeviceDetailService;
 use App\Application\Service\Device\DeviceNotFoundException;
 use App\Application\Service\Metric\MetricRuleInput;
 use App\Application\Service\Metric\MetricRuleNotFoundException;
@@ -17,12 +18,16 @@ use App\Domain\Enum\MetricOperator;
 use App\Http\Middleware\SessionMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Slim\Exception\HttpNotFoundException;
+use Twig\Environment as TwigEnvironment;
 
 /**
- * HTTP-Controller für gerätespezifische Metrik-Schwellwertregeln (`metric_rules`, T3.4).
+ * HTTP-Controller für gerätespezifische Metrik-Schwellwertregeln (`metric_rules`, T3.4 + HTML-PRG T6.3).
  *
  * - Lese-Endpunkt (`/devices/{deviceId}/metric-rules`): IDOR-geschützt (Admin & zugewiesene Viewer).
  * - Schreib-Endpunkte: Strikt `Admin`-exklusiv mit expliziter Eingabe-Whitelist (ASVS V8.2.1, V15.3.3).
+ *   Liefert für Browser-Formulare PRG-Redirects (`303`) bzw. HTML-Validierungsfehler (`422`) und
+ *   für `Accept: application/json` das gewohnte JSON-API-Format.
  */
 final readonly class MetricRuleController
 {
@@ -38,7 +43,9 @@ final readonly class MetricRuleController
 
     public function __construct(
         private MetricRuleService $metricRuleService,
+        private DeviceDetailService $deviceDetailService,
         private AuthorizationService $authorizationService,
+        private TwigEnvironment $twig,
     ) {
     }
 
@@ -86,19 +93,34 @@ final readonly class MetricRuleController
             return $this->json($response, 400, ['error' => 'Ungültige Geräte-ID.', 'status' => 400]);
         }
 
+        $ip = $this->getRemoteIp($request);
+        $rawInput = $this->extractAllowed($request, self::ALLOWED_WRITE_FIELDS);
+
         try {
-            $dto = $this->buildRuleInput($request);
-            $rule = $this->metricRuleService->create($actor, $deviceId, $dto, $this->getRemoteIp($request));
+            $dto = $this->buildRuleInput($rawInput);
+            $rule = $this->metricRuleService->create($actor, $deviceId, $dto, $ip);
         } catch (DeviceNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         } catch (MetricRuleValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Metrik-Regel konnte nicht angelegt werden.',
-                'errors' => $exception->getErrors(),
-            ]);
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Metrik-Regel konnte nicht angelegt werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            return $this->renderDeviceDetailWithRuleErrors($request, $response, $actor, $deviceId, $ip, $exception->getErrors(), $rawInput);
         }
 
-        return $this->json($response, 201, ['metric_rule' => $this->serializeRule($rule)]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 201, ['metric_rule' => $this->serializeRule($rule)]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/devices/' . $deviceId . '?notice=rule_created#metric-rules');
     }
 
     /**
@@ -117,19 +139,34 @@ final readonly class MetricRuleController
             return $this->json($response, 400, ['error' => 'Ungültige Geräte- oder Regel-ID.', 'status' => 400]);
         }
 
+        $ip = $this->getRemoteIp($request);
+        $rawInput = $this->extractAllowed($request, self::ALLOWED_WRITE_FIELDS);
+
         try {
-            $dto = $this->buildRuleInput($request);
-            $rule = $this->metricRuleService->update($actor, $deviceId, $ruleId, $dto, $this->getRemoteIp($request));
+            $dto = $this->buildRuleInput($rawInput);
+            $rule = $this->metricRuleService->update($actor, $deviceId, $ruleId, $dto, $ip);
         } catch (MetricRuleNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         } catch (MetricRuleValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Metrik-Regel konnte nicht aktualisiert werden.',
-                'errors' => $exception->getErrors(),
-            ]);
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Metrik-Regel konnte nicht aktualisiert werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            return $this->renderDeviceDetailWithRuleErrors($request, $response, $actor, $deviceId, $ip, $exception->getErrors(), $rawInput);
         }
 
-        return $this->json($response, 200, ['metric_rule' => $this->serializeRule($rule)]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['metric_rule' => $this->serializeRule($rule)]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/devices/' . $deviceId . '?notice=rule_updated#metric-rules');
     }
 
     /**
@@ -165,10 +202,18 @@ final readonly class MetricRuleController
                 $this->getRemoteIp($request),
             );
         } catch (MetricRuleNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         }
 
-        return $this->json($response, 200, ['metric_rule' => $this->serializeRule($rule)]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['metric_rule' => $this->serializeRule($rule)]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/devices/' . $deviceId . '?notice=rule_toggled#metric-rules');
     }
 
     /**
@@ -190,16 +235,67 @@ final readonly class MetricRuleController
         try {
             $this->metricRuleService->delete($actor, $deviceId, $ruleId, $this->getRemoteIp($request));
         } catch (MetricRuleNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         }
 
-        return $this->json($response, 200, ['status' => 'deleted', 'rule_id' => $ruleId]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['status' => 'deleted', 'rule_id' => $ruleId]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/devices/' . $deviceId . '?notice=rule_deleted#metric-rules');
     }
 
-    private function buildRuleInput(ServerRequestInterface $request): MetricRuleInput
-    {
-        $input = $this->extractAllowed($request, self::ALLOWED_WRITE_FIELDS);
+    /**
+     * @param list<string> $errors
+     * @param array<string, mixed> $rawInput
+     */
+    private function renderDeviceDetailWithRuleErrors(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        User $actor,
+        int $deviceId,
+        string $ip,
+        array $errors,
+        array $rawInput,
+    ): ResponseInterface {
+        $detail = $this->deviceDetailService->getDeviceDetail($actor, $deviceId, DeviceDetailService::RANGE_24H, $ip);
+        $csrf = $request->getAttribute(SessionMiddleware::ATTRIBUTE_CSRF_TOKEN);
 
+        $rendered = $this->twig->render('devices/detail.html.twig', [
+            'app_name' => $detail->appName,
+            'current_user' => $actor,
+            'current_path' => '/devices/' . $deviceId,
+            'csrf_token' => is_string($csrf) ? $csrf : '',
+            'detail' => $detail,
+            'flash_messages' => [],
+            'action_errors' => [],
+            'rule_errors' => $errors,
+            'rule_form' => [
+                'metric_key' => is_string($rawInput['metric_key'] ?? null) ? trim($rawInput['metric_key']) : '',
+                'operator' => is_string($rawInput['operator'] ?? null) ? trim($rawInput['operator']) : '>',
+                'threshold_value' => is_scalar($rawInput['threshold_value'] ?? null) ? trim((string) $rawInput['threshold_value']) : '',
+                'severity' => is_string($rawInput['severity'] ?? null) ? strtolower(trim($rawInput['severity'])) : 'warning',
+                'description' => is_string($rawInput['description'] ?? null) ? trim($rawInput['description']) : '',
+            ],
+        ]);
+
+        $response = $response
+            ->withStatus(422)
+            ->withHeader('Content-Type', 'text/html; charset=UTF-8');
+        $response->getBody()->write($rendered);
+
+        return $response;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     */
+    private function buildRuleInput(array $input): MetricRuleInput
+    {
         $metricKey = is_string($input['metric_key'] ?? null) ? $input['metric_key'] : '';
 
         $rawOperator = is_string($input['operator'] ?? null) ? trim($input['operator']) : '';
@@ -297,6 +393,13 @@ final readonly class MetricRuleController
         $params = $request->getServerParams();
 
         return is_string($params['REMOTE_ADDR'] ?? null) ? $params['REMOTE_ADDR'] : '127.0.0.1';
+    }
+
+    private function wantsJson(ServerRequestInterface $request): bool
+    {
+        $accept = strtolower($request->getHeaderLine('Accept'));
+
+        return str_contains($accept, 'application/json') && !str_contains($accept, 'text/html');
     }
 
     /**
