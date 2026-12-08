@@ -57,4 +57,22 @@ final readonly class HeartbeatPingController
             $args,
         );
     }
+
+    /**
+     * Adapter 3 – Eigener Custom-JSON-Metrik-Endpunkt (`/api/v1/heartbeat` & `/api/v1/heartbeat/{token}`).
+     *
+     * @param array<string, string> $args
+     */
+    public function customApi(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args = [],
+    ): ResponseInterface {
+        return $this->adapterRegistry->dispatchHttp(
+            HeartbeatAdapterType::CustomApi,
+            $request,
+            $response,
+            $args,
+        );
+    }
 }

@@ -41,6 +41,10 @@ return static function (App $app): void {
     $app->map(['GET', 'POST'], '/api/push', [HeartbeatPingController::class, 'uptimeKuma']);
     $app->map(['GET', 'POST'], '/api/push/{token}', [HeartbeatPingController::class, 'uptimeKuma']);
 
+    // Adapter 3 – Eigener Custom-JSON-Metrik-Endpunkt (T4.4)
+    $app->post('/api/v1/heartbeat', [HeartbeatPingController::class, 'customApi']);
+    $app->post('/api/v1/heartbeat/{token}', [HeartbeatPingController::class, 'customApi']);
+
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.
     $app->group('', function (RouteCollectorProxy $ui): void {

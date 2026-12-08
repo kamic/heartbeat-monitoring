@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap;
 
+use App\Adapter\Heartbeat\CustomApiHeartbeatAdapter;
 use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
@@ -456,13 +457,22 @@ final class ContainerFactory
                 $ingestionService,
             ),
 
+            CustomApiHeartbeatAdapter::class => static fn (
+                DeviceService $deviceService,
+                HeartbeatIngestionService $ingestionService,
+            ): CustomApiHeartbeatAdapter => new CustomApiHeartbeatAdapter(
+                $deviceService,
+                $ingestionService,
+            ),
+
             HeartbeatAdapterRegistry::class => static fn (
                 SettingsService $settingsService,
                 HealthchecksHeartbeatAdapter $healthchecksAdapter,
                 UptimeKumaHeartbeatAdapter $uptimeKumaAdapter,
+                CustomApiHeartbeatAdapter $customApiAdapter,
             ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry(
                 $settingsService,
-                [$healthchecksAdapter, $uptimeKumaAdapter],
+                [$healthchecksAdapter, $uptimeKumaAdapter, $customApiAdapter],
             ),
 
             HeartbeatPingController::class => static fn (
