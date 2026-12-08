@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** In aktiver Entwicklung – **Phasen 0 bis 5** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 245/245, 0 Fehler`, `PHPUnit: 302 Tests / 2367 Assertions`).
+> **Status:** In aktiver Entwicklung – **Phasen 0 bis 5** sowie **Phase 6 (`T6.1`–`T6.5`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 276/276, 0 Fehler`, `PHPUnit: 314 Tests / 3115 Assertions`). Offene Aufgaben: `T6.6` (Hilfeseiten `/help`), `T6.7` (Verschlüsseltes Backup/Restore) sowie `Phase 7` (ASVS-Testsuite & World4You-Release-Build).
 
 ---
 
@@ -16,7 +16,7 @@ Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und 
 | **Phase 3** | Standorte (128-Bit `ping_key` + Rotation, Pause), Zeitpläne & deutscher Cron-Expression-Übersetzer inkl. Cheatsheet/DST-Sicherheit, Geräte (Auto-Slug mit Dubletten-Auflösung, UUIDv4 + `ping_token`), `PingFilterService` (`healthchecks.io`-Logik) & `MetricRuleService` (8 Operatoren, max. 30 Regeln/Gerät) | ✅ Erledigt |
 | **Phase 4** | Zentrale `HeartbeatIngestionService`-Pipeline (10-KB-Body-Limit, 30/Min-Rate-Limit, atomare Status-/Recovery-Events) & **alle 5 Heartbeat-Eingangsadapter** (Healthchecks.io, Uptime Kuma Push, Custom-JSON-Metrik-API, Generischer Webhook, Pure-PHP-TLS-IMAP) | ✅ Erledigt |
 | **Phase 5** | Alarmierungs-Engine (`NotificationDispatcher`, Quiet Hours inkl. Mitternacht-Übergang, Wiederholungen, automatischer E-Mail-Fallback), **alle 8 Benachrichtigungs-Adapter** (E-Mail SMTP/TLS, Pushover, ntfy, Telegram, Gotify, Discord, Slack, Webhook), Hintergrund-Services (`CheckEvaluatorService`, `DailyDigestService`, `WatchdogService`, `RetentionService`), externer Cron-Endpunkt `POST /cron/run` (Bearer-Auth, DB-Mutex `cron_locks`, < 15 s Budget, < 1 KB JSON) sowie Admin-exklusive In-App-Update- & CVE-Prüfung (`ComponentUpdateCheckService`, 17. Tabelle `component_updates`) | ✅ Erledigt |
-| **Phase 6** | Modernes responsives Twig-/CSS-/Vanilla-JS-UI, SVG-Metrik-Charts, Hilfeseiten (`/help`), Pure-PHP verschlüsseltes Backup & Host-Umzugs-Restore | ⬜ Offen |
+| **Phase 6** | **Erledigt (`T6.1`–`T6.5`):** Responsives Twig-/CSS-/Vanilla-JS-Design-System (Light/Dark, 38 lokale SVG-Icons, i18n `de.php`, strikte CSP), Übersichts-Dashboard (`/`) inkl. Cron-Indikator & Admin-Update-Banner, Standort-Detail (`/locations/{id}`), Geräte-Detail (`/devices/{id}`) mit serverseitigen SVG-Metrik-Charts (24h/7d/30d), Standort- & Geräte-Formulare inkl. Live-Auto-Slug, deutschem Cron-Übersetzer/Cheatsheet & Filter-Editor, Admin-Seiten (`/admin/settings`, `/admin/system-updates`, `/admin/users`, schreibgeschütztes `/admin/audit-log`) sowie Konto- & Alarmkanal-Verwaltung (`/account`, alle 8 Adapter mit Secret-Maskierung, Ruhezeiten, Passkeys & Sessions). **Offen:** `T6.6` Hilfeseiten (`/help`), `T6.7` Pure-PHP verschlüsseltes Backup & Host-Umzugs-Restore | 🔄 In Arbeit |
 | **Phase 7** | Dedizierte OWASP-ASVS-5.0.0-L2-Testsuite, SBOM/`composer audit`, World4You-Release-Skript (`scripts/build-release.ps1`) & Go-Live-Checkliste | ⬜ Offen |
 
 ---
@@ -33,7 +33,13 @@ Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und 
 - **Benutzer & 8 Alarmierungskanäle:** Rollenmodell (`Admin` & `Viewer` mit Standort-Zuweisung), benutzerspezifische Alarmierung über **E-Mail (Symfony Mailer mit TLS >= 1.2, regulär & automatischer Fallback)**, **Pushover**, **ntfy** (Cloud & Self-Hosted), **Telegram**, **Gotify**, **Discord (native Embeds)**, **Slack (native Block-Kit-Nachrichten)** und **Generische Webhooks (inkl. HMAC-SHA256-Signatur)**, Scope-Filterung (`all`/`locations`/`devices`), Ruhezeiten (Quiet Hours inkl. Zeitzone & Mitternacht-Übergang), Wiederholungs-Intervalle, idempotenter täglicher Kurzbericht per Mail (`DailyDigestService`) sowie Outbound-Watchdog-Heartbeat (`WatchdogService`).
 - **Externer Cron-Trigger (`/cron/run`) & Auto-Pruning:** Ein einzelner `POST /cron/run`-Endpunkt für `cron-job.org` (Bearer-Token in konstanter Zeit `hash_equals`, Brute-Force-Limit `429`, atomarer DB-Mutex `cron_locks` mit 60s-Crash-Recovery, striktes <15s-Zeitbudget, kompakte JSON-Antwort < 1 KB) steuert IMAP-Abruf, Fälligkeitsprüfung (`CheckEvaluatorService`), Watchdog, Tagesbericht, Auto-Pruning (`RetentionService`) und den 1× täglichen Update-/CVE-Check.
 - **In-App-Update- & CVE-Erinnerungen (Admin-exklusiv):** Prüft 1× täglich im Cron-Lauf sowie per rate-limitiertem Admin-Endpunkt (`/admin/system-updates*`) alle installierten Composer-Pakete (direkt + transitiv) auf Sicherheits-Advisories sowie direkte Pakete und `PHP_VERSION` gegen harte Host-Allowlist (`packagist.org`, `repo.packagist.org`, `www.php.net`) über `SafeHttpClient` ohne interne Host-/Nutzerdaten. CVEs lösen sofortige Admin-Alarme + 7-Tage-Wiederholung aus; reguläre Minor-/Major-Updates erscheinen konfigurierbar 1× je neuer Version im Admin-Tagesbericht und lassen sich je Version quittieren oder stummschalten (Snooze). Für `Viewer` strikt unsichtbar (`403`).
-- **Portables Komplett-Backup:** Alle Daten und Einstellungen liegen in MySQL; eine reine PHP-Engine erstellt passwortgeschützte, verschlüsselte Backups (Argon2id + `libsodium`) für einen nahtlosen Host-Umzug.
+- **Responsives Web-UI (100 % lokal, Zero-Build, strikte CSP):**
+  - **Übersichts-Dashboard (`/`) & Standorte (`/locations`, `/locations/{id}`):** KPI-Kopfzeile, Cron-Status-Indikator, Admin-exklusives Update-/CVE-Banner, Standort-Karten mit Suche/Statusfilter, Wartungsmodus (Pause) und Standort-Ping-Key-Verwaltung (nur Admin).
+  - **Geräte-Detailseite (`/devices/{id}`):** Status-Banner, aktuelle Metrik-Karten, rein serverseitig generierte SVG-Verlaufsdiagramme (24 Std. / 7 Tage / 30 Tage inkl. Schwellwert-Linien), 50er Ping-/Event-Historie, Metrik-Schwellwertregeln, kopierbare Endpunkt-URLs & Beispiel-Befehle je aktiviertem Adapter sowie Pause-/Test-Ping-Aktionen.
+  - **Standort- & Geräte-Formulare (`/locations/new`, `/devices/new`, `.../edit`):** Kontextbezogene Hilfetexte an jedem Feld, Live-Auto-Slug mit Server-Dubletten-Check, Intervall-Auswahl (Einfach vs. Cron-Expression mit IANA-Zeitzone, Live-Übersetzung auf Deutsch & klickbarem Cheatsheet) sowie Ping-Filterregeln-Editor.
+  - **Admin-Verwaltung (`/admin/settings`, `/admin/system-updates`, `/admin/users`, `/admin/audit-log`):** Zentrale Systemeinstellungen inkl. Endpunkt-Toggles, SMTP-/IMAP-/Watchdog-Tests, Cron-Token-Rotation mit Re-Auth (`V7.5.1`) und strikter HTML-Secret-Maskierung; Update-/CVE-Übersicht mit Filter-Toggles, „Jetzt prüfen“ & Quittieren/Snooze; Benutzer- & Standort-Verwaltung inkl. globalem Notfall-Session-Widerruf (`V7.4.4`); paginiertes, schreibgeschütztes Sicherheits-Audit-Log.
+  - **Konto & persönliche Alarmkanäle (`/account`):** Profil/E-Mail, Passwortwechsel, TOTP & WebAuthn-Passkeys, aktive Sitzungen inkl. gezieltem Widerruf (`V7.5.2`), Ruhezeiten (Quiet Hours) & Tagesbericht-Opt-in sowie CRUD + Test-Versand für alle 8 Benachrichtigungsadapter mit Secret-Maskierung und IDOR-geschütztem Scope.
+- **Portables Komplett-Backup *(geplant in T6.7)*:** Alle Daten und Einstellungen liegen in MySQL; eine reine PHP-Engine erstellt passwortgeschützte, verschlüsselte Backups (Argon2id + `libsodium`) für einen nahtlosen Host-Umzug.
 
 ### Beispiel: Eigener Custom-JSON-Metrik-Endpunkt (`/api/v1/heartbeat`)
 
@@ -81,19 +87,22 @@ heartbeat-monitoring/
 │   ├── htaccess/                   # Apache-Vorlagen für 2-Subdomain-Betrieb (+ optional .htpasswd)
 │   └── routes.php                  # Stateless Ping-Routen & gehärtete UI-Routen
 ├── migrations/                     # Versionierte Doctrine-DB-Migrationen (17 Tabellen)
-├── public/                         # Apache DocumentRoot (Front-Controller + .htaccess)
-├── resources/data/                 # Lokale Passwort-Blocklist (ASVS V6.2.4)
+├── public/                         # Apache DocumentRoot (Front-Controller, .htaccess & lokale Assets: CSS, JS, SVG-Sprite)
+├── resources/
+│   ├── data/                       # Lokale Passwort-Blocklist (ASVS V6.2.4)
+│   └── lang/de.php                 # Deutsche Sprachdatei (i18n-fähig)
 ├── src/
 │   ├── Adapter/
 │   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry
 │   │   └── Notification/           # 8 modulare Benachrichtigungs-Adapter + NotificationChannelRegistry
-│   ├── Application/                # Security & Services (Auth, Device, Filter, Metric, Heartbeat, Notification, Background, Cron, System)
+│   ├── Application/                # Security & Services (Account, Auth, Dashboard, Device, Filter, Metric, Heartbeat, Notification, Background, Cron, System)
 │   ├── Bootstrap/                  # ApplicationFactory & PHP-DI ContainerFactory
 │   ├── Domain/                     # 16 Doctrine-ORM-3-Entities (17 Tabellen) & Domain-Enums
 │   ├── Http/                       # Controller, HostPolicy, CookieHelper & PSR-15 Middlewares
-│   └── Infrastructure/             # Crypto, SafeHttpClient, Pure-PHP-TLS-IMAP, SMTP-TLS-Mailer, Logging, Persistence
-├── templates/                      # Twig-Templates (Auto-Escaping, CSP-konform)
-└── tests/                          # PHPUnit Unit- & Integrationstests inkl. Test-Doubles
+│   ├── Infrastructure/             # Crypto, SafeHttpClient, Pure-PHP-TLS-IMAP, SMTP-TLS-Mailer, Logging, Persistence
+│   └── View/                       # AppTwigExtension, Translator, SvgIconRegistry & SvgMetricChartBuilder
+├── templates/                      # CSP-konforme Twig-Templates (layout, auth, setup, dashboard, locations, devices, admin, account)
+└── tests/                          # PHPUnit Unit- & Integrationstests inkl. statischem CSP-Scanner & Test-Doubles
 ```
 
 ---
@@ -132,6 +141,22 @@ php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
 ```
 
 Für den 2-Subdomain-Produktivbetrieb (UI-Subdomain inkl. optionaler `.htpasswd` vs. isolierte Ping-/Cron-Subdomain ohne Redirect) liegen fertige Apache-Vorlagen unter [`config/htaccess/`](config/htaccess/README.md).
+
+### Lokal im Browser testen (Dev-Modus in WSL2)
+
+Vor dem Upload auf World4You lässt sich die komplette Anwendung lokal im Browser testen (z. B. mit einer lokalen SQLite-Datei oder einer lokalen MySQL/MariaDB-Datenbank):
+
+1. In `config/bootstrap.php` für den lokalen Testbetrieb setzen:
+   - `'single_host_mode' => true` und `'require_https' => false`
+   - `'ui_host' => '127.0.0.1:8080'` und `'ping_host' => '127.0.0.1:8080'`
+   - Für einen schnellen Start ohne MySQL-Server kann der Doctrine-Treiber `'driver' => 'pdo_sqlite'` mit `'path' => __DIR__ . '/../var/dev.sqlite'` verwendet werden (anschließend `php bin/doctrine migrations:migrate`).
+2. Lokalen PHP-Entwicklungsserver in WSL2 starten:
+
+```bash
+php -S 127.0.0.1:8080 -t public public/index.php
+```
+
+3. Im Browser `http://127.0.0.1:8080/setup` aufrufen, den ersten Administrator anlegen, TOTP einrichten und Dashboard, Geräte, Formulare, Einstellungen und Heartbeat-Pings lokal durchtesten.
 
 ### Tests, Statische Analyse & Doctrine CLI
 
