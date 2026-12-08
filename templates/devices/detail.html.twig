@@ -38,6 +38,10 @@
 
         {% if current_user.isAdmin() %}
             <div class="device-banner__actions cluster">
+                <a class="btn btn--secondary btn--sm" href="/devices/{{ detail.deviceId }}/edit">
+                    {{ svg_icon('edit', 'xs') }}
+                    <span>{{ t('device.edit_button') }}</span>
+                </a>
                 <form method="post" action="/devices/{{ detail.deviceId }}/test-ping">
                     {{ csrf_input(csrf_token) }}
                     <button type="submit" class="btn btn--primary btn--sm">

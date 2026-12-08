@@ -1,0 +1,107 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}
+    {% if is_edit %}{{ t('location.edit_title') }} – {{ location.getName() }}{% else %}{{ t('location.new_title') }}{% endif %} – {{ app_name }}
+{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb cluster" aria-label="Breadcrumb">
+    <a class="cluster" href="/">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('location.back_to_dashboard') }}</span>
+    </a>
+    <span class="text-muted" aria-hidden="true">/</span>
+    <a href="/locations">{{ t('nav.locations') }}</a>
+    {% if is_edit and location is not null %}
+        <span class="text-muted" aria-hidden="true">/</span>
+        <a href="/locations/{{ location.getId() }}">{{ location.getName() }}</a>
+    {% endif %}
+</nav>
+
+<div class="page-header">
+    <div>
+        <h1>{% if is_edit %}{{ t('location.edit_heading') }}{% else %}{{ t('location.new_heading') }}{% endif %}</h1>
+        <p class="page-header__subtitle">
+            {% if is_edit %}{{ t('location.edit_subtitle') }}{% else %}{{ t('location.new_subtitle') }}{% endif %}
+        </p>
+    </div>
+    <a class="btn btn--secondary btn--sm" href="{% if is_edit and location is not null %}/locations/{{ location.getId() }}{% else %}/locations{% endif %}">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('action.cancel') }}</span>
+    </a>
+</div>
+
+<section class="card form-card stack stack--md" aria-labelledby="location-form-heading">
+    <h2 id="location-form-heading" class="card__title cluster">
+        {{ svg_icon('map-pin', 'sm') }}
+        <span>{{ t('location.form_section_heading') }}</span>
+    </h2>
+
+    {% if form_errors is not empty %}
+        <div class="alert alert--danger" role="alert">
+            <div class="alert__body">
+                <p><strong>{{ t('form.validation_heading') }}</strong></p>
+                <ul>
+                    {% for err in form_errors %}
+                        <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+
+    <form method="post" action="{{ form_action }}" class="form-stack">
+        {{ csrf_input(csrf_token) }}
+
+        <div class="form-group">
+            <label class="form-label" for="location-name">
+                {{ t('location.name_label') }} <span class="form-required" aria-hidden="true">*</span>
+            </label>
+            <input
+                class="form-input"
+                id="location-name"
+                name="name"
+                type="text"
+                minlength="2"
+                maxlength="80"
+                value="{{ form_name }}"
+                placeholder="{{ t('location.name_placeholder') }}"
+                autocomplete="off"
+                required
+            >
+            <p class="form-help">{{ t('location.name_help') }}</p>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn--primary">
+                {{ svg_icon(is_edit ? 'check-circle' : 'plus', 'xs') }}
+                <span>{% if is_edit %}{{ t('action.save') }}{% else %}{{ t('location.create_submit') }}{% endif %}</span>
+            </button>
+            <a class="btn btn--secondary" href="{% if is_edit and location is not null %}/locations/{{ location.getId() }}{% else %}/locations{% endif %}">
+                {{ t('action.cancel') }}
+            </a>
+        </div>
+    </form>
+</section>
+
+{% if is_edit and location is not null %}
+    <section class="card form-card card--danger stack stack--sm" aria-labelledby="location-danger-heading">
+        <h2 id="location-danger-heading" class="card__title cluster">
+            {{ svg_icon('trash', 'sm') }}
+            <span>{{ t('location.danger_heading') }}</span>
+        </h2>
+        <p class="form-help">{{ t('location.delete_help') }}</p>
+        <form
+            method="post"
+            action="/locations/{{ location.getId() }}/delete"
+            data-confirm="{{ t('location.delete_confirm') }}"
+        >
+            {{ csrf_input(csrf_token) }}
+            <button type="submit" class="btn btn--danger btn--sm">
+                {{ svg_icon('trash', 'xs') }}
+                <span>{{ t('location.delete_button') }}</span>
+            </button>
+        </form>
+    </section>
+{% endif %}
+{% endblock %}

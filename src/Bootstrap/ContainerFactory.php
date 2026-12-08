@@ -419,11 +419,13 @@ final class ContainerFactory
                 LocationService $locationService,
                 AuthorizationService $authorizationService,
                 DashboardService $dashboardService,
+                SettingsService $settingsService,
                 TwigEnvironment $twig,
             ): LocationController => new LocationController(
                 $locationService,
                 $authorizationService,
                 $dashboardService,
+                $settingsService,
                 $twig,
             ),
 
@@ -485,11 +487,17 @@ final class ContainerFactory
             DeviceController::class => static fn (
                 DeviceService $deviceService,
                 DeviceDetailService $deviceDetailService,
+                LocationService $locationService,
+                ScheduleService $scheduleService,
+                SettingsService $settingsService,
                 AuthorizationService $authorizationService,
                 TwigEnvironment $twig,
             ): DeviceController => new DeviceController(
                 $deviceService,
                 $deviceDetailService,
+                $locationService,
+                $scheduleService,
+                $settingsService,
                 $authorizationService,
                 $twig,
             ),

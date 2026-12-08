@@ -10,10 +10,16 @@ use App\Application\Service\Device\DeviceInput;
 use App\Application\Service\Device\DeviceNotFoundException;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\DeviceValidationException;
+use App\Application\Service\Filter\PingFilterRules;
+use App\Application\Service\Location\LocationService;
 use App\Application\Service\Schedule\ScheduleService;
+use App\Application\Service\Schedule\ScheduleValidationException;
+use App\Application\Service\SettingsService;
 use App\Domain\Entity\Device;
+use App\Domain\Entity\Location;
 use App\Domain\Entity\User;
 use App\Domain\Enum\ScheduleType;
+use App\Domain\Enum\SimpleIntervalUnit;
 use App\Http\Middleware\SessionMiddleware;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -43,10 +49,40 @@ final readonly class DeviceController
         'description',
         'schedule_type',
         'interval_seconds',
+        'interval_value',
+        'interval_unit',
         'cron_expression',
         'cron_timezone',
         'grace_seconds',
+        'grace_value',
+        'grace_unit',
         'filter_rules',
+        'filter_only_post',
+        'filter_subject_keywords_fail',
+        'filter_subject_keywords_success',
+        'filter_subject_keywords_start',
+        'filter_body_keywords_fail',
+        'filter_body_keywords_success',
+        'filter_body_keywords_start',
+        'filter_allowed_senders',
+    ];
+
+    /** @var array<string, int> */
+    private const array GRACE_UNIT_MULTIPLIERS = [
+        'seconds' => 1,
+        'minutes' => 60,
+        'hours' => 3600,
+        'days' => 86400,
+    ];
+
+    /** @var list<string> */
+    private const array COMMON_TIMEZONES = [
+        'Europe/Vienna',
+        'Europe/Berlin',
+        'Europe/Zurich',
+        'UTC',
+        'Europe/London',
+        'America/New_York',
     ];
 
     /** @var array<string, string> */
@@ -60,9 +96,71 @@ final readonly class DeviceController
     public function __construct(
         private DeviceService $deviceService,
         private DeviceDetailService $deviceDetailService,
+        private LocationService $locationService,
+        private ScheduleService $scheduleService,
+        private SettingsService $settingsService,
         private AuthorizationService $authorizationService,
         private TwigEnvironment $twig,
     ) {
+    }
+
+    public function showCreateForm(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$actor instanceof User) {
+            return $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        $locations = $this->locationService->listForUser($actor);
+        $query = $request->getQueryParams();
+        $requestedLocationId = is_string($query['location_id'] ?? null) ? $this->parseId(trim($query['location_id'])) : null;
+
+        $selectedLocationId = '';
+        if ($requestedLocationId !== null) {
+            foreach ($locations as $loc) {
+                if ($loc->getId() === $requestedLocationId) {
+                    $selectedLocationId = (string) $requestedLocationId;
+                    break;
+                }
+            }
+        }
+        if ($selectedLocationId === '' && $locations !== []) {
+            $firstId = $locations[0]->getId();
+            if ($firstId !== null) {
+                $selectedLocationId = (string) $firstId;
+            }
+        }
+
+        $form = $this->defaultFormState($selectedLocationId);
+
+        return $this->renderDeviceForm($request, $response, $actor, $locations, null, $form, [], 200);
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function showEditForm(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$actor instanceof User) {
+            return $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        $deviceId = $this->parseId($args['id'] ?? '');
+        if ($deviceId === null) {
+            throw new HttpNotFoundException($request);
+        }
+
+        try {
+            $device = $this->deviceService->getForUser($actor, $deviceId, $this->getRemoteIp($request));
+        } catch (DeviceNotFoundException) {
+            throw new HttpNotFoundException($request);
+        }
+
+        $locations = $this->locationService->listForUser($actor);
+        $form = $this->formStateFromDevice($device);
+
+        return $this->renderDeviceForm($request, $response, $actor, $locations, $device, $form, [], 200);
     }
 
     public function listDevices(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -206,10 +304,17 @@ final readonly class DeviceController
             $dto = $this->buildDeviceInput($request);
             $device = $this->deviceService->create($actor, $dto, $ip);
         } catch (DeviceValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Gerät konnte nicht angelegt werden.',
-                'errors' => $exception->getErrors(),
-            ]);
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Gerät konnte nicht angelegt werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            $locations = $this->locationService->listForUser($actor);
+            $form = $this->formStateFromRequest($request, null);
+
+            return $this->renderDeviceForm($request, $response, $actor, $locations, null, $form, $exception->getErrors(), 422);
         }
 
         if ($this->wantsJson($request)) {
@@ -248,10 +353,23 @@ final readonly class DeviceController
                 ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
                 : throw new HttpNotFoundException($request);
         } catch (DeviceValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Gerät konnte nicht aktualisiert werden.',
-                'errors' => $exception->getErrors(),
-            ]);
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Gerät konnte nicht aktualisiert werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            try {
+                $existingDevice = $this->deviceService->getForUser($actor, $deviceId, $ip);
+            } catch (DeviceNotFoundException) {
+                throw new HttpNotFoundException($request);
+            }
+
+            $locations = $this->locationService->listForUser($actor);
+            $form = $this->formStateFromRequest($request, $existingDevice);
+
+            return $this->renderDeviceForm($request, $response, $actor, $locations, $existingDevice, $form, $exception->getErrors(), 422);
         }
 
         if ($this->wantsJson($request)) {
@@ -556,11 +674,58 @@ final readonly class DeviceController
         }
 
         $intervalSeconds = $this->parseIntField($input['interval_seconds'] ?? null);
+        if ($scheduleType === ScheduleType::Simple && $intervalSeconds === null && (array_key_exists('interval_value', $input) || array_key_exists('interval_unit', $input))) {
+            $intervalValue = $this->parseIntField($input['interval_value'] ?? null);
+            $rawUnit = is_string($input['interval_unit'] ?? null) ? strtolower(trim($input['interval_unit'])) : '';
+            $unit = SimpleIntervalUnit::tryFrom($rawUnit);
+
+            if ($intervalValue === null || $intervalValue < 1) {
+                throw new DeviceValidationException(['Der Intervallwert muss eine positive Ganzzahl (mindestens 1) sein.']);
+            }
+            if (!$unit instanceof SimpleIntervalUnit) {
+                throw new DeviceValidationException(['Ungültige Zeiteinheit für das Intervall angegeben.']);
+            }
+
+            $maxForUnit = intdiv(ScheduleService::MAX_INTERVAL_SECONDS, $unit->secondsPerUnit());
+            if ($intervalValue > $maxForUnit) {
+                throw new DeviceValidationException(['Das angegebene Intervall überschreitet das Maximum von 365 Tagen.']);
+            }
+
+            try {
+                $intervalSeconds = $this->scheduleService->intervalToSeconds($intervalValue, $unit);
+            } catch (ScheduleValidationException $exception) {
+                throw new DeviceValidationException($exception->getErrors());
+            }
+        }
+
         $cronExpression = is_string($input['cron_expression'] ?? null) ? $input['cron_expression'] : null;
         $cronTimezone = is_string($input['cron_timezone'] ?? null) && trim($input['cron_timezone']) !== ''
             ? $input['cron_timezone']
             : ScheduleService::DEFAULT_TIMEZONE;
-        $graceSeconds = $this->parseIntField($input['grace_seconds'] ?? null) ?? 300;
+
+        $graceSeconds = $this->parseIntField($input['grace_seconds'] ?? null);
+        if ($graceSeconds === null && (array_key_exists('grace_value', $input) || array_key_exists('grace_unit', $input))) {
+            $graceValue = $this->parseIntField($input['grace_value'] ?? null);
+            $rawGraceUnit = is_string($input['grace_unit'] ?? null) ? strtolower(trim($input['grace_unit'])) : 'minutes';
+            $multiplier = self::GRACE_UNIT_MULTIPLIERS[$rawGraceUnit] ?? null;
+
+            if ($graceValue === null || $graceValue < 0) {
+                throw new DeviceValidationException(['Die Karenzzeit (Grace Time) muss eine nicht-negative Ganzzahl sein.']);
+            }
+            if ($multiplier === null) {
+                throw new DeviceValidationException(['Ungültige Zeiteinheit für die Karenzzeit angegeben.']);
+            }
+
+            $maxGraceForUnit = intdiv(ScheduleService::MAX_GRACE_SECONDS, $multiplier);
+            if ($graceValue > $maxGraceForUnit) {
+                throw new DeviceValidationException(['Die Karenzzeit darf maximal 30 Tage (2.592.000 Sekunden) betragen.']);
+            }
+
+            $graceSeconds = $graceValue * $multiplier;
+        }
+        if ($graceSeconds === null) {
+            $graceSeconds = 300;
+        }
 
         $filterRules = null;
         if (array_key_exists('filter_rules', $input) && $input['filter_rules'] !== null && $input['filter_rules'] !== '') {
@@ -580,6 +745,8 @@ final readonly class DeviceController
             } else {
                 throw new DeviceValidationException(['filter_rules besitzt ein ungültiges Format.']);
             }
+        } elseif ($this->hasStructuredFilterInput($input)) {
+            $filterRules = $this->buildStructuredFilterRules($input);
         }
 
         return new DeviceInput(
@@ -595,6 +762,330 @@ final readonly class DeviceController
             graceSeconds: $graceSeconds,
             filterRules: $filterRules,
         );
+    }
+
+    /**
+     * Rendert das Geräte-Anlege-/Bearbeitungsformular (T6.4) inkl. Cron-Cheatsheet & Live-Vorschau.
+     *
+     * @param list<Location> $locations
+     * @param array<string, mixed> $form
+     * @param list<string> $errors
+     */
+    private function renderDeviceForm(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        User $actor,
+        array $locations,
+        ?Device $device,
+        array $form,
+        array $errors,
+        int $statusCode,
+    ): ResponseInterface {
+        $isEdit = $device instanceof Device;
+        $deviceId = $isEdit ? $device->getId() : null;
+        $cronExpr = is_string($form['cron_expression'] ?? null) ? $form['cron_expression'] : '';
+        $cronTz = is_string($form['cron_timezone'] ?? null) ? $form['cron_timezone'] : ScheduleService::DEFAULT_TIMEZONE;
+
+        return $this->html($response, $statusCode, 'devices/form.html.twig', [
+            'app_name' => $this->resolveAppName(),
+            'current_user' => $actor,
+            'current_path' => $deviceId !== null ? '/devices/' . $deviceId : '/locations',
+            'csrf_token' => $this->getCsrfToken($request),
+            'is_edit' => $isEdit,
+            'device' => $device,
+            'form_action' => $deviceId !== null ? '/devices/' . $deviceId : '/devices',
+            'locations' => $locations,
+            'form' => $form,
+            'form_errors' => $errors,
+            'common_timezones' => self::COMMON_TIMEZONES,
+            'all_timezones' => DateTimeZone::listIdentifiers(),
+            'cron_cheatsheet' => $this->scheduleService->getCronCheatsheet(),
+            'initial_cron_preview' => $this->buildInitialCronPreview($cronExpr, $cronTz),
+        ]);
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function defaultFormState(string $selectedLocationId): array
+    {
+        return [
+            'location_id' => $selectedLocationId,
+            'name' => '',
+            'placement' => '',
+            'slug' => '',
+            'description' => '',
+            'schedule_type' => ScheduleType::Simple->value,
+            'interval_value' => '1',
+            'interval_unit' => SimpleIntervalUnit::Hours->value,
+            'cron_expression' => '0 3 * * *',
+            'cron_timezone' => ScheduleService::DEFAULT_TIMEZONE,
+            'grace_value' => '5',
+            'grace_unit' => 'minutes',
+            'filter_only_post' => false,
+            'filter_subject_keywords_fail' => '',
+            'filter_subject_keywords_success' => '',
+            'filter_subject_keywords_start' => '',
+            'filter_body_keywords_fail' => '',
+            'filter_body_keywords_success' => '',
+            'filter_body_keywords_start' => '',
+            'filter_allowed_senders' => '',
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formStateFromDevice(Device $device): array
+    {
+        $intervalSeconds = $device->getIntervalSeconds() ?? 3600;
+        [$intervalValue, $intervalUnit] = $this->splitIntervalSeconds($intervalSeconds);
+        [$graceValue, $graceUnit] = $this->splitGraceSeconds($device->getGraceSeconds());
+        $rules = PingFilterRules::fromJson($device->getFilterRulesJson());
+        $locationId = $device->getLocation()->getId();
+
+        return [
+            'location_id' => $locationId !== null ? (string) $locationId : '',
+            'name' => $device->getName(),
+            'placement' => $device->getPlacement() ?? '',
+            'slug' => $device->getSlug(),
+            'description' => $device->getDescription() ?? '',
+            'schedule_type' => $device->getScheduleType()->value,
+            'interval_value' => (string) $intervalValue,
+            'interval_unit' => $intervalUnit->value,
+            'cron_expression' => $device->getCronExpression() ?? '0 3 * * *',
+            'cron_timezone' => $device->getCronTimezone(),
+            'grace_value' => (string) $graceValue,
+            'grace_unit' => $graceUnit,
+            'filter_only_post' => $rules->onlyPost,
+            'filter_subject_keywords_fail' => implode("\n", $rules->subjectKeywordsFail),
+            'filter_subject_keywords_success' => implode("\n", $rules->subjectKeywordsSuccess),
+            'filter_subject_keywords_start' => implode("\n", $rules->subjectKeywordsStart),
+            'filter_body_keywords_fail' => implode("\n", $rules->bodyKeywordsFail),
+            'filter_body_keywords_success' => implode("\n", $rules->bodyKeywordsSuccess),
+            'filter_body_keywords_start' => implode("\n", $rules->bodyKeywordsStart),
+            'filter_allowed_senders' => implode("\n", $rules->allowedSenders),
+        ];
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function formStateFromRequest(ServerRequestInterface $request, ?Device $fallbackDevice): array
+    {
+        $base = $fallbackDevice instanceof Device
+            ? $this->formStateFromDevice($fallbackDevice)
+            : $this->defaultFormState('');
+
+        $input = $this->extractAllowed($request, self::ALLOWED_WRITE_FIELDS);
+
+        $scheduleType = is_string($input['schedule_type'] ?? null) ? strtolower(trim($input['schedule_type'])) : (string) $base['schedule_type'];
+        if (!in_array($scheduleType, [ScheduleType::Simple->value, ScheduleType::Cron->value], true)) {
+            $scheduleType = ScheduleType::Simple->value;
+        }
+
+        $intervalUnit = is_string($input['interval_unit'] ?? null) ? strtolower(trim($input['interval_unit'])) : (string) $base['interval_unit'];
+        if (SimpleIntervalUnit::tryFrom($intervalUnit) === null) {
+            $intervalUnit = SimpleIntervalUnit::Hours->value;
+        }
+
+        $graceUnit = is_string($input['grace_unit'] ?? null) ? strtolower(trim($input['grace_unit'])) : (string) $base['grace_unit'];
+        if (!isset(self::GRACE_UNIT_MULTIPLIERS[$graceUnit])) {
+            $graceUnit = 'minutes';
+        }
+
+        return [
+            'location_id' => is_scalar($input['location_id'] ?? null) ? trim((string) $input['location_id']) : (string) $base['location_id'],
+            'name' => is_string($input['name'] ?? null) ? $input['name'] : '',
+            'placement' => is_string($input['placement'] ?? null) ? $input['placement'] : '',
+            'slug' => is_string($input['slug'] ?? null) ? $input['slug'] : '',
+            'description' => is_string($input['description'] ?? null) ? $input['description'] : '',
+            'schedule_type' => $scheduleType,
+            'interval_value' => is_scalar($input['interval_value'] ?? null) ? trim((string) $input['interval_value']) : (string) $base['interval_value'],
+            'interval_unit' => $intervalUnit,
+            'cron_expression' => is_string($input['cron_expression'] ?? null) ? $input['cron_expression'] : (string) $base['cron_expression'],
+            'cron_timezone' => is_string($input['cron_timezone'] ?? null) && trim($input['cron_timezone']) !== ''
+                ? trim($input['cron_timezone'])
+                : (string) $base['cron_timezone'],
+            'grace_value' => is_scalar($input['grace_value'] ?? null) ? trim((string) $input['grace_value']) : (string) $base['grace_value'],
+            'grace_unit' => $graceUnit,
+            'filter_only_post' => $this->toBool($input['filter_only_post'] ?? false),
+            'filter_subject_keywords_fail' => is_string($input['filter_subject_keywords_fail'] ?? null) ? $input['filter_subject_keywords_fail'] : '',
+            'filter_subject_keywords_success' => is_string($input['filter_subject_keywords_success'] ?? null) ? $input['filter_subject_keywords_success'] : '',
+            'filter_subject_keywords_start' => is_string($input['filter_subject_keywords_start'] ?? null) ? $input['filter_subject_keywords_start'] : '',
+            'filter_body_keywords_fail' => is_string($input['filter_body_keywords_fail'] ?? null) ? $input['filter_body_keywords_fail'] : '',
+            'filter_body_keywords_success' => is_string($input['filter_body_keywords_success'] ?? null) ? $input['filter_body_keywords_success'] : '',
+            'filter_body_keywords_start' => is_string($input['filter_body_keywords_start'] ?? null) ? $input['filter_body_keywords_start'] : '',
+            'filter_allowed_senders' => is_string($input['filter_allowed_senders'] ?? null) ? $input['filter_allowed_senders'] : '',
+        ];
+    }
+
+    /**
+     * @return array{0: int, 1: SimpleIntervalUnit}
+     */
+    private function splitIntervalSeconds(int $seconds): array
+    {
+        $units = [
+            SimpleIntervalUnit::Weeks,
+            SimpleIntervalUnit::Days,
+            SimpleIntervalUnit::Hours,
+            SimpleIntervalUnit::Minutes,
+        ];
+
+        foreach ($units as $unit) {
+            $perUnit = $unit->secondsPerUnit();
+            if ($seconds >= $perUnit && $seconds % $perUnit === 0) {
+                return [intdiv($seconds, $perUnit), $unit];
+            }
+        }
+
+        return [max(1, (int) round($seconds / 60)), SimpleIntervalUnit::Minutes];
+    }
+
+    /**
+     * @return array{0: int, 1: string}
+     */
+    private function splitGraceSeconds(int $seconds): array
+    {
+        if ($seconds === 0) {
+            return [0, 'minutes'];
+        }
+
+        foreach (['days' => 86400, 'hours' => 3600, 'minutes' => 60, 'seconds' => 1] as $unit => $perUnit) {
+            if ($seconds >= $perUnit && $seconds % $perUnit === 0) {
+                return [intdiv($seconds, $perUnit), $unit];
+            }
+        }
+
+        return [$seconds, 'seconds'];
+    }
+
+    /**
+     * Berechnet eine initiale serverseitige Cron-Vorschau für das Formular (Progressive Enhancement ohne JS).
+     *
+     * @return array{description_de: string, timezone: string, upcoming_runs: list<array{local: string, utc: string}>}|null
+     */
+    private function buildInitialCronPreview(string $expression, string $timezone): ?array
+    {
+        if (trim($expression) === '') {
+            return null;
+        }
+
+        try {
+            $normalized = $this->scheduleService->validateCronExpression($expression, $timezone);
+            $cleanTz = $this->scheduleService->validateTimezone($timezone);
+            $description = $this->scheduleService->describeCronGerman($normalized, $cleanTz);
+            $runsUtc = $this->scheduleService->getUpcomingCronRuns($normalized, $cleanTz, 5);
+        } catch (ScheduleValidationException) {
+            return null;
+        }
+
+        $localTz = new DateTimeZone($cleanTz);
+        $upcoming = [];
+        foreach ($runsUtc as $runUtc) {
+            $upcoming[] = [
+                'local' => $runUtc->setTimezone($localTz)->format('d.m.Y H:i:s (T)'),
+                'utc' => $runUtc->format('Y-m-d\TH:i:s\Z'),
+            ];
+        }
+
+        return [
+            'description_de' => $description,
+            'timezone' => $cleanTz,
+            'upcoming_runs' => $upcoming,
+        ];
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     */
+    private function hasStructuredFilterInput(array $input): bool
+    {
+        $structuredKeys = [
+            'filter_only_post',
+            'filter_subject_keywords_fail',
+            'filter_subject_keywords_success',
+            'filter_subject_keywords_start',
+            'filter_body_keywords_fail',
+            'filter_body_keywords_success',
+            'filter_body_keywords_start',
+            'filter_allowed_senders',
+        ];
+
+        foreach ($structuredKeys as $key) {
+            if (array_key_exists($key, $input)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param array<string, mixed> $input
+     *
+     * @return array<string, mixed>|null
+     */
+    private function buildStructuredFilterRules(array $input): ?array
+    {
+        $rules = [];
+
+        if ($this->toBool($input['filter_only_post'] ?? false)) {
+            $rules['only_post'] = true;
+        }
+
+        $keywordFieldMap = [
+            'filter_subject_keywords_fail' => 'subject_keywords_fail',
+            'filter_subject_keywords_success' => 'subject_keywords_success',
+            'filter_subject_keywords_start' => 'subject_keywords_start',
+            'filter_body_keywords_fail' => 'body_keywords_fail',
+            'filter_body_keywords_success' => 'body_keywords_success',
+            'filter_body_keywords_start' => 'body_keywords_start',
+        ];
+
+        foreach ($keywordFieldMap as $formField => $ruleKey) {
+            $raw = is_string($input[$formField] ?? null) ? $input[$formField] : '';
+            $items = $this->parseLineList($raw, false);
+            if ($items !== []) {
+                $rules[$ruleKey] = $items;
+            }
+        }
+
+        $rawSenders = is_string($input['filter_allowed_senders'] ?? null) ? $input['filter_allowed_senders'] : '';
+        $senders = $this->parseLineList($rawSenders, true);
+        if ($senders !== []) {
+            $rules['allowed_senders'] = $senders;
+        }
+
+        return $rules !== [] ? $rules : null;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function parseLineList(string $raw, bool $splitCommaAndSemicolon): array
+    {
+        $normalized = str_replace(["\r\n", "\r"], "\n", $raw);
+        if ($splitCommaAndSemicolon) {
+            $normalized = str_replace([',', ';'], "\n", $normalized);
+        }
+
+        $items = [];
+        foreach (explode("\n", $normalized) as $line) {
+            $trimmed = trim($line);
+            if ($trimmed !== '') {
+                $items[] = $trimmed;
+            }
+        }
+
+        return array_values(array_unique($items));
+    }
+
+    private function resolveAppName(): string
+    {
+        $configured = $this->settingsService->get(SettingsService::KEY_APP_NAME, 'Heartbeat Monitoring') ?? 'Heartbeat Monitoring';
+
+        return trim($configured) !== '' ? trim($configured) : 'Heartbeat Monitoring';
     }
 
     /**

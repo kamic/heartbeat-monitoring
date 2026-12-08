@@ -36,6 +36,19 @@
             </p>
         {% endif %}
     </div>
+
+    {% if current_user.isAdmin() %}
+        <div class="cluster">
+            <a class="btn btn--primary btn--sm" href="/devices/new?location_id={{ detail.location.getId() }}">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('device.new_button') }}</span>
+            </a>
+            <a class="btn btn--secondary btn--sm" href="/locations/{{ detail.location.getId() }}/edit">
+                {{ svg_icon('edit', 'xs') }}
+                <span>{{ t('location.edit_button') }}</span>
+            </a>
+        </div>
+    {% endif %}
 </div>
 
 {% if action_errors is not empty %}
@@ -205,6 +218,12 @@
         {% if detail.totalDeviceCount == 0 %}
             <h2>{{ t('location.empty_devices_title') }}</h2>
             <p>{{ t('location.empty_devices_hint') }}</p>
+            {% if current_user.isAdmin() %}
+                <a class="btn btn--primary" href="/devices/new?location_id={{ detail.location.getId() }}">
+                    {{ svg_icon('plus', 'xs') }}
+                    <span>{{ t('device.new_button') }}</span>
+                </a>
+            {% endif %}
         {% else %}
             <h2>{{ t('dashboard.empty_filter_title') }}</h2>
             <p>{{ t('dashboard.empty_filter_hint') }}</p>

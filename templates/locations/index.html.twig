@@ -8,10 +8,18 @@
         <h1>{{ t('nav.locations') }}</h1>
         <p class="page-header__subtitle">{{ t('location.index_subtitle') }}</p>
     </div>
-    <a class="btn btn--secondary btn--sm" href="/">
-        {{ svg_icon('arrow-left', 'xs') }}
-        <span>{{ t('dashboard.title') }}</span>
-    </a>
+    <div class="cluster">
+        {% if current_user.isAdmin() %}
+            <a class="btn btn--primary btn--sm" href="/locations/new">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('location.new_button') }}</span>
+            </a>
+        {% endif %}
+        <a class="btn btn--secondary btn--sm" href="/">
+            {{ svg_icon('arrow-left', 'xs') }}
+            <span>{{ t('dashboard.title') }}</span>
+        </a>
+    </div>
 </div>
 
 {% if current_user.isAdmin() %}
@@ -32,6 +40,7 @@
 
         <form method="post" action="/locations" class="filter-bar__form">
             {{ csrf_input(csrf_token) }}
+            <input type="hidden" name="form_origin" value="index">
             <div class="filter-bar__search">
                 <label class="sr-only" for="new-location-name">{{ t('location.name_label') }}</label>
                 <input
@@ -86,11 +95,17 @@
                     </span>
                 </header>
 
-                <footer class="card__footer">
+                <footer class="card__footer cluster">
                     <a class="btn btn--secondary btn--sm" href="/locations/{{ loc.id }}">
                         {{ svg_icon('eye', 'xs') }}
                         <span>{{ t('location.open_detail') }}</span>
                     </a>
+                    {% if current_user.isAdmin() %}
+                        <a class="btn btn--ghost btn--sm" href="/locations/{{ loc.id }}/edit">
+                            {{ svg_icon('edit', 'xs') }}
+                            <span>{{ t('action.edit') }}</span>
+                        </a>
+                    {% endif %}
                 </footer>
             </article>
         {% endfor %}

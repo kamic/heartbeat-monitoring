@@ -9,6 +9,7 @@ use App\Application\Service\Dashboard\DashboardService;
 use App\Application\Service\Location\LocationNotFoundException;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Location\LocationValidationException;
+use App\Application\Service\SettingsService;
 use App\Domain\Entity\Location;
 use App\Domain\Entity\User;
 use App\Http\Middleware\SessionMiddleware;
@@ -43,8 +44,63 @@ final readonly class LocationController
         private LocationService $locationService,
         private AuthorizationService $authorizationService,
         private DashboardService $dashboardService,
+        private SettingsService $settingsService,
         private TwigEnvironment $twig,
     ) {
+    }
+
+    public function showCreateForm(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$actor instanceof User) {
+            return $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        return $this->html($response, 200, 'locations/form.html.twig', [
+            'app_name' => $this->resolveAppName(),
+            'current_user' => $actor,
+            'current_path' => '/locations',
+            'csrf_token' => $this->getCsrfToken($request),
+            'is_edit' => false,
+            'location' => null,
+            'form_action' => '/locations',
+            'form_name' => '',
+            'form_errors' => [],
+        ]);
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function showEditForm(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$actor instanceof User) {
+            return $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        $locationId = $this->parseId($args['id'] ?? '');
+        if ($locationId === null) {
+            throw new HttpNotFoundException($request);
+        }
+
+        try {
+            $location = $this->locationService->getForUser($actor, $locationId, $this->getRemoteIp($request));
+        } catch (LocationNotFoundException) {
+            throw new HttpNotFoundException($request);
+        }
+
+        return $this->html($response, 200, 'locations/form.html.twig', [
+            'app_name' => $this->resolveAppName(),
+            'current_user' => $actor,
+            'current_path' => '/locations/' . $locationId,
+            'csrf_token' => $this->getCsrfToken($request),
+            'is_edit' => true,
+            'location' => $location,
+            'form_action' => '/locations/' . $locationId,
+            'form_name' => $location->getName(),
+            'form_errors' => [],
+        ]);
     }
 
     public function listLocations(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -145,8 +201,9 @@ final readonly class LocationController
             return $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
         }
 
-        $input = $this->extractAllowed($request, ['name']);
+        $input = $this->extractAllowed($request, ['name', 'form_origin']);
         $name = is_string($input['name'] ?? null) ? $input['name'] : '';
+        $formOrigin = is_string($input['form_origin'] ?? null) ? trim($input['form_origin']) : '';
         $ip = $this->getRemoteIp($request);
 
         try {
@@ -159,17 +216,31 @@ final readonly class LocationController
                 ]);
             }
 
-            $overview = $this->dashboardService->getOverview($actor, '', DashboardService::FILTER_ALL, $ip);
+            if ($formOrigin === 'index') {
+                $overview = $this->dashboardService->getOverview($actor, '', DashboardService::FILTER_ALL, $ip);
 
-            return $this->html($response, 422, 'locations/index.html.twig', [
-                'app_name' => $overview->appName,
+                return $this->html($response, 422, 'locations/index.html.twig', [
+                    'app_name' => $overview->appName,
+                    'current_user' => $actor,
+                    'current_path' => '/locations',
+                    'csrf_token' => $this->getCsrfToken($request),
+                    'overview' => $overview,
+                    'flash_messages' => [],
+                    'form_errors' => $exception->getErrors(),
+                    'form_name' => trim($name),
+                ]);
+            }
+
+            return $this->html($response, 422, 'locations/form.html.twig', [
+                'app_name' => $this->resolveAppName(),
                 'current_user' => $actor,
                 'current_path' => '/locations',
                 'csrf_token' => $this->getCsrfToken($request),
-                'overview' => $overview,
-                'flash_messages' => [],
-                'form_errors' => $exception->getErrors(),
+                'is_edit' => false,
+                'location' => null,
+                'form_action' => '/locations',
                 'form_name' => trim($name),
+                'form_errors' => $exception->getErrors(),
             ]);
         }
 
@@ -217,16 +288,18 @@ final readonly class LocationController
                 ]);
             }
 
-            $detail = $this->dashboardService->getLocationDetail($actor, $locationId, '', DashboardService::FILTER_ALL, $ip);
+            $existing = $this->locationService->getForUser($actor, $locationId, $ip);
 
-            return $this->html($response, 422, 'locations/detail.html.twig', [
-                'app_name' => $detail->appName,
+            return $this->html($response, 422, 'locations/form.html.twig', [
+                'app_name' => $this->resolveAppName(),
                 'current_user' => $actor,
                 'current_path' => '/locations/' . $locationId,
                 'csrf_token' => $this->getCsrfToken($request),
-                'detail' => $detail,
-                'flash_messages' => [],
-                'action_errors' => $exception->getErrors(),
+                'is_edit' => true,
+                'location' => $existing,
+                'form_action' => '/locations/' . $locationId,
+                'form_name' => trim($name),
+                'form_errors' => $exception->getErrors(),
             ]);
         }
 
@@ -481,6 +554,13 @@ final readonly class LocationController
         }
 
         return $value === 1;
+    }
+
+    private function resolveAppName(): string
+    {
+        $configured = $this->settingsService->get(SettingsService::KEY_APP_NAME, 'Heartbeat Monitoring') ?? 'Heartbeat Monitoring';
+
+        return trim($configured) !== '' ? trim($configured) : 'Heartbeat Monitoring';
     }
 
     private function getCsrfToken(ServerRequestInterface $request): string

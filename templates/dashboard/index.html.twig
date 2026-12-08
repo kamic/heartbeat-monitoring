@@ -65,8 +65,12 @@
         </div>
 
         {% if current_user.isAdmin() %}
-            <a class="btn btn--primary btn--sm" href="/locations">
+            <a class="btn btn--primary btn--sm" href="/devices/new">
                 {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('device.new_button') }}</span>
+            </a>
+            <a class="btn btn--secondary btn--sm" href="/locations">
+                {{ svg_icon('map-pin', 'xs') }}
                 <span>{{ t('location.manage_locations') }}</span>
             </a>
         {% endif %}

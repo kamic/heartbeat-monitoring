@@ -1,0 +1,567 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}
+    {% if is_edit and device is not null %}{{ t('device.edit_title') }} – {{ device.getName() }}{% else %}{{ t('device.new_title') }}{% endif %} – {{ app_name }}
+{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb cluster" aria-label="Breadcrumb">
+    <a class="cluster" href="/">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('location.back_to_dashboard') }}</span>
+    </a>
+    {% if is_edit and device is not null %}
+        <span class="text-muted" aria-hidden="true">/</span>
+        <a href="/locations/{{ device.getLocation().getId() }}">{{ device.getLocation().getName() }}</a>
+        <span class="text-muted" aria-hidden="true">/</span>
+        <a href="/devices/{{ device.getId() }}">{{ device.getName() }}</a>
+    {% else %}
+        <span class="text-muted" aria-hidden="true">/</span>
+        <a href="/locations">{{ t('nav.locations') }}</a>
+    {% endif %}
+</nav>
+
+<div class="page-header">
+    <div>
+        <h1>{% if is_edit %}{{ t('device.edit_heading') }}{% else %}{{ t('device.new_heading') }}{% endif %}</h1>
+        <p class="page-header__subtitle">
+            {% if is_edit %}{{ t('device.edit_subtitle') }}{% else %}{{ t('device.new_subtitle') }}{% endif %}
+        </p>
+    </div>
+    <a class="btn btn--secondary btn--sm" href="{% if is_edit and device is not null %}/devices/{{ device.getId() }}{% elseif form.location_id %}/locations/{{ form.location_id }}{% else %}/locations{% endif %}">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('action.cancel') }}</span>
+    </a>
+</div>
+
+{% if locations is empty %}
+    <section class="card empty-state">
+        {{ svg_icon('map-pin', 'lg') }}
+        <h2>{{ t('device.form_no_locations_title') }}</h2>
+        <p>{{ t('device.form_no_locations_hint') }}</p>
+        <a class="btn btn--primary" href="/locations/new">
+            {{ svg_icon('plus', 'xs') }}
+            <span>{{ t('location.create_first') }}</span>
+        </a>
+    </section>
+{% else %}
+    {% if form_errors is not empty %}
+        <div class="alert alert--danger" role="alert">
+            <div class="alert__body">
+                <p><strong>{{ t('form.validation_heading') }}</strong></p>
+                <ul>
+                    {% for err in form_errors %}
+                        <li>{{ err }}</li>
+                    {% endfor %}
+                </ul>
+            </div>
+        </div>
+    {% endif %}
+
+    <form
+        method="post"
+        action="{{ form_action }}"
+        class="form-stack device-form"
+        data-device-form
+        data-is-edit="{{ is_edit ? '1' : '0' }}"
+        data-exclude-device-id="{{ is_edit and device is not null ? device.getId() : '' }}"
+        data-slug-endpoint="/devices/suggest-slug"
+        data-cron-preview-endpoint="/schedule/preview"
+    >
+        {{ csrf_input(csrf_token) }}
+
+        {# Abschnitt 1: Stammdaten & Auto-Slug #}
+        <section class="card stack stack--md" aria-labelledby="section-basics-heading">
+            <h2 id="section-basics-heading" class="card__title cluster">
+                {{ svg_icon('server', 'sm') }}
+                <span>{{ t('device.form_basics_heading') }}</span>
+            </h2>
+
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="device-location">
+                        {{ t('device.form_location_label') }} <span class="form-required" aria-hidden="true">*</span>
+                    </label>
+                    <select class="form-select" id="device-location" name="location_id" data-device-location required>
+                        {% for loc in locations %}
+                            <option value="{{ loc.getId() }}" {% if (loc.getId() ~ '') == (form.location_id ~ '') %}selected{% endif %}>
+                                {{ loc.getName() }}
+                            </option>
+                        {% endfor %}
+                    </select>
+                    <p class="form-help">{{ t('device.form_location_help') }}</p>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="device-placement">{{ t('device.form_placement_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="device-placement"
+                        name="placement"
+                        type="text"
+                        maxlength="100"
+                        value="{{ form.placement }}"
+                        placeholder="{{ t('device.form_placement_placeholder') }}"
+                    >
+                    <p class="form-help">{{ t('device.form_placement_help') }}</p>
+                </div>
+            </div>
+
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="device-name">
+                        {{ t('device.form_name_label') }} <span class="form-required" aria-hidden="true">*</span>
+                    </label>
+                    <input
+                        class="form-input"
+                        id="device-name"
+                        name="name"
+                        type="text"
+                        minlength="2"
+                        maxlength="100"
+                        value="{{ form.name }}"
+                        placeholder="{{ t('device.form_name_placeholder') }}"
+                        data-device-name
+                        required
+                    >
+                    <p class="form-help">{{ t('device.form_name_help') }}</p>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="device-slug">{{ t('device.form_slug_label') }}</label>
+                    <div class="slug-input-row">
+                        <input
+                            class="form-input text-mono"
+                            id="device-slug"
+                            name="slug"
+                            type="text"
+                            maxlength="80"
+                            pattern="[a-z0-9]+(?:-[a-z0-9]+)*"
+                            value="{{ form.slug }}"
+                            placeholder="{{ t('device.form_slug_placeholder') }}"
+                            data-device-slug
+                        >
+                        <button
+                            type="button"
+                            class="btn btn--secondary btn--sm"
+                            data-slug-regenerate
+                            title="{{ t('device.form_slug_regenerate') }}"
+                        >
+                            {{ svg_icon('refresh-cw', 'xs') }}
+                            <span>{{ t('device.form_slug_auto_button') }}</span>
+                        </button>
+                    </div>
+                    <p class="form-help">{{ t('device.form_slug_help') }}</p>
+                    <div class="slug-feedback is-hidden" data-slug-feedback role="status" aria-live="polite"></div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="device-description">{{ t('device.form_description_label') }}</label>
+                <textarea
+                    class="form-textarea"
+                    id="device-description"
+                    name="description"
+                    rows="3"
+                    maxlength="4000"
+                    placeholder="{{ t('device.form_description_placeholder') }}"
+                >{{ form.description }}</textarea>
+                <p class="form-help">{{ t('device.form_description_help') }}</p>
+            </div>
+        </section>
+
+        {# Abschnitt 2: Zeitplan, Karenzzeit & Cron-Assistent #}
+        <section class="card stack stack--md" aria-labelledby="section-schedule-heading">
+            <h2 id="section-schedule-heading" class="card__title cluster">
+                {{ svg_icon('clock', 'sm') }}
+                <span>{{ t('device.form_schedule_heading') }}</span>
+            </h2>
+
+            <fieldset class="schedule-mode-fieldset">
+                <legend class="form-label">{{ t('device.form_schedule_mode_label') }}</legend>
+                <div class="schedule-mode-grid">
+                    <label class="schedule-mode-option">
+                        <input
+                            type="radio"
+                            name="schedule_type"
+                            value="simple"
+                            data-schedule-radio
+                            {% if form.schedule_type != 'cron' %}checked{% endif %}
+                        >
+                        <span>
+                            <strong>{{ t('device.form_schedule_simple_title') }}</strong>
+                            <span class="form-help">{{ t('device.form_schedule_simple_desc') }}</span>
+                        </span>
+                    </label>
+                    <label class="schedule-mode-option">
+                        <input
+                            type="radio"
+                            name="schedule_type"
+                            value="cron"
+                            data-schedule-radio
+                            {% if form.schedule_type == 'cron' %}checked{% endif %}
+                        >
+                        <span>
+                            <strong>{{ t('device.form_schedule_cron_title') }}</strong>
+                            <span class="form-help">{{ t('device.form_schedule_cron_desc') }}</span>
+                        </span>
+                    </label>
+                </div>
+            </fieldset>
+
+            {# Panel: Einfaches Intervall #}
+            <div
+                class="schedule-panel{% if form.schedule_type == 'cron' %} is-hidden{% endif %}"
+                data-schedule-panel="simple"
+            >
+                <div class="form-grid form-grid--2">
+                    <div class="form-group">
+                        <label class="form-label" for="device-interval-value">{{ t('device.form_interval_value_label') }}</label>
+                        <input
+                            class="form-input"
+                            id="device-interval-value"
+                            name="interval_value"
+                            type="number"
+                            min="1"
+                            max="525600"
+                            step="1"
+                            value="{{ form.interval_value }}"
+                            data-simple-input
+                        >
+                        <p class="form-help">{{ t('device.form_interval_help') }}</p>
+                    </div>
+                    <div class="form-group">
+                        <label class="form-label" for="device-interval-unit">{{ t('device.form_interval_unit_label') }}</label>
+                        <select class="form-select" id="device-interval-unit" name="interval_unit">
+                            <option value="minutes" {% if form.interval_unit == 'minutes' %}selected{% endif %}>{{ t('unit.minutes') }}</option>
+                            <option value="hours" {% if form.interval_unit == 'hours' %}selected{% endif %}>{{ t('unit.hours') }}</option>
+                            <option value="days" {% if form.interval_unit == 'days' %}selected{% endif %}>{{ t('unit.days') }}</option>
+                            <option value="weeks" {% if form.interval_unit == 'weeks' %}selected{% endif %}>{{ t('unit.weeks') }}</option>
+                        </select>
+                        <p class="form-help">{{ t('device.form_interval_bounds_help') }}</p>
+                    </div>
+                </div>
+            </div>
+
+            {# Panel: Cron-Expression + Live-Übersetzer + Cheatsheet #}
+            <div
+                class="schedule-panel stack stack--md{% if form.schedule_type != 'cron' %} is-hidden{% endif %}"
+                data-schedule-panel="cron"
+            >
+                <div class="form-grid form-grid--2">
+                    <div class="form-group">
+                        <label class="form-label" for="device-cron-expression">{{ t('device.form_cron_expr_label') }}</label>
+                        <input
+                            class="form-input text-mono"
+                            id="device-cron-expression"
+                            name="cron_expression"
+                            type="text"
+                            maxlength="100"
+                            value="{{ form.cron_expression }}"
+                            placeholder="0 3 * * *"
+                            data-cron-expression
+                        >
+                        <p class="form-help">{{ t('device.form_cron_expr_help') }}</p>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="device-cron-timezone">{{ t('device.form_cron_tz_label') }}</label>
+                        <select class="form-select" id="device-cron-timezone" name="cron_timezone" data-cron-timezone>
+                            <optgroup label="{{ t('device.form_tz_common') }}">
+                                {% for tz in common_timezones %}
+                                    <option value="{{ tz }}" {% if form.cron_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                                {% endfor %}
+                            </optgroup>
+                            <optgroup label="{{ t('device.form_tz_all') }}">
+                                {% for tz in all_timezones %}
+                                    {% if tz not in common_timezones %}
+                                        <option value="{{ tz }}" {% if form.cron_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                                    {% endif %}
+                                {% endfor %}
+                            </optgroup>
+                        </select>
+                        <p class="form-help">{{ t('device.form_cron_tz_help') }}</p>
+                    </div>
+                </div>
+
+                {# Live-Übersetzung & nächste Ausführungen #}
+                <div class="cron-preview" data-cron-preview role="status" aria-live="polite">
+                    <div class="cron-preview__header cluster">
+                        {{ svg_icon('clock', 'xs') }}
+                        <strong>{{ t('device.form_cron_preview_heading') }}</strong>
+                    </div>
+                    <div class="cron-preview__body" data-cron-preview-body>
+                        {% if initial_cron_preview is not null %}
+                            <p class="cron-preview__translation">{{ initial_cron_preview.description_de }}</p>
+                            {% if initial_cron_preview.upcoming_runs is not empty %}
+                                <p class="form-help">{{ t('device.form_cron_next_runs_label', {'tz': initial_cron_preview.timezone}) }}</p>
+                                <ul class="cron-preview__runs">
+                                    {% for run in initial_cron_preview.upcoming_runs %}
+                                        <li class="text-mono">{{ run.local }}</li>
+                                    {% endfor %}
+                                </ul>
+                            {% endif %}
+                        {% else %}
+                            <p class="form-help">{{ t('device.form_cron_preview_empty') }}</p>
+                        {% endif %}
+                    </div>
+                </div>
+
+                {# Integriertes deutsches Cron-Cheatsheet mit klickbaren Vorlagen #}
+                <details class="cron-cheatsheet">
+                    <summary class="cron-cheatsheet__summary">
+                        <span class="cluster">
+                            {{ svg_icon('help-circle', 'sm') }}
+                            <span>{{ t('device.form_cron_cheatsheet_toggle') }}</span>
+                        </span>
+                        {{ svg_icon('chevron-down', 'sm') }}
+                    </summary>
+
+                    <div class="cron-cheatsheet__content stack stack--md">
+                        <div>
+                            <h3 class="cron-cheatsheet__subheading">{{ t('device.form_cron_examples_heading') }}</h3>
+                            <p class="form-help">{{ t('device.form_cron_examples_help') }}</p>
+                            <div class="cron-preset-grid">
+                                {% for example in cron_cheatsheet.examples %}
+                                    <button
+                                        type="button"
+                                        class="cron-preset-btn"
+                                        data-cron-preset="{{ example.expression }}"
+                                    >
+                                        <code class="cron-preset-btn__expr">{{ example.expression }}</code>
+                                        <span class="cron-preset-btn__desc">{{ example.description }}</span>
+                                    </button>
+                                {% endfor %}
+                            </div>
+                        </div>
+
+                        <div class="form-grid form-grid--2">
+                            <div>
+                                <h3 class="cron-cheatsheet__subheading">{{ t('device.form_cron_fields_heading') }}</h3>
+                                <div class="table-wrap">
+                                    <table class="table table--compact">
+                                        <thead>
+                                            <tr>
+                                                <th>#</th>
+                                                <th>{{ t('device.form_cron_col_field') }}</th>
+                                                <th>{{ t('device.form_cron_col_range') }}</th>
+                                                <th>{{ t('device.form_cron_col_special') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for field in cron_cheatsheet.fields %}
+                                                <tr>
+                                                    <td>{{ field.position }}</td>
+                                                    <td><strong>{{ field.name }}</strong></td>
+                                                    <td>{{ field.range }}</td>
+                                                    <td class="text-mono">{{ field.special }}</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+
+                            <div>
+                                <h3 class="cron-cheatsheet__subheading">{{ t('device.form_cron_operators_heading') }}</h3>
+                                <div class="table-wrap">
+                                    <table class="table table--compact">
+                                        <thead>
+                                            <tr>
+                                                <th>{{ t('device.form_cron_col_symbol') }}</th>
+                                                <th>{{ t('device.form_cron_col_meaning') }}</th>
+                                                <th>{{ t('device.form_cron_col_example') }}</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            {% for op in cron_cheatsheet.operators %}
+                                                <tr>
+                                                    <td class="text-mono"><strong>{{ op.symbol }}</strong></td>
+                                                    <td>{{ op.meaning }}</td>
+                                                    <td class="text-mono">{{ op.example }}</td>
+                                                </tr>
+                                            {% endfor %}
+                                        </tbody>
+                                    </table>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </details>
+            </div>
+
+            {# Karenzzeit (Grace Time) #}
+            <div class="form-divider"></div>
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="device-grace-value">{{ t('device.form_grace_value_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="device-grace-value"
+                        name="grace_value"
+                        type="number"
+                        min="0"
+                        max="2592000"
+                        step="1"
+                        value="{{ form.grace_value }}"
+                        required
+                    >
+                    <p class="form-help">{{ t('device.form_grace_help') }}</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="device-grace-unit">{{ t('device.form_grace_unit_label') }}</label>
+                    <select class="form-select" id="device-grace-unit" name="grace_unit">
+                        <option value="seconds" {% if form.grace_unit == 'seconds' %}selected{% endif %}>{{ t('unit.seconds') }}</option>
+                        <option value="minutes" {% if form.grace_unit == 'minutes' %}selected{% endif %}>{{ t('unit.minutes') }}</option>
+                        <option value="hours" {% if form.grace_unit == 'hours' %}selected{% endif %}>{{ t('unit.hours') }}</option>
+                        <option value="days" {% if form.grace_unit == 'days' %}selected{% endif %}>{{ t('unit.days') }}</option>
+                    </select>
+                    <p class="form-help">{{ t('device.form_grace_bounds_help') }}</p>
+                </div>
+            </div>
+        </section>
+
+        {# Abschnitt 3: Ping-Filterregeln (analog healthchecks.io) #}
+        {% set _has_filters = form.filter_only_post
+            or form.filter_subject_keywords_fail != ''
+            or form.filter_subject_keywords_success != ''
+            or form.filter_subject_keywords_start != ''
+            or form.filter_body_keywords_fail != ''
+            or form.filter_body_keywords_success != ''
+            or form.filter_body_keywords_start != ''
+            or form.filter_allowed_senders != ''
+        %}
+        <section class="card stack stack--md" aria-labelledby="section-filters-heading">
+            <details class="filter-rules-details" {% if _has_filters %}open{% endif %}>
+                <summary class="filter-rules-details__summary">
+                    <span class="cluster">
+                        {{ svg_icon('sliders', 'sm') }}
+                        <span id="section-filters-heading" class="card__title">{{ t('device.form_filters_heading') }}</span>
+                        <span class="badge badge--neutral">{{ t('common.optional') }}</span>
+                    </span>
+                    {{ svg_icon('chevron-down', 'sm') }}
+                </summary>
+
+                <div class="filter-rules-details__body stack stack--md">
+                    <p class="form-help">{{ t('device.form_filters_intro') }}</p>
+
+                    <label class="form-check">
+                        <input
+                            type="checkbox"
+                            name="filter_only_post"
+                            value="1"
+                            {% if form.filter_only_post %}checked{% endif %}
+                        >
+                        <span>
+                            <strong>{{ t('device.form_filter_only_post_label') }}</strong>
+                            <span class="form-help">{{ t('device.form_filter_only_post_help') }}</span>
+                        </span>
+                    </label>
+
+                    <div class="form-group">
+                        <label class="form-label" for="filter-allowed-senders">{{ t('device.form_filter_senders_label') }}</label>
+                        <textarea
+                            class="form-textarea text-mono"
+                            id="filter-allowed-senders"
+                            name="filter_allowed_senders"
+                            rows="2"
+                            placeholder="backup@example.org&#10;@nas.example.org"
+                        >{{ form.filter_allowed_senders }}</textarea>
+                        <p class="form-help">{{ t('device.form_filter_senders_help') }}</p>
+                    </div>
+
+                    <div class="form-grid form-grid--3">
+                        <div class="form-group">
+                            <label class="form-label" for="filter-subj-fail">{{ t('device.form_filter_subj_fail') }}</label>
+                            <textarea
+                                class="form-textarea text-mono"
+                                id="filter-subj-fail"
+                                name="filter_subject_keywords_fail"
+                                rows="3"
+                                placeholder="FAILED&#10;ERROR"
+                            >{{ form.filter_subject_keywords_fail }}</textarea>
+                            <p class="form-help">{{ t('device.form_filter_keywords_help') }}</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="filter-subj-success">{{ t('device.form_filter_subj_success') }}</label>
+                            <textarea
+                                class="form-textarea text-mono"
+                                id="filter-subj-success"
+                                name="filter_subject_keywords_success"
+                                rows="3"
+                                placeholder="SUCCESS&#10;COMPLETED"
+                            >{{ form.filter_subject_keywords_success }}</textarea>
+                            <p class="form-help">{{ t('device.form_filter_keywords_help') }}</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="filter-subj-start">{{ t('device.form_filter_subj_start') }}</label>
+                            <textarea
+                                class="form-textarea text-mono"
+                                id="filter-subj-start"
+                                name="filter_subject_keywords_start"
+                                rows="3"
+                                placeholder="STARTED"
+                            >{{ form.filter_subject_keywords_start }}</textarea>
+                            <p class="form-help">{{ t('device.form_filter_keywords_help') }}</p>
+                        </div>
+                    </div>
+
+                    <div class="form-grid form-grid--3">
+                        <div class="form-group">
+                            <label class="form-label" for="filter-body-fail">{{ t('device.form_filter_body_fail') }}</label>
+                            <textarea
+                                class="form-textarea text-mono"
+                                id="filter-body-fail"
+                                name="filter_body_keywords_fail"
+                                rows="3"
+                                placeholder="CRITICAL&#10;Backup failed"
+                            >{{ form.filter_body_keywords_fail }}</textarea>
+                            <p class="form-help">{{ t('device.form_filter_keywords_help') }}</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="filter-body-success">{{ t('device.form_filter_body_success') }}</label>
+                            <textarea
+                                class="form-textarea text-mono"
+                                id="filter-body-success"
+                                name="filter_body_keywords_success"
+                                rows="3"
+                                placeholder="OK&#10;Finished successfully"
+                            >{{ form.filter_body_keywords_success }}</textarea>
+                            <p class="form-help">{{ t('device.form_filter_keywords_help') }}</p>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="filter-body-start">{{ t('device.form_filter_body_start') }}</label>
+                            <textarea
+                                class="form-textarea text-mono"
+                                id="filter-body-start"
+                                name="filter_body_keywords_start"
+                                rows="3"
+                                placeholder="Job started"
+                            >{{ form.filter_body_keywords_start }}</textarea>
+                            <p class="form-help">{{ t('device.form_filter_keywords_help') }}</p>
+                        </div>
+                    </div>
+                </div>
+            </details>
+        </section>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn--primary">
+                {{ svg_icon(is_edit ? 'check-circle' : 'plus', 'xs') }}
+                <span>{% if is_edit %}{{ t('action.save') }}{% else %}{{ t('device.create_submit') }}{% endif %}</span>
+            </button>
+            <a class="btn btn--secondary" href="{% if is_edit and device is not null %}/devices/{{ device.getId() }}{% elseif form.location_id %}/locations/{{ form.location_id }}{% else %}/locations{% endif %}">
+                {{ t('action.cancel') }}
+            </a>
+        </div>
+    </form>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+    <script src="{{ asset_url('js/forms.js') }}" defer></script>
+{% endblock %}

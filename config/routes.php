@@ -107,9 +107,13 @@ return static function (App $app): void {
             $auth->post('/account/sessions/revoke-others', [AccountController::class, 'revokeOtherSessions'])
                 ->add(RequireRecentAuthMiddleware::class);
 
-            // Standorte (T3.1): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben nur Admin
+            // Standorte (T3.1 / T6.2 / T6.4): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben & Formulare nur Admin
             $auth->get('/locations', [LocationController::class, 'listLocations']);
+            $auth->get('/locations/new', [LocationController::class, 'showCreateForm'])
+                ->add(RequireAdminMiddleware::class);
             $auth->get('/locations/{id:[0-9]+}', [LocationController::class, 'getLocation']);
+            $auth->get('/locations/{id:[0-9]+}/edit', [LocationController::class, 'showEditForm'])
+                ->add(RequireAdminMiddleware::class);
             $auth->post('/locations', [LocationController::class, 'createLocation'])
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/locations/{id:[0-9]+}', [LocationController::class, 'updateLocation'])
@@ -121,9 +125,13 @@ return static function (App $app): void {
             $auth->post('/locations/{id:[0-9]+}/delete', [LocationController::class, 'deleteLocation'])
                 ->add(RequireAdminMiddleware::class);
 
-            // Geräte / Checks (T3.3): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben nur Admin
+            // Geräte / Checks (T3.3 / T6.3 / T6.4): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben & Formulare nur Admin
             $auth->get('/devices', [DeviceController::class, 'listDevices']);
+            $auth->get('/devices/new', [DeviceController::class, 'showCreateForm'])
+                ->add(RequireAdminMiddleware::class);
             $auth->get('/devices/{id:[0-9]+}', [DeviceController::class, 'getDevice']);
+            $auth->get('/devices/{id:[0-9]+}/edit', [DeviceController::class, 'showEditForm'])
+                ->add(RequireAdminMiddleware::class);
             $auth->post('/devices/suggest-slug', [DeviceController::class, 'suggestSlug'])
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/devices', [DeviceController::class, 'createDevice'])
