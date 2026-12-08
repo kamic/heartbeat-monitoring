@@ -1,0 +1,282 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ detail.location.getName() }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumb" aria-label="Breadcrumb">
+    <a class="cluster" href="/">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('location.back_to_dashboard') }}</span>
+    </a>
+</nav>
+
+<div class="page-header">
+    <div>
+        <div class="cluster">
+            <h1>{{ detail.location.getName() }}</h1>
+            {% if detail.isEffectivelyPaused %}
+                <span class="badge badge--paused">{{ t('status.paused') }}</span>
+            {% elseif detail.counts.down > 0 %}
+                <span class="badge badge--down">{{ t('status.down') }}</span>
+            {% elseif detail.counts.warning > 0 %}
+                <span class="badge badge--warning">{{ t('status.warning') }}</span>
+            {% elseif detail.counts.up > 0 %}
+                <span class="badge badge--up">{{ t('status.up') }}</span>
+            {% else %}
+                <span class="badge badge--new">{{ t('status.new') }}</span>
+            {% endif %}
+        </div>
+        {% if detail.isEffectivelyPaused %}
+            <p class="page-header__subtitle">
+                {% if detail.pausedUntil is not null %}
+                    {{ t('location.paused_until_label', {'until': detail.pausedUntil|format_datetime}) }}
+                {% else %}
+                    {{ t('location.paused_indefinite_label') }}
+                {% endif %}
+            </p>
+        {% endif %}
+    </div>
+</div>
+
+{% if action_errors is not empty %}
+    <div class="alert alert--danger" role="alert">
+        <div class="alert__body">
+            <ul>
+                {% for err in action_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+<section class="kpi-grid kpi-grid--compact" aria-label="{{ t('location.summary_label') }}">
+    <div class="kpi-card">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_devices') }}</div>
+        <div class="kpi-card__value">{{ detail.counts.total }}</div>
+    </div>
+    <div class="kpi-card kpi-card--up">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_up') }}</div>
+        <div class="kpi-card__value">{{ detail.counts.up }}</div>
+    </div>
+    <div class="kpi-card kpi-card--warning">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_warning') }}</div>
+        <div class="kpi-card__value">{{ detail.counts.warning }}</div>
+    </div>
+    <div class="kpi-card kpi-card--down">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_down') }}</div>
+        <div class="kpi-card__value">{{ detail.counts.down }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_paused') }}</div>
+        <div class="kpi-card__value">{{ detail.counts.paused }}</div>
+    </div>
+</section>
+
+{% if current_user.isAdmin() and detail.pingKey is not null %}
+    <section class="admin-panels" aria-label="{{ t('location.admin_controls_label') }}">
+        <article class="card stack stack--sm">
+            <div class="card__header">
+                <h2 class="card__title cluster">
+                    {{ svg_icon('key', 'sm') }}
+                    <span>{{ t('location.ping_key_heading') }}</span>
+                </h2>
+            </div>
+            <p class="form-help">{{ t('location.ping_key_help') }}</p>
+            <div class="code-copy">
+                <code id="location-ping-key" class="code-copy__value">{{ detail.pingKey }}</code>
+                <button
+                    type="button"
+                    class="btn btn--secondary btn--sm"
+                    data-copy-target="location-ping-key"
+                    data-copied-label="{{ t('action.copied') }}"
+                >
+                    {{ svg_icon('copy', 'xs') }}
+                    <span data-copy-label>{{ t('action.copy') }}</span>
+                </button>
+            </div>
+            {% if detail.pingExampleBaseUrl %}
+                <p class="form-help">
+                    {{ t('location.ping_url_pattern_label') }}
+                    <code>{{ detail.pingExampleBaseUrl }}/&lt;slug&gt;</code>
+                </p>
+            {% endif %}
+            <form
+                method="post"
+                action="/locations/{{ detail.location.getId() }}/rotate-key"
+                data-confirm="{{ t('location.rotate_key_confirm') }}"
+            >
+                {{ csrf_input(csrf_token) }}
+                <button type="submit" class="btn btn--secondary btn--sm">
+                    {{ svg_icon('refresh-cw', 'xs') }}
+                    <span>{{ t('location.rotate_key_button') }}</span>
+                </button>
+            </form>
+        </article>
+
+        <article class="card stack stack--sm">
+            <div class="card__header">
+                <h2 class="card__title cluster">
+                    {{ svg_icon('pause-circle', 'sm') }}
+                    <span>{{ t('location.pause_heading') }}</span>
+                </h2>
+            </div>
+            <p class="form-help">{{ t('location.pause_help') }}</p>
+
+            {% if detail.isEffectivelyPaused %}
+                <form method="post" action="/locations/{{ detail.location.getId() }}/pause">
+                    {{ csrf_input(csrf_token) }}
+                    <input type="hidden" name="is_paused" value="0">
+                    <button type="submit" class="btn btn--primary btn--sm">
+                        {{ svg_icon('check-circle', 'xs') }}
+                        <span>{{ t('location.resume_button') }}</span>
+                    </button>
+                </form>
+            {% else %}
+                <form method="post" action="/locations/{{ detail.location.getId() }}/pause" class="form-stack">
+                    {{ csrf_input(csrf_token) }}
+                    <input type="hidden" name="is_paused" value="1">
+                    <div class="form-group">
+                        <label class="form-label" for="location-pause-preset">{{ t('location.pause_duration_label') }}</label>
+                        <select class="form-select" id="location-pause-preset" name="pause_preset">
+                            <option value="1h">{{ t('location.pause_1h') }}</option>
+                            <option value="4h">{{ t('location.pause_4h') }}</option>
+                            <option value="24h">{{ t('location.pause_24h') }}</option>
+                            <option value="7d">{{ t('location.pause_7d') }}</option>
+                            <option value="">{{ t('location.pause_indefinite') }}</option>
+                        </select>
+                    </div>
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn--secondary btn--sm">
+                            {{ svg_icon('pause-circle', 'xs') }}
+                            <span>{{ t('location.pause_button') }}</span>
+                        </button>
+                    </div>
+                </form>
+            {% endif %}
+        </article>
+    </section>
+{% endif %}
+
+<section class="card filter-bar" aria-label="{{ t('dashboard.filter_section_label') }}">
+    <form method="get" action="/locations/{{ detail.location.getId() }}" class="filter-bar__form">
+        <div class="filter-bar__search">
+            <label class="sr-only" for="location-device-search">{{ t('action.search') }}</label>
+            <input
+                class="form-input"
+                id="location-device-search"
+                name="q"
+                type="search"
+                maxlength="100"
+                value="{{ detail.filterQuery }}"
+                placeholder="{{ t('location.device_search_placeholder') }}"
+            >
+        </div>
+
+        <div class="filter-bar__select">
+            <label class="sr-only" for="location-device-status">{{ t('dashboard.filter_status_label') }}</label>
+            <select class="form-select" id="location-device-status" name="status">
+                <option value="all" {% if detail.filterStatus == 'all' %}selected{% endif %}>{{ t('dashboard.filter_all') }}</option>
+                <option value="issues" {% if detail.filterStatus == 'issues' %}selected{% endif %}>{{ t('dashboard.filter_issues') }}</option>
+                <option value="down" {% if detail.filterStatus == 'down' %}selected{% endif %}>{{ t('status.down') }}</option>
+                <option value="warning" {% if detail.filterStatus == 'warning' %}selected{% endif %}>{{ t('status.warning') }}</option>
+                <option value="up" {% if detail.filterStatus == 'up' %}selected{% endif %}>{{ t('status.up') }}</option>
+                <option value="started" {% if detail.filterStatus == 'started' %}selected{% endif %}>{{ t('status.started') }}</option>
+                <option value="paused" {% if detail.filterStatus == 'paused' %}selected{% endif %}>{{ t('status.paused') }}</option>
+                <option value="new" {% if detail.filterStatus == 'new' %}selected{% endif %}>{{ t('status.new') }}</option>
+            </select>
+        </div>
+
+        <div class="cluster">
+            <button type="submit" class="btn btn--primary btn--sm">
+                {{ svg_icon('search', 'xs') }}
+                <span>{{ t('dashboard.filter_apply') }}</span>
+            </button>
+            {% if detail.filterQuery != '' or detail.filterStatus != 'all' %}
+                <a class="btn btn--secondary btn--sm" href="/locations/{{ detail.location.getId() }}">{{ t('action.reset') }}</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+
+{% if detail.devices is empty %}
+    <section class="card empty-state">
+        {{ svg_icon('server', 'lg') }}
+        {% if detail.totalDeviceCount == 0 %}
+            <h2>{{ t('location.empty_devices_title') }}</h2>
+            <p>{{ t('location.empty_devices_hint') }}</p>
+        {% else %}
+            <h2>{{ t('dashboard.empty_filter_title') }}</h2>
+            <p>{{ t('dashboard.empty_filter_hint') }}</p>
+            <a class="btn btn--secondary" href="/locations/{{ detail.location.getId() }}">{{ t('action.reset') }}</a>
+        {% endif %}
+    </section>
+{% else %}
+    <section class="table-wrap" aria-label="{{ t('location.devices_table_label') }}">
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>{{ t('location.col_device') }}</th>
+                    <th>{{ t('location.col_placement') }}</th>
+                    <th>{{ t('location.col_status') }}</th>
+                    <th>{{ t('location.col_last_ping') }}</th>
+                    <th>{{ t('location.col_next_due') }}</th>
+                    <th>{{ t('location.col_metrics') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for device in detail.devices %}
+                    <tr>
+                        <td>
+                            <div class="device-cell__title">
+                                <a href="/devices/{{ device.id }}"><strong>{{ device.name }}</strong></a>
+                            </div>
+                            <div class="text-muted text-mono device-cell__slug">{{ device.slug }}</div>
+                        </td>
+                        <td>{{ device.placement ? device.placement : '–' }}</td>
+                        <td>
+                            <span class="badge {{ status_badge_class(device.effectiveStatus) }}">
+                                {{ status_label(device.effectiveStatus) }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if device.lastPingAt is not null %}
+                                <div>{{ device.lastPingAt|relative_time }}</div>
+                                <div class="form-help">{{ device.lastPingAt|format_datetime }}</div>
+                            {% else %}
+                                <span class="text-muted">{{ t('common.never') }}</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if device.isEffectivelyPaused %}
+                                <span class="text-muted">{{ t('status.paused') }}</span>
+                            {% elseif device.nextDueAt is not null %}
+                                <div>{{ device.nextDueAt|relative_time }}</div>
+                                <div class="form-help">{{ device.nextDueAt|format_datetime }}</div>
+                            {% else %}
+                                <span class="text-muted">–</span>
+                            {% endif %}
+                        </td>
+                        <td>
+                            {% if device.metricPreviews is empty %}
+                                <span class="text-muted">–</span>
+                            {% else %}
+                                <div class="metric-chips">
+                                    {% for metric in device.metricPreviews %}
+                                        <span class="metric-chip">
+                                            <span class="metric-chip__key">{{ metric.key }}</span>
+                                            <strong class="metric-chip__value">
+                                                {{ metric.displayValue }}{% if metric.unit %} {{ metric.unit }}{% endif %}
+                                            </strong>
+                                        </span>
+                                    {% endfor %}
+                                </div>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </section>
+{% endif %}
+{% endblock %}

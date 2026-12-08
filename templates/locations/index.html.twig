@@ -1,0 +1,99 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('nav.locations') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('nav.locations') }}</h1>
+        <p class="page-header__subtitle">{{ t('location.index_subtitle') }}</p>
+    </div>
+    <a class="btn btn--secondary btn--sm" href="/">
+        {{ svg_icon('arrow-left', 'xs') }}
+        <span>{{ t('dashboard.title') }}</span>
+    </a>
+</div>
+
+{% if current_user.isAdmin() %}
+    <section class="card stack stack--sm location-create-box" aria-labelledby="create-location-heading">
+        <h2 id="create-location-heading" class="card__title">{{ t('location.create_heading') }}</h2>
+
+        {% if form_errors is not empty %}
+            <div class="alert alert--danger" role="alert">
+                <div class="alert__body">
+                    <ul>
+                        {% for err in form_errors %}
+                            <li>{{ err }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        {% endif %}
+
+        <form method="post" action="/locations" class="filter-bar__form">
+            {{ csrf_input(csrf_token) }}
+            <div class="filter-bar__search">
+                <label class="sr-only" for="new-location-name">{{ t('location.name_label') }}</label>
+                <input
+                    class="form-input"
+                    id="new-location-name"
+                    name="name"
+                    type="text"
+                    minlength="2"
+                    maxlength="80"
+                    value="{{ form_name }}"
+                    placeholder="{{ t('location.name_placeholder') }}"
+                    required
+                >
+            </div>
+            <button type="submit" class="btn btn--primary btn--sm">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('action.create') }}</span>
+            </button>
+        </form>
+        <p class="form-help">{{ t('location.name_help') }}</p>
+    </section>
+{% endif %}
+
+{% if overview.locations is empty %}
+    <section class="card empty-state">
+        {{ svg_icon('map-pin', 'lg') }}
+        <h2>{{ t('dashboard.empty_no_locations_title') }}</h2>
+        <p>{{ t('dashboard.empty_no_locations_hint') }}</p>
+    </section>
+{% else %}
+    <section class="card-grid" aria-label="{{ t('nav.locations') }}">
+        {% for loc in overview.locations %}
+            <article class="card location-card">
+                <header class="card__header">
+                    <div>
+                        <h2 class="card__title">
+                            <a href="/locations/{{ loc.id }}">{{ loc.name }}</a>
+                        </h2>
+                        <div class="location-card__counts">
+                            <span>{{ loc.counts.total }} {{ t('location.devices_short') }}</span>
+                            · <span class="text-status-up">{{ loc.counts.up }} {{ t('status.up') }}</span>
+                            {% if loc.counts.warning > 0 %}
+                                · <span class="text-status-warning">{{ loc.counts.warning }} {{ t('status.warning') }}</span>
+                            {% endif %}
+                            {% if loc.counts.down > 0 %}
+                                · <span class="text-status-down">{{ loc.counts.down }} {{ t('status.down') }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <span class="badge {{ status_badge_class(loc.overallStatus) }}">
+                        {{ status_label(loc.overallStatus) }}
+                    </span>
+                </header>
+
+                <footer class="card__footer">
+                    <a class="btn btn--secondary btn--sm" href="/locations/{{ loc.id }}">
+                        {{ svg_icon('eye', 'xs') }}
+                        <span>{{ t('location.open_detail') }}</span>
+                    </a>
+                </footer>
+            </article>
+        {% endfor %}
+    </section>
+{% endif %}
+{% endblock %}

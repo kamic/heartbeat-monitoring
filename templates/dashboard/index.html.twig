@@ -1,0 +1,234 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('dashboard.title') }} – {{ app_name }}{% endblock %}
+
+{% block banner %}
+    {% if current_user.isAdmin() and update_banner is not null and update_banner.total_open > 0 %}
+        {% set is_security_banner = update_banner.security_open > 0 %}
+        <section
+            class="alert {{ is_security_banner ? 'alert--danger' : 'alert--warning' }} update-banner"
+            role="region"
+            aria-label="{{ t('nav.admin_updates') }}"
+        >
+            <div class="alert__body cluster cluster--between">
+                <div class="cluster">
+                    {{ svg_icon(is_security_banner ? 'alert-triangle' : 'shield', 'sm') }}
+                    <div>
+                        {% if is_security_banner %}
+                            <strong>{{ t('updates.banner_security', {'count': update_banner.security_open}) }}</strong>
+                            {% if update_banner.regular_open > 0 %}
+                                <span class="text-muted">
+                                    · {{ t('updates.banner_regular', {'count': update_banner.regular_open}) }}
+                                </span>
+                            {% endif %}
+                        {% else %}
+                            <strong>{{ t('updates.banner_regular', {'count': update_banner.regular_open}) }}</strong>
+                        {% endif %}
+                    </div>
+                </div>
+                <a class="btn btn--secondary btn--sm" href="/admin/system-updates">
+                    {{ svg_icon('shield', 'xs') }}
+                    <span>{{ t('updates.banner_action') }}</span>
+                </a>
+            </div>
+        </section>
+    {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('dashboard.title') }}</h1>
+        <p class="page-header__subtitle">{{ t('app.tagline') }}</p>
+    </div>
+
+    <div class="cluster">
+        <div
+            class="cron-indicator"
+            title="{% if overview.cronStatus.lastRunAt is not null %}{{ overview.cronStatus.lastRunAt|format_datetime }}{% else %}{{ t('common.never') }}{% endif %}"
+        >
+            {% if overview.cronHealthState == 'healthy' %}
+                <span class="badge badge--up">{{ t('dashboard.cron_healthy') }}</span>
+            {% elseif overview.cronHealthState == 'never' %}
+                <span class="badge badge--warning">{{ t('dashboard.cron_never') }}</span>
+            {% else %}
+                <span class="badge badge--down">{{ t('dashboard.cron_stale') }}</span>
+            {% endif %}
+            {% if overview.cronStatus.lastRunAt is not null %}
+                <span class="cron-indicator__meta">
+                    {{ overview.cronStatus.lastRunAt|relative_time }}
+                    {% if overview.cronStatus.lastDurationMs is not null %}
+                        ({{ overview.cronStatus.lastDurationMs }} ms)
+                    {% endif %}
+                </span>
+            {% endif %}
+        </div>
+
+        {% if current_user.isAdmin() %}
+            <a class="btn btn--primary btn--sm" href="/locations">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('location.manage_locations') }}</span>
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<section class="kpi-grid" aria-label="{{ t('dashboard.kpi_section_label') }}">
+    <div class="kpi-card">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_locations') }}</div>
+        <div class="kpi-card__value">{{ overview.kpis.locations }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_devices') }}</div>
+        <div class="kpi-card__value">{{ overview.kpis.devices }}</div>
+    </div>
+    <div class="kpi-card kpi-card--up">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_up') }}</div>
+        <div class="kpi-card__value">{{ overview.kpis.up }}</div>
+    </div>
+    <div class="kpi-card kpi-card--warning">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_warning') }}</div>
+        <div class="kpi-card__value">{{ overview.kpis.warning }}</div>
+    </div>
+    <div class="kpi-card kpi-card--down">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_down') }}</div>
+        <div class="kpi-card__value">{{ overview.kpis.down }}</div>
+    </div>
+    <div class="kpi-card">
+        <div class="kpi-card__label">{{ t('dashboard.kpi_paused') }}</div>
+        <div class="kpi-card__value">{{ overview.kpis.paused }}</div>
+    </div>
+</section>
+
+<section class="card filter-bar" aria-label="{{ t('dashboard.filter_section_label') }}">
+    <form method="get" action="/" class="filter-bar__form">
+        <div class="filter-bar__search">
+            <label class="sr-only" for="dashboard-search">{{ t('action.search') }}</label>
+            <input
+                class="form-input"
+                id="dashboard-search"
+                name="q"
+                type="search"
+                maxlength="100"
+                value="{{ overview.filterQuery }}"
+                placeholder="{{ t('dashboard.search_placeholder') }}"
+            >
+        </div>
+
+        <div class="filter-bar__select">
+            <label class="sr-only" for="dashboard-status">{{ t('dashboard.filter_status_label') }}</label>
+            <select class="form-select" id="dashboard-status" name="status">
+                <option value="all" {% if overview.filterStatus == 'all' %}selected{% endif %}>{{ t('dashboard.filter_all') }}</option>
+                <option value="issues" {% if overview.filterStatus == 'issues' %}selected{% endif %}>{{ t('dashboard.filter_issues') }}</option>
+                <option value="down" {% if overview.filterStatus == 'down' %}selected{% endif %}>{{ t('status.down') }}</option>
+                <option value="warning" {% if overview.filterStatus == 'warning' %}selected{% endif %}>{{ t('status.warning') }}</option>
+                <option value="up" {% if overview.filterStatus == 'up' %}selected{% endif %}>{{ t('status.up') }}</option>
+                <option value="started" {% if overview.filterStatus == 'started' %}selected{% endif %}>{{ t('status.started') }}</option>
+                <option value="paused" {% if overview.filterStatus == 'paused' %}selected{% endif %}>{{ t('status.paused') }}</option>
+                <option value="new" {% if overview.filterStatus == 'new' %}selected{% endif %}>{{ t('status.new') }}</option>
+            </select>
+        </div>
+
+        <div class="cluster">
+            <button type="submit" class="btn btn--primary btn--sm">
+                {{ svg_icon('search', 'xs') }}
+                <span>{{ t('dashboard.filter_apply') }}</span>
+            </button>
+            {% if overview.filterQuery != '' or overview.filterStatus != 'all' %}
+                <a class="btn btn--secondary btn--sm" href="/">{{ t('action.reset') }}</a>
+            {% endif %}
+        </div>
+    </form>
+</section>
+
+{% if overview.locations is empty %}
+    <section class="card empty-state">
+        {{ svg_icon('map-pin', 'lg') }}
+        {% if overview.totalLocationCount == 0 %}
+            <h2>{{ t('dashboard.empty_no_locations_title') }}</h2>
+            <p>{{ t('dashboard.empty_no_locations_hint') }}</p>
+            {% if current_user.isAdmin() %}
+                <a class="btn btn--primary" href="/locations">{{ t('location.create_first') }}</a>
+            {% endif %}
+        {% else %}
+            <h2>{{ t('dashboard.empty_filter_title') }}</h2>
+            <p>{{ t('dashboard.empty_filter_hint') }}</p>
+            <a class="btn btn--secondary" href="/">{{ t('action.reset') }}</a>
+        {% endif %}
+    </section>
+{% else %}
+    <section class="card-grid" aria-label="{{ t('nav.locations') }}">
+        {% for loc in overview.locations %}
+            <article class="card location-card">
+                <header class="card__header">
+                    <div>
+                        <h2 class="card__title">
+                            <a href="/locations/{{ loc.id }}">{{ loc.name }}</a>
+                        </h2>
+                        <div class="location-card__counts">
+                            <span>{{ loc.counts.total }} {{ t('location.devices_short') }}</span>
+                            {% if loc.counts.up > 0 %}
+                                · <span class="text-status-up">{{ loc.counts.up }} {{ t('status.up') }}</span>
+                            {% endif %}
+                            {% if loc.counts.warning > 0 %}
+                                · <span class="text-status-warning">{{ loc.counts.warning }} {{ t('status.warning') }}</span>
+                            {% endif %}
+                            {% if loc.counts.down > 0 %}
+                                · <span class="text-status-down">{{ loc.counts.down }} {{ t('status.down') }}</span>
+                            {% endif %}
+                            {% if loc.counts.paused > 0 %}
+                                · <span class="text-muted">{{ loc.counts.paused }} {{ t('status.paused') }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+                    <span class="badge {{ status_badge_class(loc.overallStatus) }}">
+                        {{ status_label(loc.overallStatus) }}
+                    </span>
+                </header>
+
+                {% if loc.isEffectivelyPaused %}
+                    <div class="location-card__pause-note">
+                        {{ svg_icon('pause-circle', 'xs') }}
+                        <span>
+                            {% if loc.pausedUntil is not null %}
+                                {{ t('location.paused_until_label', {'until': loc.pausedUntil|format_datetime}) }}
+                            {% else %}
+                                {{ t('location.paused_indefinite_label') }}
+                            {% endif %}
+                        </span>
+                    </div>
+                {% endif %}
+
+                {% if loc.devices is empty %}
+                    <p class="text-muted">{{ t('location.no_matching_devices') }}</p>
+                {% else %}
+                    <ul class="device-mini-list">
+                        {% for device in loc.devices %}
+                            <li class="device-mini-list__item">
+                                <div class="device-mini-list__info">
+                                    <a class="device-mini-list__name" href="/devices/{{ device.id }}">{{ device.name }}</a>
+                                    {% if device.placement %}
+                                        <span class="device-mini-list__placement">{{ device.placement }}</span>
+                                    {% endif %}
+                                </div>
+                                <div class="cluster">
+                                    <span class="badge {{ status_badge_class(device.effectiveStatus) }}">
+                                        {{ status_label(device.effectiveStatus) }}
+                                    </span>
+                                </div>
+                            </li>
+                        {% endfor %}
+                    </ul>
+                {% endif %}
+
+                <footer class="card__footer cluster cluster--between">
+                    <a class="btn btn--secondary btn--sm" href="/locations/{{ loc.id }}">
+                        {{ svg_icon('eye', 'xs') }}
+                        <span>{{ t('location.open_detail') }}</span>
+                    </a>
+                </footer>
+            </article>
+        {% endfor %}
+    </section>
+{% endif %}
+{% endblock %}

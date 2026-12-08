@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Http\Controller;
 
 use App\Application\Security\AuthorizationService;
+use App\Application\Service\Dashboard\DashboardService;
 use App\Application\Service\Location\LocationNotFoundException;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Location\LocationValidationException;
@@ -16,20 +17,33 @@ use DateTimeZone;
 use Exception;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
+use Slim\Exception\HttpNotFoundException;
+use Twig\Environment as TwigEnvironment;
 
 /**
- * HTTP-Controller für Standorte (`locations`, T3.1).
+ * HTTP-Controller für Standorte (`locations`, T3.1 + HTML-Views in T6.2).
  *
  * - Lese-Endpunkte (`/locations`, `/locations/{id}`): Für authentifizierte `Admin` & `Viewer`
  *   mit IDOR-Schutz (`V8.2.2`) und Feld-Level-Projektion ohne `ping_key` für Viewer (`V8.2.3`).
+ *   Liefern bei Browser-Anfragen HTML (Twig Auto-Escaping `V1.2.1`) und bei `Accept: application/json` JSON.
  * - Schreib-Endpunkte: Strikt auf `Admin` begrenzt (`RequireAdminMiddleware` + Service-Check)
  *   mit expliziter Eingabe-Whitelist gegen Mass-Assignment (`V15.3.3`).
  */
 final readonly class LocationController
 {
+    /** @var array<string, string> */
+    private const array PAUSE_PRESET_MODIFIERS = [
+        '1h' => '+1 hour',
+        '4h' => '+4 hours',
+        '24h' => '+24 hours',
+        '7d' => '+7 days',
+    ];
+
     public function __construct(
         private LocationService $locationService,
         private AuthorizationService $authorizationService,
+        private DashboardService $dashboardService,
+        private TwigEnvironment $twig,
     ) {
     }
 
@@ -37,17 +51,39 @@ final readonly class LocationController
     {
         $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
         if (!$actor instanceof User) {
-            return $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401])
+                : $response->withStatus(302)->withHeader('Location', '/login');
         }
 
         $ip = $this->getRemoteIp($request);
-        $locations = $this->locationService->listForUser($actor);
-        $projected = array_map(
-            fn (Location $location): array => $this->projectLocation($actor, $location, $ip),
-            $locations,
-        );
 
-        return $this->json($response, 200, ['locations' => $projected]);
+        if ($this->wantsJson($request)) {
+            $locations = $this->locationService->listForUser($actor);
+            $projected = array_map(
+                fn (Location $location): array => $this->projectLocation($actor, $location, $ip),
+                $locations,
+            );
+
+            return $this->json($response, 200, ['locations' => $projected]);
+        }
+
+        $queryParams = $request->getQueryParams();
+        $searchQuery = is_string($queryParams['q'] ?? null) ? $queryParams['q'] : '';
+        $statusFilter = is_string($queryParams['status'] ?? null) ? $queryParams['status'] : DashboardService::FILTER_ALL;
+
+        $overview = $this->dashboardService->getOverview($actor, $searchQuery, $statusFilter, $ip);
+
+        return $this->html($response, 200, 'locations/index.html.twig', [
+            'app_name' => $overview->appName,
+            'current_user' => $actor,
+            'current_path' => '/locations',
+            'csrf_token' => $this->getCsrfToken($request),
+            'overview' => $overview,
+            'flash_messages' => $this->resolveFlashFromQuery($request),
+            'form_errors' => [],
+            'form_name' => '',
+        ]);
     }
 
     /**
@@ -57,23 +93,49 @@ final readonly class LocationController
     {
         $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
         if (!$actor instanceof User) {
-            return $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401])
+                : $response->withStatus(302)->withHeader('Location', '/login');
         }
 
         $locationId = $this->parseId($args['id'] ?? '');
         if ($locationId === null) {
-            return $this->json($response, 400, ['error' => 'Ungültige Standort-ID.', 'status' => 400]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 400, ['error' => 'Ungültige Standort-ID.', 'status' => 400])
+                : throw new HttpNotFoundException($request);
         }
 
         $ip = $this->getRemoteIp($request);
 
-        try {
-            $location = $this->locationService->getForUser($actor, $locationId, $ip);
-        } catch (LocationNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+        if ($this->wantsJson($request)) {
+            try {
+                $location = $this->locationService->getForUser($actor, $locationId, $ip);
+            } catch (LocationNotFoundException $exception) {
+                return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            }
+
+            return $this->json($response, 200, ['location' => $this->projectLocation($actor, $location, $ip)]);
         }
 
-        return $this->json($response, 200, ['location' => $this->projectLocation($actor, $location, $ip)]);
+        $queryParams = $request->getQueryParams();
+        $searchQuery = is_string($queryParams['q'] ?? null) ? $queryParams['q'] : '';
+        $statusFilter = is_string($queryParams['status'] ?? null) ? $queryParams['status'] : DashboardService::FILTER_ALL;
+
+        try {
+            $detail = $this->dashboardService->getLocationDetail($actor, $locationId, $searchQuery, $statusFilter, $ip);
+        } catch (LocationNotFoundException) {
+            throw new HttpNotFoundException($request);
+        }
+
+        return $this->html($response, 200, 'locations/detail.html.twig', [
+            'app_name' => $detail->appName,
+            'current_user' => $actor,
+            'current_path' => '/locations/' . $locationId,
+            'csrf_token' => $this->getCsrfToken($request),
+            'detail' => $detail,
+            'flash_messages' => $this->resolveFlashFromQuery($request),
+            'action_errors' => [],
+        ]);
     }
 
     public function createLocation(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
@@ -90,13 +152,36 @@ final readonly class LocationController
         try {
             $location = $this->locationService->create($actor, $name, $ip);
         } catch (LocationValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Standort konnte nicht angelegt werden.',
-                'errors' => $exception->getErrors(),
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Standort konnte nicht angelegt werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            $overview = $this->dashboardService->getOverview($actor, '', DashboardService::FILTER_ALL, $ip);
+
+            return $this->html($response, 422, 'locations/index.html.twig', [
+                'app_name' => $overview->appName,
+                'current_user' => $actor,
+                'current_path' => '/locations',
+                'csrf_token' => $this->getCsrfToken($request),
+                'overview' => $overview,
+                'flash_messages' => [],
+                'form_errors' => $exception->getErrors(),
+                'form_name' => trim($name),
             ]);
         }
 
-        return $this->json($response, 201, ['location' => $this->projectLocation($actor, $location, $ip)]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 201, ['location' => $this->projectLocation($actor, $location, $ip)]);
+        }
+
+        $createdId = $location->getId();
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', $createdId !== null ? '/locations/' . $createdId . '?notice=created' : '/locations?notice=created');
     }
 
     /**
@@ -121,15 +206,37 @@ final readonly class LocationController
         try {
             $location = $this->locationService->update($actor, $locationId, $name, $ip);
         } catch (LocationNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         } catch (LocationValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Standort konnte nicht aktualisiert werden.',
-                'errors' => $exception->getErrors(),
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Standort konnte nicht aktualisiert werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            $detail = $this->dashboardService->getLocationDetail($actor, $locationId, '', DashboardService::FILTER_ALL, $ip);
+
+            return $this->html($response, 422, 'locations/detail.html.twig', [
+                'app_name' => $detail->appName,
+                'current_user' => $actor,
+                'current_path' => '/locations/' . $locationId,
+                'csrf_token' => $this->getCsrfToken($request),
+                'detail' => $detail,
+                'flash_messages' => [],
+                'action_errors' => $exception->getErrors(),
             ]);
         }
 
-        return $this->json($response, 200, ['location' => $this->projectLocation($actor, $location, $ip)]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['location' => $this->projectLocation($actor, $location, $ip)]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/locations/' . $locationId . '?notice=updated');
     }
 
     /**
@@ -152,13 +259,21 @@ final readonly class LocationController
         try {
             $location = $this->locationService->rotatePingKey($actor, $locationId, $ip);
         } catch (LocationNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         }
 
-        return $this->json($response, 200, [
-            'status' => 'ping_key_rotated',
-            'location' => $this->projectLocation($actor, $location, $ip),
-        ]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, [
+                'status' => 'ping_key_rotated',
+                'location' => $this->projectLocation($actor, $location, $ip),
+            ]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/locations/' . $locationId . '?notice=key_rotated');
     }
 
     /**
@@ -176,20 +291,42 @@ final readonly class LocationController
             return $this->json($response, 400, ['error' => 'Ungültige Standort-ID.', 'status' => 400]);
         }
 
-        $input = $this->extractAllowed($request, ['is_paused', 'paused_until']);
+        $input = $this->extractAllowed($request, ['is_paused', 'paused_until', 'pause_preset']);
         $paused = $this->toBool($input['is_paused'] ?? false);
 
         $pausedUntil = null;
+        $rawPreset = is_string($input['pause_preset'] ?? null) ? strtolower(trim($input['pause_preset'])) : '';
         $rawPausedUntil = $input['paused_until'] ?? null;
-        if ($paused && is_string($rawPausedUntil) && trim($rawPausedUntil) !== '') {
-            $parsed = $this->parseDateTime(trim($rawPausedUntil));
-            if ($parsed === null) {
-                return $this->json($response, 422, [
-                    'error' => 'Standort-Pause konnte nicht gespeichert werden.',
-                    'errors' => ['Ungültiges Datums-/Zeitformat für paused_until (ISO-8601 erwartet).'],
-                ]);
+
+        if ($paused) {
+            if ($rawPreset !== '' && isset(self::PAUSE_PRESET_MODIFIERS[$rawPreset])) {
+                $pausedUntil = (new DateTimeImmutable('now', new DateTimeZone('UTC')))
+                    ->modify(self::PAUSE_PRESET_MODIFIERS[$rawPreset]);
+            } elseif (is_string($rawPausedUntil) && trim($rawPausedUntil) !== '') {
+                $parsed = $this->parseDateTime(trim($rawPausedUntil));
+                if ($parsed === null) {
+                    $errors = ['Ungültiges Datums-/Zeitformat für paused_until (ISO-8601 erwartet).'];
+                    if ($this->wantsJson($request)) {
+                        return $this->json($response, 422, [
+                            'error' => 'Standort-Pause konnte nicht gespeichert werden.',
+                            'errors' => $errors,
+                        ]);
+                    }
+
+                    $detail = $this->dashboardService->getLocationDetail($actor, $locationId, '', DashboardService::FILTER_ALL, $this->getRemoteIp($request));
+
+                    return $this->html($response, 422, 'locations/detail.html.twig', [
+                        'app_name' => $detail->appName,
+                        'current_user' => $actor,
+                        'current_path' => '/locations/' . $locationId,
+                        'csrf_token' => $this->getCsrfToken($request),
+                        'detail' => $detail,
+                        'flash_messages' => [],
+                        'action_errors' => $errors,
+                    ]);
+                }
+                $pausedUntil = $parsed;
             }
-            $pausedUntil = $parsed;
         }
 
         $ip = $this->getRemoteIp($request);
@@ -197,18 +334,42 @@ final readonly class LocationController
         try {
             $location = $this->locationService->setPause($actor, $locationId, $paused, $pausedUntil, $ip);
         } catch (LocationNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         } catch (LocationValidationException $exception) {
-            return $this->json($response, 422, [
-                'error' => 'Standort-Pause konnte nicht gespeichert werden.',
-                'errors' => $exception->getErrors(),
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Standort-Pause konnte nicht gespeichert werden.',
+                    'errors' => $exception->getErrors(),
+                ]);
+            }
+
+            $detail = $this->dashboardService->getLocationDetail($actor, $locationId, '', DashboardService::FILTER_ALL, $ip);
+
+            return $this->html($response, 422, 'locations/detail.html.twig', [
+                'app_name' => $detail->appName,
+                'current_user' => $actor,
+                'current_path' => '/locations/' . $locationId,
+                'csrf_token' => $this->getCsrfToken($request),
+                'detail' => $detail,
+                'flash_messages' => [],
+                'action_errors' => $exception->getErrors(),
             ]);
         }
 
-        return $this->json($response, 200, [
-            'status' => $location->isPaused() ? 'paused' : 'resumed',
-            'location' => $this->projectLocation($actor, $location, $ip),
-        ]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, [
+                'status' => $location->isPaused() ? 'paused' : 'resumed',
+                'location' => $this->projectLocation($actor, $location, $ip),
+            ]);
+        }
+
+        $notice = $location->isPaused() ? 'paused' : 'resumed';
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/locations/' . $locationId . '?notice=' . $notice);
     }
 
     /**
@@ -229,10 +390,37 @@ final readonly class LocationController
         try {
             $this->locationService->delete($actor, $locationId, $this->getRemoteIp($request));
         } catch (LocationNotFoundException $exception) {
-            return $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404]);
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
         }
 
-        return $this->json($response, 200, ['status' => 'deleted', 'location_id' => $locationId]);
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['status' => 'deleted', 'location_id' => $locationId]);
+        }
+
+        return $response
+            ->withStatus(303)
+            ->withHeader('Location', '/locations?notice=deleted');
+    }
+
+    /**
+     * @return list<array{type: string, message: string}>
+     */
+    private function resolveFlashFromQuery(ServerRequestInterface $request): array
+    {
+        $query = $request->getQueryParams();
+        $notice = is_string($query['notice'] ?? null) ? trim($query['notice']) : '';
+
+        return match ($notice) {
+            'created' => [['type' => 'success', 'message' => 'Standort wurde erfolgreich angelegt.']],
+            'updated' => [['type' => 'success', 'message' => 'Standort wurde erfolgreich aktualisiert.']],
+            'paused' => [['type' => 'warning', 'message' => 'Standort-Wartungsmodus (Pause) wurde aktiviert.']],
+            'resumed' => [['type' => 'success', 'message' => 'Standort-Überwachung wurde wieder fortgesetzt.']],
+            'key_rotated' => [['type' => 'success', 'message' => 'Der Standort-Ping-Key wurde neu erzeugt. Der bisherige Key ist sofort ungültig.']],
+            'deleted' => [['type' => 'info', 'message' => 'Standort wurde gelöscht.']],
+            default => [],
+        };
     }
 
     /**
@@ -295,11 +483,39 @@ final readonly class LocationController
         return $value === 1;
     }
 
+    private function getCsrfToken(ServerRequestInterface $request): string
+    {
+        $token = $request->getAttribute(SessionMiddleware::ATTRIBUTE_CSRF_TOKEN);
+
+        return is_string($token) ? $token : '';
+    }
+
     private function getRemoteIp(ServerRequestInterface $request): string
     {
         $params = $request->getServerParams();
 
         return is_string($params['REMOTE_ADDR'] ?? null) ? $params['REMOTE_ADDR'] : '127.0.0.1';
+    }
+
+    private function wantsJson(ServerRequestInterface $request): bool
+    {
+        $accept = strtolower($request->getHeaderLine('Accept'));
+
+        return str_contains($accept, 'application/json') && !str_contains($accept, 'text/html');
+    }
+
+    /**
+     * @param array<string, mixed> $context
+     */
+    private function html(ResponseInterface $response, int $statusCode, string $template, array $context): ResponseInterface
+    {
+        $rendered = $this->twig->render($template, $context);
+        $response = $response
+            ->withStatus($statusCode)
+            ->withHeader('Content-Type', 'text/html; charset=UTF-8');
+        $response->getBody()->write($rendered);
+
+        return $response;
     }
 
     /**

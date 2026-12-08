@@ -1117,6 +1117,193 @@ svg {
 }
 
 /* ==========================================================================
+ * Dashboard & Standort-Detail (T6.2)
+ * ========================================================================== */
+
+.breadcrumb {
+  margin-bottom: var(--space-3);
+  font-size: 0.875rem;
+}
+
+.cron-indicator {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 0.25rem 0.625rem;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-surface);
+}
+
+.cron-indicator__meta {
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.filter-bar {
+  margin-bottom: var(--space-6);
+  padding: var(--space-4);
+}
+
+.filter-bar__form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.filter-bar__search {
+  flex: 1 1 15rem;
+  min-width: 0;
+}
+
+.filter-bar__select {
+  flex: 0 1 14rem;
+  min-width: 11rem;
+}
+
+.location-create-box {
+  margin-bottom: var(--space-6);
+}
+
+.location-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.location-card__counts {
+  margin-top: var(--space-1);
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.location-card__pause-note {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--status-paused-bg);
+  color: var(--status-paused);
+  font-size: 0.8125rem;
+}
+
+.text-status-up {
+  color: var(--status-up);
+  font-weight: 600;
+}
+
+.text-status-warning {
+  color: var(--status-warning);
+  font-weight: 600;
+}
+
+.text-status-down {
+  color: var(--status-down);
+  font-weight: 600;
+}
+
+.device-mini-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  flex: 1 1 auto;
+}
+
+.device-mini-list__item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  background-color: var(--bg-subtle);
+  border: 1px solid var(--border-color);
+}
+
+.device-mini-list__info {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.device-mini-list__name {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.device-mini-list__placement {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.admin-panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  margin-bottom: var(--space-6);
+}
+
+.kpi-grid--compact {
+  margin-bottom: var(--space-6);
+}
+
+.device-cell__slug {
+  font-size: 0.75rem;
+}
+
+.metric-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
+.metric-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-subtle);
+  font-size: 0.75rem;
+  white-space: nowrap;
+}
+
+.metric-chip__key {
+  color: var(--text-muted);
+}
+
+.metric-chip__value {
+  font-family: var(--font-mono);
+  color: var(--text-primary);
+}
+
+.empty-state {
+  text-align: center;
+  padding: var(--space-10) var(--space-6);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-3);
+  color: var(--text-muted);
+}
+
+.empty-state p {
+  max-width: 34rem;
+  margin-bottom: 0;
+}
+
+/* ==========================================================================
  * Responsive Breakpoints (Tablet >= 640px, Desktop >= 960px, Wide >= 1280px)
  * ========================================================================== */
 
@@ -1130,6 +1317,10 @@ svg {
   }
 
   .card-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-panels {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
@@ -1155,6 +1346,10 @@ svg {
 
   .kpi-grid {
     grid-template-columns: repeat(6, minmax(0, 1fr));
+  }
+
+  .kpi-grid--compact {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
   }
 
   .card-grid {

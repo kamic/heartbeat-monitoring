@@ -34,6 +34,7 @@ use App\Application\Service\Background\WatchdogService;
 use App\Application\Service\Cron\CronLockService;
 use App\Application\Service\Cron\CronRunnerService;
 use App\Application\Service\Cron\CronUpdateCheckRunnerInterface;
+use App\Application\Service\Dashboard\DashboardService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
@@ -59,6 +60,7 @@ use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\CronController;
+use App\Http\Controller\DashboardController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
@@ -387,12 +389,40 @@ final class ContainerFactory
                 $auditLogger,
             ),
 
+            DashboardService::class => static fn (
+                LocationService $locationService,
+                DeviceService $deviceService,
+                CronLockService $cronLockService,
+                ComponentUpdateCheckService $updateCheckService,
+                SettingsService $settingsService,
+                BootstrapConfig $cfg,
+            ): DashboardService => new DashboardService(
+                $locationService,
+                $deviceService,
+                $cronLockService,
+                $updateCheckService,
+                $settingsService,
+                $cfg,
+            ),
+
+            DashboardController::class => static fn (
+                DashboardService $dashboardService,
+                TwigEnvironment $twig,
+            ): DashboardController => new DashboardController(
+                $dashboardService,
+                $twig,
+            ),
+
             LocationController::class => static fn (
                 LocationService $locationService,
                 AuthorizationService $authorizationService,
+                DashboardService $dashboardService,
+                TwigEnvironment $twig,
             ): LocationController => new LocationController(
                 $locationService,
                 $authorizationService,
+                $dashboardService,
+                $twig,
             ),
 
             CronGermanTranslator::class => static fn (): CronGermanTranslator => new CronGermanTranslator(),

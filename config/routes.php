@@ -7,6 +7,7 @@ use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\CronController;
+use App\Http\Controller\DashboardController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
@@ -73,6 +74,9 @@ return static function (App $app): void {
 
         // Authentifizierte UI-Routen (inkl. zwingendem Erst-MFA-Onboarding, Re-Auth & Logout)
         $ui->group('', function (RouteCollectorProxy $auth): void {
+            // Zentrales Übersichts-Dashboard (T6.2)
+            $auth->get('/', [DashboardController::class, 'index']);
+
             $auth->post('/logout', [AuthController::class, 'logout']);
             $auth->get('/reauth', [AuthController::class, 'showReauth']);
             $auth->post('/reauth', [AuthController::class, 'reauth']);
