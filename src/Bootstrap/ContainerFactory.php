@@ -11,6 +11,8 @@ use App\Application\Service\Auth\AuthService;
 use App\Application\Service\Auth\PasskeyService;
 use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
+use App\Application\Service\Device\DeviceService;
+use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Schedule\CronGermanTranslator;
 use App\Application\Service\Schedule\ScheduleService;
@@ -22,6 +24,7 @@ use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\DeviceController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
@@ -358,6 +361,32 @@ final class ContainerFactory
                 ScheduleService $scheduleService,
                 AuthorizationService $authorizationService,
             ): ScheduleController => new ScheduleController($scheduleService, $authorizationService),
+
+            SlugGenerator::class => static fn (): SlugGenerator => new SlugGenerator(),
+
+            DeviceService::class => static fn (
+                EntityManagerInterface $em,
+                AuthorizationService $authorizationService,
+                ScheduleService $scheduleService,
+                TokenGenerator $tokenGenerator,
+                SlugGenerator $slugGenerator,
+                AuditLogger $auditLogger,
+            ): DeviceService => new DeviceService(
+                $em,
+                $authorizationService,
+                $scheduleService,
+                $tokenGenerator,
+                $slugGenerator,
+                $auditLogger,
+            ),
+
+            DeviceController::class => static fn (
+                DeviceService $deviceService,
+                AuthorizationService $authorizationService,
+            ): DeviceController => new DeviceController(
+                $deviceService,
+                $authorizationService,
+            ),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\DeviceController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
@@ -88,6 +89,22 @@ return static function (App $app): void {
             $auth->post('/locations/{id:[0-9]+}/pause', [LocationController::class, 'setPause'])
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/locations/{id:[0-9]+}/delete', [LocationController::class, 'deleteLocation'])
+                ->add(RequireAdminMiddleware::class);
+
+            // Geräte / Checks (T3.3): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben nur Admin
+            $auth->get('/devices', [DeviceController::class, 'listDevices']);
+            $auth->get('/devices/{id:[0-9]+}', [DeviceController::class, 'getDevice']);
+            $auth->post('/devices/suggest-slug', [DeviceController::class, 'suggestSlug'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices', [DeviceController::class, 'createDevice'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{id:[0-9]+}', [DeviceController::class, 'updateDevice'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{id:[0-9]+}/rotate-token', [DeviceController::class, 'rotatePingToken'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{id:[0-9]+}/pause', [DeviceController::class, 'setPause'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{id:[0-9]+}/delete', [DeviceController::class, 'deleteDevice'])
                 ->add(RequireAdminMiddleware::class);
 
             // Zeitplan- & Cron-Vorschau / Cheatsheet (T3.2 / T6.4)
