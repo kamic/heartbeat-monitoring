@@ -185,19 +185,33 @@ final readonly class PasskeyController
     public function delete(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
         $user = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $wantsHtml = str_contains(strtolower($request->getHeaderLine('Accept')), 'text/html');
+
         if (!$user instanceof User) {
-            return $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
+            return $wantsHtml
+                ? $response->withStatus(302)->withHeader('Location', '/login')
+                : $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
         }
 
         $rawId = $args['id'] ?? '';
         if (preg_match('/^\d+$/', $rawId) !== 1) {
-            return $this->json($response, 400, ['error' => 'Ungültige Passkey-ID.', 'status' => 400]);
+            return $wantsHtml
+                ? $response->withStatus(303)->withHeader('Location', '/account#mfa')
+                : $this->json($response, 400, ['error' => 'Ungültige Passkey-ID.', 'status' => 400]);
         }
 
         try {
             $this->passkeyService->deletePasskey($user, (int) $rawId, $this->getRemoteIp($request));
         } catch (PasskeyException $exception) {
+            if ($wantsHtml) {
+                return $response->withStatus(303)->withHeader('Location', '/account?notice=passkey_delete_blocked#mfa');
+            }
+
             return $this->json($response, 422, ['error' => $exception->getMessage(), 'status' => 422]);
+        }
+
+        if ($wantsHtml) {
+            return $response->withStatus(303)->withHeader('Location', '/account?notice=passkey_deleted#mfa');
         }
 
         return $this->json($response, 200, ['status' => 'deleted', 'passkey_id' => (int) $rawId]);

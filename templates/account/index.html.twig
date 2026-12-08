@@ -1,0 +1,997 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('account.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('account.heading') }}</h1>
+        <p class="page-header__subtitle">{{ t('account.subtitle') }}</p>
+    </div>
+    <div class="cluster">
+        <span class="badge badge--{{ current_user.isAdmin() ? 'started' : 'neutral' }}">
+            {{ current_user.isAdmin() ? t('role.admin') : t('role.viewer') }}
+        </span>
+        {% if is_recently_authenticated %}
+            <span class="badge badge--up">
+                {{ svg_icon('shield', 'xs') }}
+                <span>{{ t('account.reauth_active_badge') }}</span>
+            </span>
+        {% else %}
+            <a class="btn btn--secondary btn--sm" href="/reauth?return=/account">
+                {{ svg_icon('lock', 'xs') }}
+                <span>{{ t('account.reauth_cta') }}</span>
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+{% if form_errors is not empty %}
+    <div class="alert alert--danger" role="alert">
+        <div class="alert__body">
+            <p><strong>{{ t('form.validation_heading') }}</strong></p>
+            <ul>
+                {% for err in form_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+{% if not is_recently_authenticated %}
+    <div class="alert alert--info" role="note">
+        <div class="alert__body">
+            <p>{{ t('account.reauth_info_banner') }}</p>
+        </div>
+        <a class="btn btn--secondary btn--sm" href="/reauth?return=/account">
+            {{ svg_icon('lock', 'xs') }}
+            <span>{{ t('auth.reauth_title') }}</span>
+        </a>
+    </div>
+{% endif %}
+
+{# 1. Profil & E-Mail #}
+<div class="form-grid form-grid--2 section-spacer">
+    <section id="profile" class="card stack stack--md" aria-labelledby="account-profile-heading">
+        <h2 id="account-profile-heading" class="card__title cluster">
+            {{ svg_icon('user', 'sm') }}
+            <span>{{ t('account.profile_heading') }}</span>
+        </h2>
+
+        <dl class="meta-list">
+            <div>
+                <dt>{{ t('admin_users.username_label') }}</dt>
+                <dd><strong>{{ current_user.getUsername() }}</strong></dd>
+            </div>
+            <div>
+                <dt>{{ t('admin_users.role_label') }}</dt>
+                <dd>{{ current_user.isAdmin() ? t('role.admin') : t('role.viewer') }}</dd>
+            </div>
+            {% if not current_user.isAdmin() %}
+                <div>
+                    <dt>{{ t('account.assigned_locations_label') }}</dt>
+                    <dd>
+                        {% if assigned_locations is empty %}
+                            <span class="text-muted">{{ t('admin_users.no_locations_assigned') }}</span>
+                        {% else %}
+                            {% for loc in assigned_locations %}{{ loc.getName() }}{% if not loop.last %}, {% endif %}{% endfor %}
+                        {% endif %}
+                    </dd>
+                </div>
+            {% endif %}
+        </dl>
+
+        <form method="post" action="/account/email" class="form-stack">
+            {{ csrf_input(csrf_token) }}
+            <div class="form-group">
+                <label class="form-label" for="account-email">{{ t('account.email_label') }}</label>
+                <input
+                    class="form-input"
+                    id="account-email"
+                    name="email"
+                    type="email"
+                    value="{{ current_user.getEmail() }}"
+                    required
+                >
+                <p class="form-help">{{ t('account.email_help') }}</p>
+            </div>
+            <div>
+                <button type="submit" class="btn btn--primary btn--sm">{{ t('account.email_submit') }}</button>
+            </div>
+        </form>
+    </section>
+
+    {# 2. Passwort ändern #}
+    <section id="security" class="card stack stack--md" aria-labelledby="account-password-heading">
+        <h2 id="account-password-heading" class="card__title cluster">
+            {{ svg_icon('lock', 'sm') }}
+            <span>{{ t('account.password_heading') }}</span>
+        </h2>
+
+        <form method="post" action="/account/password" class="form-stack">
+            {{ csrf_input(csrf_token) }}
+            <div class="form-group">
+                <label class="form-label" for="pw-current">{{ t('auth.current_password_label') }}</label>
+                <input class="form-input" id="pw-current" name="current_password" type="password" autocomplete="current-password" required>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="pw-new">{{ t('account.new_password_label') }}</label>
+                <input class="form-input" id="pw-new" name="new_password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                <p class="form-help">{{ t('admin_users.password_help') }}</p>
+            </div>
+            <div class="form-group">
+                <label class="form-label" for="pw-confirm">{{ t('account.confirm_password_label') }}</label>
+                <input class="form-input" id="pw-confirm" name="new_password_confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+            </div>
+            <div class="form-group">
+                <label class="checkbox-field" for="pw-revoke-others">
+                    <input id="pw-revoke-others" name="revoke_other_sessions" type="checkbox" value="1" checked>
+                    <span>{{ t('account.revoke_others_on_pw_label') }}</span>
+                </label>
+                <p class="form-help">{{ t('account.revoke_others_on_pw_help') }}</p>
+            </div>
+            <div>
+                <button type="submit" class="btn btn--primary btn--sm">{{ t('account.password_submit') }}</button>
+            </div>
+        </form>
+    </section>
+</div>
+
+{# 3. 2-Faktor-Authentifizierung & Passkeys #}
+<section id="mfa" class="card stack stack--md section-spacer" aria-labelledby="account-mfa-heading">
+    <h2 id="account-mfa-heading" class="card__title cluster">
+        {{ svg_icon('shield', 'sm') }}
+        <span>{{ t('account.mfa_heading') }}</span>
+    </h2>
+
+    <div class="form-grid form-grid--2">
+        <div class="stack stack--sm">
+            <h3>{{ t('account.totp_heading') }}</h3>
+            {% if current_user.isTotpEnabled() %}
+                <p class="cluster">
+                    <span class="badge badge--up">{{ t('account.totp_status_enabled') }}</span>
+                </p>
+                <p class="form-help">{{ t('account.totp_disable_help') }}</p>
+                {% if passkeys is not empty %}
+                    <form
+                        method="post"
+                        action="/account/mfa/totp/disable"
+                        class="stack stack--sm"
+                        data-confirm="{{ t('account.totp_disable_confirm') }}"
+                    >
+                        {{ csrf_input(csrf_token) }}
+                        <label class="checkbox-field" for="totp-disable-revoke">
+                            <input id="totp-disable-revoke" name="revoke_other_sessions" type="checkbox" value="1">
+                            <span>{{ t('account.revoke_others_on_pw_label') }}</span>
+                        </label>
+                        <div>
+                            <button type="submit" class="btn btn--danger btn--sm">{{ t('account.totp_disable_btn') }}</button>
+                        </div>
+                    </form>
+                {% endif %}
+            {% else %}
+                <p class="cluster">
+                    <span class="badge badge--neutral">{{ t('account.totp_status_disabled') }}</span>
+                </p>
+                <p class="form-help">{{ t('account.totp_setup_help') }}</p>
+                <div>
+                    <a class="btn btn--secondary btn--sm" href="/mfa/setup">
+                        {{ svg_icon('key', 'xs') }}
+                        <span>{{ t('account.totp_setup_btn') }}</span>
+                    </a>
+                </div>
+            {% endif %}
+        </div>
+
+        <div class="stack stack--sm">
+            <h3>{{ t('account.passkeys_heading') }}</h3>
+            <p class="form-help">{{ t('account.passkeys_help') }}</p>
+
+            {% if passkeys is empty %}
+                <p class="text-muted text-sm">{{ t('account.passkeys_empty') }}</p>
+            {% else %}
+                <div class="table-wrap">
+                    <table class="data-table">
+                        <thead>
+                            <tr>
+                                <th>{{ t('account.passkey_col_label') }}</th>
+                                <th>{{ t('account.passkey_col_created') }}</th>
+                                <th>{{ t('account.passkey_col_actions') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for pk in passkeys %}
+                                <tr>
+                                    <td><strong>{{ pk.label }}</strong></td>
+                                    <td class="text-nowrap">{{ pk.created_at|format_datetime(display_timezone) }}</td>
+                                    <td>
+                                        <form
+                                            method="post"
+                                            action="/passkeys/{{ pk.id }}/delete"
+                                            data-confirm="{{ t('account.passkey_delete_confirm') }}"
+                                        >
+                                            {{ csrf_input(csrf_token) }}
+                                            <button type="submit" class="btn btn--danger btn--sm">{{ t('action.delete') }}</button>
+                                        </form>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+            {% endif %}
+
+            <form
+                class="form-stack"
+                data-passkey-register-form
+                data-options-endpoint="/passkeys/register/options"
+                data-verify-endpoint="/passkeys/register/verify"
+            >
+                {{ csrf_input(csrf_token) }}
+                <div class="form-group">
+                    <label class="form-label" for="passkey-label">{{ t('account.passkey_new_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="passkey-label"
+                        name="label"
+                        type="text"
+                        maxlength="100"
+                        placeholder="z. B. YubiKey 5C, Windows Hello oder iPhone"
+                        data-passkey-label-input
+                        required
+                    >
+                </div>
+                <div class="cluster">
+                    <button type="submit" class="btn btn--secondary btn--sm" data-passkey-register-btn>
+                        {{ svg_icon('key', 'xs') }}
+                        <span>{{ t('account.passkey_register_btn') }}</span>
+                    </button>
+                </div>
+                <p class="form-help" data-passkey-status aria-live="polite"></p>
+            </form>
+        </div>
+    </div>
+</section>
+
+{# 4. Eigene aktive Sitzungen (ASVS V7.5.2) #}
+<section id="sessions" class="card stack stack--md section-spacer" aria-labelledby="account-sessions-heading">
+    <div class="card__header">
+        <h2 id="account-sessions-heading" class="card__title cluster">
+            {{ svg_icon('cpu', 'sm') }}
+            <span>{{ t('account.sessions_heading') }}</span>
+        </h2>
+        {% if active_sessions|length > 1 %}
+            <form
+                method="post"
+                action="/account/sessions/revoke-others"
+                data-confirm="{{ t('account.sessions_revoke_others_confirm') }}"
+            >
+                {{ csrf_input(csrf_token) }}
+                <button type="submit" class="btn btn--danger btn--sm">
+                    {{ svg_icon('log-out', 'xs') }}
+                    <span>{{ t('account.sessions_revoke_others_btn') }}</span>
+                </button>
+            </form>
+        {% endif %}
+    </div>
+    <p class="form-help">{{ t('account.sessions_help') }}</p>
+
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>{{ t('account.session_col_device') }}</th>
+                    <th>{{ t('account.session_col_created') }}</th>
+                    <th>{{ t('account.session_col_last_active') }}</th>
+                    <th>{{ t('account.session_col_actions') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for sess in active_sessions %}
+                    <tr>
+                        <td>
+                            <div>{{ sess.user_agent ?: 'Unbekannter Browser' }}</div>
+                            {% if sess.is_current %}
+                                <span class="badge badge--up">{{ t('account.session_current_badge') }}</span>
+                            {% endif %}
+                        </td>
+                        <td class="text-nowrap">{{ sess.created_at }}</td>
+                        <td class="text-nowrap">{{ sess.last_activity_at }}</td>
+                        <td>
+                            {% if not sess.is_current %}
+                                <form
+                                    method="post"
+                                    action="/account/sessions/{{ sess.id }}/revoke"
+                                    data-confirm="{{ t('account.session_revoke_confirm') }}"
+                                >
+                                    {{ csrf_input(csrf_token) }}
+                                    <button type="submit" class="btn btn--secondary btn--sm">{{ t('account.session_revoke_btn') }}</button>
+                                </form>
+                            {% else %}
+                                <span class="text-muted text-sm">–</span>
+                            {% endif %}
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{# 5. Ruhezeiten (Quiet Hours) & Tagesbericht-Präferenzen #}
+<section id="preferences" class="card stack stack--md section-spacer" aria-labelledby="account-prefs-heading">
+    <h2 id="account-prefs-heading" class="card__title cluster">
+        {{ svg_icon('clock', 'sm') }}
+        <span>{{ t('account.prefs_heading') }}</span>
+    </h2>
+    <p class="form-help">{{ t('account.prefs_intro') }}</p>
+
+    <form method="post" action="/account/notifications" class="form-stack">
+        {{ csrf_input(csrf_token) }}
+
+        <div class="form-group">
+            <input type="hidden" name="quiet_hours_enabled" value="0">
+            <label class="checkbox-field" for="pref-quiet-enabled">
+                <input
+                    id="pref-quiet-enabled"
+                    name="quiet_hours_enabled"
+                    type="checkbox"
+                    value="1"
+                    {% if current_user.isQuietHoursEnabled() %}checked{% endif %}
+                >
+                <strong>{{ t('account.quiet_enabled_label') }}</strong>
+            </label>
+            <p class="form-help">{{ t('account.quiet_enabled_help') }}</p>
+        </div>
+
+        <div class="form-grid form-grid--3">
+            <div class="form-group">
+                <label class="form-label" for="pref-quiet-start">{{ t('account.quiet_start_label') }}</label>
+                <input
+                    class="form-input"
+                    id="pref-quiet-start"
+                    name="quiet_hours_start"
+                    type="time"
+                    value="{{ current_user.getQuietHoursStart() ?? '22:00' }}"
+                >
+                <p class="form-help">{{ t('account.quiet_start_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="pref-quiet-end">{{ t('account.quiet_end_label') }}</label>
+                <input
+                    class="form-input"
+                    id="pref-quiet-end"
+                    name="quiet_hours_end"
+                    type="time"
+                    value="{{ current_user.getQuietHoursEnd() ?? '07:00' }}"
+                >
+                <p class="form-help">{{ t('account.quiet_end_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="pref-quiet-tz">{{ t('account.quiet_tz_label') }}</label>
+                <select class="form-select" id="pref-quiet-tz" name="timezone">
+                    <optgroup label="{{ t('device.form_tz_common') }}">
+                        {% for tz in common_timezones %}
+                            <option value="{{ tz }}" {% if current_user.getQuietHoursTz() == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="{{ t('device.form_tz_all') }}">
+                        {% for tz in all_timezones %}
+                            <option value="{{ tz }}" {% if current_user.getQuietHoursTz() == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+                <p class="form-help">{{ t('account.quiet_tz_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <input type="hidden" name="daily_digest_enabled" value="0">
+            <label class="checkbox-field" for="pref-digest">
+                <input
+                    id="pref-digest"
+                    name="daily_digest_enabled"
+                    type="checkbox"
+                    value="1"
+                    {% if current_user.isDailyDigestEnabled() %}checked{% endif %}
+                >
+                <strong>{{ t('account.digest_optin_label') }}</strong>
+            </label>
+            <p class="form-help">{{ t('account.digest_optin_help') }}</p>
+        </div>
+
+        <div>
+            <button type="submit" class="btn btn--primary btn--sm">{{ t('action.save') }}</button>
+        </div>
+    </form>
+</section>
+
+{# 6. Eigene Alarmierungskanäle (CRUD + Test + Secret-Maskierung) #}
+<section id="channels" class="card stack stack--md section-spacer" aria-labelledby="account-channels-heading">
+    <div class="card__header">
+        <h2 id="account-channels-heading" class="card__title cluster">
+            {{ svg_icon('bell', 'sm') }}
+            <span>{{ t('account.channels_heading') }}</span>
+        </h2>
+        <span class="badge badge--neutral">{{ channels|length }} / {{ channel_limit }}</span>
+    </div>
+    <p class="form-help">{{ t('account.channels_intro') }}</p>
+
+    {% if channels is empty %}
+        <div class="empty-state">
+            {{ svg_icon('bell', 'lg') }}
+            <h3>{{ t('account.channels_empty_title') }}</h3>
+            <p>{{ t('account.channels_empty_hint') }}</p>
+        </div>
+    {% else %}
+        <div class="stack stack--md">
+            {% for ch in channels %}
+                <article class="channel-card stack stack--sm">
+                    <div class="channel-card__header">
+                        <div class="cluster">
+                            <strong>{{ ch.label }}</strong>
+                            <span class="badge badge--started">{{ ch.type_label }}</span>
+                            <span class="badge badge--{{ ch.is_enabled ? 'up' : 'paused' }}">
+                                {{ ch.is_enabled ? t('device.rule_enabled') : t('device.rule_disabled') }}
+                            </span>
+                            {% if ch.is_fallback_email %}
+                                <span class="badge badge--warning">{{ t('account.channel_fallback_badge') }}</span>
+                            {% endif %}
+                        </div>
+                        <div class="cluster">
+                            <form method="post" action="/account/channels/{{ ch.id }}/test">
+                                {{ csrf_input(csrf_token) }}
+                                <button type="submit" class="btn btn--secondary btn--sm">
+                                    {{ svg_icon('bell', 'xs') }}
+                                    <span>{{ t('account.channel_test_btn') }}</span>
+                                </button>
+                            </form>
+                            <form
+                                method="post"
+                                action="/account/channels/{{ ch.id }}/delete"
+                                data-confirm="{{ t('account.channel_delete_confirm') }}"
+                            >
+                                {{ csrf_input(csrf_token) }}
+                                <button type="submit" class="btn btn--danger btn--sm">{{ t('action.delete') }}</button>
+                            </form>
+                        </div>
+                    </div>
+
+                    <div class="cluster text-sm text-muted">
+                        <span>
+                            {{ t('account.channel_triggers_label') }}:
+                            {% if ch.notify_on_down %}DOWN{% endif %}
+                            {% if ch.notify_on_warning %}{% if ch.notify_on_down %}, {% endif %}WARNING{% endif %}
+                            {% if ch.notify_on_up %}{% if ch.notify_on_down or ch.notify_on_warning %}, {% endif %}UP{% endif %}
+                        </span>
+                        <span>·</span>
+                        <span>{{ t('account.channel_repeat_short', {min: ch.repeat_interval_minutes}) }}</span>
+                        <span>·</span>
+                        <span>{{ ch.scope.summary }}</span>
+                        {% if ch.masked_secrets.host_hint is defined and ch.masked_secrets.host_hint %}
+                            <span>·</span>
+                            <span>Ziel: {{ ch.masked_secrets.host_hint }}</span>
+                        {% endif %}
+                    </div>
+
+                    {% if ch.last_error %}
+                        <p class="text-danger text-sm">{{ t('account.channel_last_error') }}: {{ ch.last_error }}</p>
+                    {% endif %}
+
+                    <details class="inline-details">
+                        <summary class="btn btn--ghost btn--sm">{{ t('action.edit') }}</summary>
+                        <form method="post" action="/account/channels/{{ ch.id }}" class="form-stack details-form" data-channel-scope-form>
+                            {{ csrf_input(csrf_token) }}
+                            <input type="hidden" name="type" value="{{ ch.type }}">
+
+                            <div class="form-grid form-grid--2">
+                                <div class="form-group">
+                                    <label class="form-label" for="ch-edit-label-{{ ch.id }}">{{ t('account.channel_label_field') }}</label>
+                                    <input class="form-input" id="ch-edit-label-{{ ch.id }}" name="label" type="text" value="{{ ch.label }}" minlength="2" maxlength="100" required>
+                                </div>
+                                <div class="form-group">
+                                    <label class="form-label" for="ch-edit-repeat-{{ ch.id }}">{{ t('account.channel_repeat_label') }}</label>
+                                    <input class="form-input" id="ch-edit-repeat-{{ ch.id }}" name="repeat_interval_minutes" type="number" min="0" max="10080" value="{{ ch.repeat_interval_minutes }}">
+                                    <p class="form-help">{{ t('account.channel_repeat_help') }}</p>
+                                </div>
+                            </div>
+
+                            <div class="cluster">
+                                <input type="hidden" name="is_enabled" value="0">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="is_enabled" value="1" {% if ch.is_enabled %}checked{% endif %}>
+                                    <span>{{ t('device.rule_enabled') }}</span>
+                                </label>
+                                <input type="hidden" name="notify_on_down" value="0">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="notify_on_down" value="1" {% if ch.notify_on_down %}checked{% endif %}>
+                                    <span>DOWN</span>
+                                </label>
+                                <input type="hidden" name="notify_on_warning" value="0">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="notify_on_warning" value="1" {% if ch.notify_on_warning %}checked{% endif %}>
+                                    <span>WARNING</span>
+                                </label>
+                                <input type="hidden" name="notify_on_up" value="0">
+                                <label class="checkbox-field">
+                                    <input type="checkbox" name="notify_on_up" value="1" {% if ch.notify_on_up %}checked{% endif %}>
+                                    <span>UP (Entwarnung)</span>
+                                </label>
+                                {% if ch.type == 'email' %}
+                                    <input type="hidden" name="is_fallback_email" value="0">
+                                    <label class="checkbox-field">
+                                        <input type="checkbox" name="is_fallback_email" value="1" {% if ch.is_fallback_email %}checked{% endif %}>
+                                        <span>{{ t('account.channel_fallback_checkbox') }}</span>
+                                    </label>
+                                {% endif %}
+                            </div>
+
+                            {# Typspezifische Felder mit strikter Secret-Maskierung #}
+                            {% if ch.type == 'email' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">Empfänger-E-Mail</label>
+                                        <input class="form-input" name="cfg_to" type="email" value="{{ ch.safe_config.to ?? '' }}" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Betreff-Präfix (optional)</label>
+                                        <input class="form-input" name="cfg_subject_prefix" type="text" value="{{ ch.safe_config.subject_prefix ?? '' }}" maxlength="50">
+                                    </div>
+                                </div>
+                            {% elseif ch.type == 'pushover' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">API-Token {% if ch.masked_secrets.has_api_token %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_api_token" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">User-/Group-Key {% if ch.masked_secrets.has_user_key %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_user_key" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Gerät (optional)</label>
+                                        <input class="form-input" name="cfg_device" type="text" value="{{ ch.safe_config.device ?? '' }}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Priorität (-2 bis 2)</label>
+                                        <input class="form-input" name="cfg_priority" type="number" min="-2" max="2" value="{{ ch.safe_config.priority ?? '' }}">
+                                    </div>
+                                </div>
+                            {% elseif ch.type == 'ntfy' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">ntfy-Server-URL (HTTPS)</label>
+                                        <input class="form-input" name="cfg_server_url" type="text" value="{{ ch.safe_config.server_url ?? '' }}" placeholder="{{ placeholders.ntfy_server_url }}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Topic</label>
+                                        <input class="form-input" name="cfg_topic" type="text" value="{{ ch.safe_config.topic ?? '' }}" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Access-Token (optional) {% if ch.masked_secrets.has_access_token %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_access_token" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Priorität (1 bis 5)</label>
+                                        <input class="form-input" name="cfg_priority" type="number" min="1" max="5" value="{{ ch.safe_config.priority ?? '' }}">
+                                    </div>
+                                </div>
+                            {% elseif ch.type == 'telegram' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">Bot-Token {% if ch.masked_secrets.has_bot_token %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_bot_token" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Chat-ID</label>
+                                        <input class="form-input" name="cfg_chat_id" type="text" value="{{ ch.safe_config.chat_id ?? '' }}" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Topic / Thread-ID (optional)</label>
+                                        <input class="form-input" name="cfg_message_thread_id" type="number" min="1" value="{{ ch.safe_config.message_thread_id ?? '' }}">
+                                    </div>
+                                </div>
+                            {% elseif ch.type == 'gotify' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">Gotify-Server-URL (HTTPS)</label>
+                                        <input class="form-input" name="cfg_server_url" type="text" value="{{ ch.safe_config.server_url ?? '' }}" placeholder="{{ placeholders.gotify_server_url }}" required>
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">App-Token {% if ch.masked_secrets.has_app_token %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_app_token" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Priorität (0 bis 10)</label>
+                                        <input class="form-input" name="cfg_priority" type="number" min="0" max="10" value="{{ ch.safe_config.priority ?? '' }}">
+                                    </div>
+                                </div>
+                            {% elseif ch.type == 'discord' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">Discord-Webhook-URL {% if ch.masked_secrets.has_webhook_url %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_webhook_url" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Absendername (optional)</label>
+                                        <input class="form-input" name="cfg_username" type="text" value="{{ ch.safe_config.username ?? '' }}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Thread-ID (optional)</label>
+                                        <input class="form-input" name="cfg_thread_id" type="text" value="{{ ch.safe_config.thread_id ?? '' }}">
+                                    </div>
+                                </div>
+                            {% elseif ch.type == 'slack' %}
+                                <div class="form-group">
+                                    <label class="form-label">Slack-Webhook-URL {% if ch.masked_secrets.has_webhook_url %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                    <input class="form-input" name="cfg_webhook_url" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                </div>
+                            {% elseif ch.type == 'webhook' %}
+                                <div class="form-grid form-grid--2">
+                                    <div class="form-group">
+                                        <label class="form-label">Webhook-URL (HTTPS) {% if ch.masked_secrets.has_url %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_url" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Bearer-Token (optional) {% if ch.masked_secrets.has_bearer_token %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_bearer_token" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">HMAC-Signing-Secret (min. 16 Zeichen) {% if ch.masked_secrets.has_signing_secret %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_signing_secret" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Custom-Header-Name (optional)</label>
+                                        <input class="form-input" name="cfg_custom_header_name" type="text" value="{{ ch.safe_config.custom_header_name ?? '' }}">
+                                    </div>
+                                    <div class="form-group">
+                                        <label class="form-label">Custom-Header-Wert {% if ch.masked_secrets.has_custom_header_value %}<span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>{% endif %}</label>
+                                        <input class="form-input" name="cfg_custom_header_value" type="password" value="" placeholder="•••••••• ({{ t('admin_settings.secret_keep_placeholder') }})" autocomplete="new-password">
+                                    </div>
+                                </div>
+                            {% endif %}
+
+                            <div class="form-group">
+                                <label class="form-label">{{ t('account.channel_scope_label') }}</label>
+                                <select class="form-select" name="scope_mode" data-scope-mode-select>
+                                    <option value="all" {% if ch.scope.mode == 'all' %}selected{% endif %}>{{ t('account.scope_all') }}</option>
+                                    <option value="locations" {% if ch.scope.mode == 'locations' %}selected{% endif %}>{{ t('account.scope_locations') }}</option>
+                                    <option value="devices" {% if ch.scope.mode == 'devices' %}selected{% endif %}>{{ t('account.scope_devices') }}</option>
+                                </select>
+                            </div>
+
+                            <div class="form-group {% if ch.scope.mode != 'locations' %}is-hidden{% endif %}" data-scope-panel="locations">
+                                <label class="form-label">{{ t('account.scope_locations_select') }}</label>
+                                <div class="cluster">
+                                    {% for loc in assigned_locations %}
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="scope_location_ids[]" value="{{ loc.getId() }}" {% if loc.getId() in ch.scope.location_ids %}checked{% endif %}>
+                                            <span>{{ loc.getName() }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div class="form-group {% if ch.scope.mode != 'devices' %}is-hidden{% endif %}" data-scope-panel="devices">
+                                <label class="form-label">{{ t('account.scope_devices_select') }}</label>
+                                <div class="cluster">
+                                    {% for dev in accessible_devices %}
+                                        <label class="checkbox-field">
+                                            <input type="checkbox" name="scope_device_ids[]" value="{{ dev.getId() }}" {% if dev.getId() in ch.scope.device_ids %}checked{% endif %}>
+                                            <span>{{ dev.getLocation().getName() }} / {{ dev.getName() }}</span>
+                                        </label>
+                                    {% endfor %}
+                                </div>
+                            </div>
+
+                            <div>
+                                <button type="submit" class="btn btn--primary btn--sm">{{ t('action.save') }}</button>
+                            </div>
+                        </form>
+                    </details>
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+
+    <hr class="divider">
+
+    {# Neuen Alarmierungskanal anlegen #}
+    <h3 class="card__title cluster">
+        {{ svg_icon('plus', 'sm') }}
+        <span>{{ t('account.channel_create_heading') }}</span>
+    </h3>
+
+    {% set _draft_type = channel_draft.type ?? 'email' %}
+    <form method="post" action="/account/channels" class="form-stack" data-channel-create-form data-channel-scope-form>
+        {{ csrf_input(csrf_token) }}
+
+        <div class="form-grid form-grid--3">
+            <div class="form-group">
+                <label class="form-label" for="new-ch-type">{{ t('account.channel_type_label') }}</label>
+                <select class="form-select" id="new-ch-type" name="type" data-channel-type-select>
+                    {% for adapter in channel_adapters %}
+                        <option value="{{ adapter.type }}" {% if _draft_type == adapter.type %}selected{% endif %}>
+                            {{ adapter.label }}
+                        </option>
+                    {% endfor %}
+                </select>
+                <p class="form-help">{{ t('account.channel_type_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="new-ch-label">{{ t('account.channel_label_field') }} <span class="form-required">*</span></label>
+                <input
+                    class="form-input"
+                    id="new-ch-label"
+                    name="label"
+                    type="text"
+                    value="{{ channel_draft.label ?? '' }}"
+                    placeholder="z. B. Handy Pushover, Haupt-E-Mail oder Ops-Discord"
+                    minlength="2"
+                    maxlength="100"
+                    required
+                >
+                <p class="form-help">{{ t('account.channel_label_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="new-ch-repeat">{{ t('account.channel_repeat_label') }}</label>
+                <input class="form-input" id="new-ch-repeat" name="repeat_interval_minutes" type="number" min="0" max="10080" value="0">
+                <p class="form-help">{{ t('account.channel_repeat_help') }}</p>
+            </div>
+        </div>
+
+        <div class="cluster">
+            <input type="hidden" name="is_enabled" value="0">
+            <label class="checkbox-field">
+                <input type="checkbox" name="is_enabled" value="1" checked>
+                <span>{{ t('device.rule_enabled') }}</span>
+            </label>
+            <input type="hidden" name="notify_on_down" value="0">
+            <label class="checkbox-field">
+                <input type="checkbox" name="notify_on_down" value="1" checked>
+                <span>DOWN</span>
+            </label>
+            <input type="hidden" name="notify_on_warning" value="0">
+            <label class="checkbox-field">
+                <input type="checkbox" name="notify_on_warning" value="1" checked>
+                <span>WARNING</span>
+            </label>
+            <input type="hidden" name="notify_on_up" value="0">
+            <label class="checkbox-field">
+                <input type="checkbox" name="notify_on_up" value="1" checked>
+                <span>UP (Entwarnung)</span>
+            </label>
+        </div>
+
+        {# Adapter-spezifische Panels (per JS umgeschaltet, ohne Inline-Styles) #}
+        <div class="channel-type-panel {% if _draft_type != 'email' %}is-hidden{% endif %}" data-channel-type-panel="email">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-email-to">Empfänger-E-Mail</label>
+                    <input class="form-input" id="new-email-to" name="cfg_to" type="email" value="{{ channel_draft.cfg_to ?? current_user.getEmail() }}">
+                    <p class="form-help">Zieladresse für E-Mail-Benachrichtigungen über den konfigurierten SMTP-Server.</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-email-prefix">Betreff-Präfix (optional)</label>
+                    <input class="form-input" id="new-email-prefix" name="cfg_subject_prefix" type="text" value="{{ channel_draft.cfg_subject_prefix ?? '' }}" placeholder="[Monitoring]" maxlength="50">
+                </div>
+            </div>
+            <div class="form-group">
+                <input type="hidden" name="is_fallback_email" value="0">
+                <label class="checkbox-field" for="new-email-fallback">
+                    <input id="new-email-fallback" type="checkbox" name="is_fallback_email" value="1">
+                    <span>{{ t('account.channel_fallback_checkbox') }}</span>
+                </label>
+                <p class="form-help">{{ t('account.channel_fallback_help') }}</p>
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'pushover' %}is-hidden{% endif %}" data-channel-type-panel="pushover">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-po-token">Pushover API-Token</label>
+                    <input class="form-input" id="new-po-token" name="cfg_api_token" type="password" autocomplete="new-password">
+                    <p class="form-help">Anwendungs-Token aus dem Pushover-Dashboard (20–64 Zeichen, wird verschlüsselt gespeichert).</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-po-user">Pushover User-/Group-Key</label>
+                    <input class="form-input" id="new-po-user" name="cfg_user_key" type="password" autocomplete="new-password">
+                    <p class="form-help">Dein persönlicher Pushover-Benutzerschlüssel (wird verschlüsselt gespeichert).</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-po-device">Gerätename (optional)</label>
+                    <input class="form-input" id="new-po-device" name="cfg_device" type="text" value="{{ channel_draft.cfg_device ?? '' }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-po-prio">Priorität (-2 bis 2, optional)</label>
+                    <input class="form-input" id="new-po-prio" name="cfg_priority" type="number" min="-2" max="2">
+                </div>
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'ntfy' %}is-hidden{% endif %}" data-channel-type-panel="ntfy">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-ntfy-url">ntfy-Server-URL (HTTPS)</label>
+                    <input class="form-input" id="new-ntfy-url" name="cfg_server_url" type="text" value="{{ channel_draft.cfg_server_url ?? placeholders.ntfy_server_url }}" placeholder="{{ placeholders.ntfy_server_url }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-ntfy-topic">Topic</label>
+                    <input class="form-input" id="new-ntfy-topic" name="cfg_topic" type="text" value="{{ channel_draft.cfg_topic ?? '' }}" placeholder="mein-heartbeat-topic">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-ntfy-token">Access-Token (optional, Bearer)</label>
+                    <input class="form-input" id="new-ntfy-token" name="cfg_access_token" type="password" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-ntfy-prio">Priorität (1 bis 5, optional)</label>
+                    <input class="form-input" id="new-ntfy-prio" name="cfg_priority" type="number" min="1" max="5">
+                </div>
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'telegram' %}is-hidden{% endif %}" data-channel-type-panel="telegram">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-tg-token">Telegram Bot-Token</label>
+                    <input class="form-input" id="new-tg-token" name="cfg_bot_token" type="password" autocomplete="new-password">
+                    <p class="form-help">Bot-Token von @BotFather (Format: Ziffern:Token, wird verschlüsselt gespeichert).</p>
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-tg-chat">Chat-ID</label>
+                    <input class="form-input" id="new-tg-chat" name="cfg_chat_id" type="text" value="{{ channel_draft.cfg_chat_id ?? '' }}" placeholder="-1001234567890">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-tg-thread">Forum-Topic / Thread-ID (optional)</label>
+                    <input class="form-input" id="new-tg-thread" name="cfg_message_thread_id" type="number" min="1">
+                </div>
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'gotify' %}is-hidden{% endif %}" data-channel-type-panel="gotify">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-gotify-url">Gotify-Server-URL (HTTPS)</label>
+                    <input class="form-input" id="new-gotify-url" name="cfg_server_url" type="text" value="{{ channel_draft.cfg_server_url ?? '' }}" placeholder="{{ placeholders.gotify_server_url }}">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-gotify-token">Gotify App-Token</label>
+                    <input class="form-input" id="new-gotify-token" name="cfg_app_token" type="password" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-gotify-prio">Priorität (0 bis 10, optional)</label>
+                    <input class="form-input" id="new-gotify-prio" name="cfg_priority" type="number" min="0" max="10">
+                </div>
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'discord' %}is-hidden{% endif %}" data-channel-type-panel="discord">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-discord-url">Discord-Webhook-URL</label>
+                    <input class="form-input" id="new-discord-url" name="cfg_webhook_url" type="password" placeholder="{{ placeholders.discord_webhook_url }}" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-discord-user">Absendername (optional)</label>
+                    <input class="form-input" id="new-discord-user" name="cfg_username" type="text" value="{{ channel_draft.cfg_username ?? '' }}">
+                </div>
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'slack' %}is-hidden{% endif %}" data-channel-type-panel="slack">
+            <div class="form-group">
+                <label class="form-label" for="new-slack-url">Slack Incoming-Webhook-URL</label>
+                <input class="form-input" id="new-slack-url" name="cfg_webhook_url" type="password" placeholder="{{ placeholders.slack_webhook_url }}" autocomplete="new-password">
+            </div>
+        </div>
+
+        <div class="channel-type-panel {% if _draft_type != 'webhook' %}is-hidden{% endif %}" data-channel-type-panel="webhook">
+            <div class="form-grid form-grid--2">
+                <div class="form-group">
+                    <label class="form-label" for="new-wh-url">Webhook-Ziel-URL (HTTPS)</label>
+                    <input class="form-input" id="new-wh-url" name="cfg_url" type="password" placeholder="{{ placeholders.webhook_url }}" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-wh-bearer">Bearer-Token (optional)</label>
+                    <input class="form-input" id="new-wh-bearer" name="cfg_bearer_token" type="password" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-wh-secret">HMAC-SHA256 Signing-Secret (optional, min. 16 Zeichen)</label>
+                    <input class="form-input" id="new-wh-secret" name="cfg_signing_secret" type="password" autocomplete="new-password">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-wh-hname">Custom-Header-Name (optional)</label>
+                    <input class="form-input" id="new-wh-hname" name="cfg_custom_header_name" type="text" value="{{ channel_draft.cfg_custom_header_name ?? '' }}" placeholder="X-Api-Key">
+                </div>
+                <div class="form-group">
+                    <label class="form-label" for="new-wh-hval">Custom-Header-Wert (optional)</label>
+                    <input class="form-input" id="new-wh-hval" name="cfg_custom_header_value" type="password" autocomplete="new-password">
+                </div>
+            </div>
+        </div>
+
+        {# Scope-Auswahl (strikt auf eigene zugängliche Standorte/Geräte begrenzt) #}
+        <div class="form-group">
+            <label class="form-label" for="new-ch-scope">{{ t('account.channel_scope_label') }}</label>
+            <select class="form-select" id="new-ch-scope" name="scope_mode" data-scope-mode-select>
+                <option value="all" {% if (channel_draft.scope_mode ?? 'all') == 'all' %}selected{% endif %}>{{ t('account.scope_all') }}</option>
+                <option value="locations" {% if (channel_draft.scope_mode ?? '') == 'locations' %}selected{% endif %}>{{ t('account.scope_locations') }}</option>
+                <option value="devices" {% if (channel_draft.scope_mode ?? '') == 'devices' %}selected{% endif %}>{{ t('account.scope_devices') }}</option>
+            </select>
+            <p class="form-help">{{ t('account.channel_scope_help') }}</p>
+        </div>
+
+        <div class="form-group {% if (channel_draft.scope_mode ?? 'all') != 'locations' %}is-hidden{% endif %}" data-scope-panel="locations">
+            <label class="form-label">{{ t('account.scope_locations_select') }}</label>
+            <div class="cluster">
+                {% for loc in assigned_locations %}
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="scope_location_ids[]" value="{{ loc.getId() }}">
+                        <span>{{ loc.getName() }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="form-group {% if (channel_draft.scope_mode ?? 'all') != 'devices' %}is-hidden{% endif %}" data-scope-panel="devices">
+            <label class="form-label">{{ t('account.scope_devices_select') }}</label>
+            <div class="cluster">
+                {% for dev in accessible_devices %}
+                    <label class="checkbox-field">
+                        <input type="checkbox" name="scope_device_ids[]" value="{{ dev.getId() }}">
+                        <span>{{ dev.getLocation().getName() }} / {{ dev.getName() }}</span>
+                    </label>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn--primary">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('account.channel_create_submit') }}</span>
+            </button>
+        </div>
+    </form>
+
+    {% if recent_logs is not empty %}
+        <hr class="divider">
+        <h3>{{ t('account.recent_logs_heading') }}</h3>
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{ t('device.history_col_time') }}</th>
+                        <th>{{ t('account.log_col_channel') }}</th>
+                        <th>{{ t('account.log_col_event') }}</th>
+                        <th>{{ t('account.log_col_status') }}</th>
+                        <th>{{ t('account.log_col_details') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for log in recent_logs %}
+                        <tr>
+                            <td class="text-nowrap">{{ log.sent_at|format_datetime(display_timezone) }}</td>
+                            <td>{{ log.channel_label }}{% if log.device_name %} ({{ log.device_name }}){% endif %}</td>
+                            <td><code class="code-inline">{{ log.event_type|upper }}</code></td>
+                            <td>
+                                {% set log_cls = log.status in ['sent', 'fallback_sent'] ? 'up' : (log.status == 'suppressed_quiet' ? 'paused' : 'down') %}
+                                <span class="badge badge--{{ log_cls }}">{{ log.status }}</span>
+                            </td>
+                            <td class="text-sm text-muted">{{ log.error_message ?? '–' }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ asset_url('js/account.js') }}" defer></script>
+{% endblock %}

@@ -20,6 +20,7 @@ use App\Adapter\Notification\SlackNotificationAdapter;
 use App\Adapter\Notification\TelegramNotificationAdapter;
 use App\Adapter\Notification\WebhookNotificationAdapter;
 use App\Application\Security\AuthorizationService;
+use App\Application\Service\Account\AccountPageViewBuilder;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
 use App\Application\Service\Auth\AuthService;
@@ -52,11 +53,15 @@ use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
 use App\Application\Service\Setup\SetupService;
+use App\Application\Service\System\AdminSettingsService;
+use App\Application\Service\System\AuditLogQueryService;
 use App\Application\Service\System\ComponentUpdateCheckService;
 use App\Application\Service\System\ComposerInstalledComponentsProvider;
 use App\Application\Service\System\InstalledComponentsProviderInterface;
 use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
+use App\Http\Controller\AdminAuditLogController;
+use App\Http\Controller\AdminSettingsController;
 use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
@@ -66,6 +71,7 @@ use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\MetricRuleController;
+use App\Http\Controller\NotificationChannelController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
@@ -359,24 +365,124 @@ final class ContainerFactory
                 $auditLogger,
             ),
 
+            AccountPageViewBuilder::class => static fn (
+                AccountService $accountService,
+                PasskeyService $passkeyService,
+                NotificationChannelService $channelService,
+                NotificationChannelRegistry $channelRegistry,
+                LocationService $locationService,
+                DeviceService $deviceService,
+                SessionService $sessionService,
+                SettingsService $settingsService,
+                EntityManagerInterface $em,
+            ): AccountPageViewBuilder => new AccountPageViewBuilder(
+                $accountService,
+                $passkeyService,
+                $channelService,
+                $channelRegistry,
+                $locationService,
+                $deviceService,
+                $sessionService,
+                $settingsService,
+                $em,
+            ),
+
             AccountController::class => static fn (
                 AccountService $accountService,
+                AccountPageViewBuilder $viewBuilder,
                 AuthorizationService $authorizationService,
                 SessionService $sessionService,
                 CookieHelper $cookieHelper,
+                TwigEnvironment $twig,
             ): AccountController => new AccountController(
                 $accountService,
+                $viewBuilder,
                 $authorizationService,
                 $sessionService,
                 $cookieHelper,
+                $twig,
+            ),
+
+            NotificationChannelController::class => static fn (
+                NotificationChannelService $channelService,
+                NotificationDispatcher $notificationDispatcher,
+                AccountPageViewBuilder $accountViewBuilder,
+                AuthorizationService $authorizationService,
+                TwigEnvironment $twig,
+            ): NotificationChannelController => new NotificationChannelController(
+                $channelService,
+                $notificationDispatcher,
+                $accountViewBuilder,
+                $authorizationService,
+                $twig,
             ),
 
             AdminUserController::class => static fn (
                 UserManagementService $userManagementService,
+                LocationService $locationService,
+                SessionService $sessionService,
+                SettingsService $settingsService,
                 AuthorizationService $authorizationService,
+                TwigEnvironment $twig,
             ): AdminUserController => new AdminUserController(
                 $userManagementService,
+                $locationService,
+                $sessionService,
+                $settingsService,
                 $authorizationService,
+                $twig,
+            ),
+
+            AdminSettingsService::class => static fn (
+                SettingsService $settingsService,
+                AuthorizationService $authorizationService,
+                EmailNotificationAdapter $emailAdapter,
+                ImapPollingService $imapPollingService,
+                WatchdogService $watchdogService,
+                CronRunnerService $cronRunnerService,
+                CronLockService $cronLockService,
+                BootstrapConfig $cfg,
+                AuditLogger $auditLogger,
+            ): AdminSettingsService => new AdminSettingsService(
+                $settingsService,
+                $authorizationService,
+                $emailAdapter,
+                $imapPollingService,
+                $watchdogService,
+                $cronRunnerService,
+                $cronLockService,
+                $cfg,
+                $auditLogger,
+            ),
+
+            AdminSettingsController::class => static fn (
+                AdminSettingsService $adminSettingsService,
+                AuthorizationService $authorizationService,
+                SessionService $sessionService,
+                TwigEnvironment $twig,
+            ): AdminSettingsController => new AdminSettingsController(
+                $adminSettingsService,
+                $authorizationService,
+                $sessionService,
+                $twig,
+            ),
+
+            AuditLogQueryService::class => static fn (
+                EntityManagerInterface $em,
+                AuthorizationService $authorizationService,
+            ): AuditLogQueryService => new AuditLogQueryService(
+                $em,
+                $authorizationService,
+            ),
+
+            AdminAuditLogController::class => static fn (
+                AuditLogQueryService $auditLogQueryService,
+                SettingsService $settingsService,
+                TwigEnvironment $twig,
+            ): AdminAuditLogController => new AdminAuditLogController(
+                $auditLogQueryService,
+                $settingsService,
+                $twig,
             ),
 
             LocationService::class => static fn (
@@ -670,10 +776,14 @@ final class ContainerFactory
 
             AdminSystemUpdateController::class => static fn (
                 ComponentUpdateCheckService $updateCheckService,
+                SettingsService $settingsService,
                 AuthorizationService $authorizationService,
+                TwigEnvironment $twig,
             ): AdminSystemUpdateController => new AdminSystemUpdateController(
                 $updateCheckService,
+                $settingsService,
                 $authorizationService,
+                $twig,
             ),
 
             DailyDigestService::class => static fn (

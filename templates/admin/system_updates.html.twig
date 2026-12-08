@@ -1,0 +1,229 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('admin_updates.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('admin_updates.heading') }}</h1>
+        <p class="page-header__subtitle">{{ t('admin_updates.subtitle') }}</p>
+    </div>
+    <div class="cluster">
+        <form method="post" action="/admin/system-updates/check">
+            {{ csrf_input(csrf_token) }}
+            <button type="submit" class="btn btn--primary btn--sm">
+                {{ svg_icon('refresh-cw', 'xs') }}
+                <span>{{ t('action.check_now') }}</span>
+            </button>
+        </form>
+    </div>
+</div>
+
+{% if form_errors is not empty %}
+    <div class="alert alert--danger" role="alert">
+        <div class="alert__body">
+            <ul>
+                {% for err in form_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+{# KPI-Übersicht #}
+<section class="kpi-grid" aria-label="{{ t('admin_updates.summary_label') }}">
+    <article class="kpi-card">
+        <span class="kpi-card__label">{{ t('admin_updates.kpi_php') }}</span>
+        <strong class="kpi-card__value">{{ php_version }}</strong>
+    </article>
+    <article class="kpi-card {% if (summary.security_open ?? 0) > 0 %}kpi-card--down{% endif %}">
+        <span class="kpi-card__label">{{ t('admin_updates.kpi_security') }}</span>
+        <strong class="kpi-card__value">{{ summary.security_open ?? 0 }}</strong>
+    </article>
+    <article class="kpi-card {% if (summary.regular_open ?? 0) > 0 %}kpi-card--warning{% endif %}">
+        <span class="kpi-card__label">{{ t('admin_updates.kpi_regular') }}</span>
+        <strong class="kpi-card__value">{{ summary.regular_open ?? 0 }}</strong>
+    </article>
+    <article class="kpi-card">
+        <span class="kpi-card__label">{{ t('admin_updates.kpi_last_check') }}</span>
+        <strong class="kpi-card__value kpi-card__value--sm">
+            {% if settings.last_checked_at is defined and settings.last_checked_at %}
+                {{ settings.last_checked_at }}
+            {% else %}
+                {{ t('common.never') }}
+            {% endif %}
+        </strong>
+    </article>
+</section>
+
+{# Erkannte Updates & CVEs #}
+<section class="card stack stack--md section-spacer" aria-labelledby="updates-table-heading">
+    <div class="card__header">
+        <h2 id="updates-table-heading" class="card__title cluster">
+            {{ svg_icon('shield', 'sm') }}
+            <span>{{ t('admin_updates.list_heading') }}</span>
+        </h2>
+        <span class="badge badge--neutral">{{ updates|length }} {{ t('admin_updates.entries_count') }}</span>
+    </div>
+
+    {% if updates is empty %}
+        <div class="empty-state">
+            {{ svg_icon('check-circle', 'lg') }}
+            <h3>{{ t('admin_updates.empty_title') }}</h3>
+            <p>{{ t('admin_updates.empty_hint') }}</p>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{ t('admin_updates.col_component') }}</th>
+                        <th>{{ t('admin_updates.col_versions') }}</th>
+                        <th>{{ t('admin_updates.col_type') }}</th>
+                        <th>{{ t('admin_updates.col_details') }}</th>
+                        <th>{{ t('admin_updates.col_status') }}</th>
+                        <th>{{ t('admin_updates.col_actions') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in updates %}
+                        {% set is_sec = item.update_type == 'security' %}
+                        <tr>
+                            <td>
+                                <strong>{{ item.component_name }}</strong>
+                                <div class="text-muted text-sm">
+                                    {{ item.component_type == 'php' ? 'PHP-Laufzeit' : 'Composer-Paket' }}
+                                </div>
+                            </td>
+                            <td>
+                                <code class="code-inline">{{ item.installed_version }}</code>
+                                →
+                                <code class="code-inline">{{ item.latest_version }}</code>
+                            </td>
+                            <td>
+                                {% if is_sec %}
+                                    <span class="badge badge--down">
+                                        {{ svg_icon('alert-triangle', 'xs') }}
+                                        <span>CVE ({{ item.severity|upper }})</span>
+                                    </span>
+                                {% else %}
+                                    <span class="badge badge--warning">{{ item.update_type|upper }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.advisory_id %}
+                                    <div><code class="code-inline">{{ item.advisory_id }}</code></div>
+                                {% endif %}
+                                {% if item.advisory_title %}
+                                    <div class="text-sm">{{ item.advisory_title }}</div>
+                                {% else %}
+                                    <span class="text-muted text-sm">{{ t('admin_updates.regular_note') }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.is_suppressed %}
+                                    <span class="badge badge--paused">
+                                        {% if item.acknowledged_version %}
+                                            {{ t('admin_updates.status_acknowledged') }}
+                                        {% else %}
+                                            {{ t('admin_updates.status_snoozed') }}
+                                        {% endif %}
+                                    </span>
+                                {% else %}
+                                    <span class="badge badge--{{ is_sec ? 'down' : 'warning' }}">{{ t('admin_updates.status_open') }}</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                <div class="cluster">
+                                    <form method="post" action="/admin/system-updates/{{ item.id }}/acknowledge">
+                                        {{ csrf_input(csrf_token) }}
+                                        <input type="hidden" name="action" value="acknowledge">
+                                        <button type="submit" class="btn btn--secondary btn--sm">{{ t('admin_updates.action_ack') }}</button>
+                                    </form>
+                                    <form method="post" action="/admin/system-updates/{{ item.id }}/acknowledge">
+                                        {{ csrf_input(csrf_token) }}
+                                        <input type="hidden" name="action" value="snooze">
+                                        <input type="hidden" name="snooze_days" value="7">
+                                        <button type="submit" class="btn btn--ghost btn--sm">{{ t('admin_updates.action_snooze_7d') }}</button>
+                                    </form>
+                                    {% if item.is_suppressed %}
+                                        <form method="post" action="/admin/system-updates/{{ item.id }}/acknowledge">
+                                            {{ csrf_input(csrf_token) }}
+                                            <input type="hidden" name="action" value="reset">
+                                            <button type="submit" class="btn btn--ghost btn--sm">{{ t('action.reset') }}</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    {% endif %}
+</section>
+
+{# Filter- & Erinnerungs-Einstellungen #}
+<section class="card stack stack--md section-spacer" aria-labelledby="updates-settings-heading">
+    <h2 id="updates-settings-heading" class="card__title cluster">
+        {{ svg_icon('sliders', 'sm') }}
+        <span>{{ t('admin_updates.settings_heading') }}</span>
+    </h2>
+
+    <form method="post" action="/admin/system-updates/settings" class="form-stack">
+        {{ csrf_input(csrf_token) }}
+
+        <div class="form-group">
+            <input type="hidden" name="enabled" value="0">
+            <label class="checkbox-field" for="upd-enabled">
+                <input id="upd-enabled" name="enabled" type="checkbox" value="1" {% if settings.enabled ?? true %}checked{% endif %}>
+                <strong>{{ t('admin_updates.setting_enabled_label') }}</strong>
+            </label>
+            <p class="form-help">{{ t('admin_updates.setting_enabled_help') }}</p>
+        </div>
+
+        <div class="form-grid form-grid--3">
+            <div class="form-group">
+                <input type="hidden" name="notify_minor" value="0">
+                <label class="checkbox-field" for="upd-minor">
+                    <input id="upd-minor" name="notify_minor" type="checkbox" value="1" {% if settings.notify_minor ?? true %}checked{% endif %}>
+                    <span>{{ t('admin_updates.setting_minor_label') }}</span>
+                </label>
+                <p class="form-help">{{ t('admin_updates.setting_minor_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <input type="hidden" name="notify_major" value="0">
+                <label class="checkbox-field" for="upd-major">
+                    <input id="upd-major" name="notify_major" type="checkbox" value="1" {% if settings.notify_major ?? true %}checked{% endif %}>
+                    <span>{{ t('admin_updates.setting_major_label') }}</span>
+                </label>
+                <p class="form-help">{{ t('admin_updates.setting_major_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="upd-cve-days">{{ t('admin_updates.setting_cve_days_label') }}</label>
+                <input
+                    class="form-input"
+                    id="upd-cve-days"
+                    name="cve_reminder_days"
+                    type="number"
+                    min="1"
+                    max="90"
+                    value="{{ settings.cve_reminder_days ?? 7 }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_updates.setting_cve_days_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn--primary btn--sm">
+                {{ svg_icon('check-circle', 'xs') }}
+                <span>{{ t('action.save') }}</span>
+            </button>
+        </div>
+    </form>
+</section>
+{% endblock %}

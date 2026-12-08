@@ -3,6 +3,8 @@
 declare(strict_types=1);
 
 use App\Http\Controller\AccountController;
+use App\Http\Controller\AdminAuditLogController;
+use App\Http\Controller\AdminSettingsController;
 use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
@@ -12,6 +14,7 @@ use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\MetricRuleController;
+use App\Http\Controller\NotificationChannelController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
@@ -93,7 +96,8 @@ return static function (App $app): void {
             $auth->post('/passkeys/{id:[0-9]+}/delete', [PasskeyController::class, 'delete'])
                 ->add(RequireRecentAuthMiddleware::class);
 
-            // Konto-Selbstverwaltung (T2.6)
+            // Konto-Selbstverwaltung & eigene Alarmierungskanäle (T2.6 / T6.5)
+            $auth->get('/account', [AccountController::class, 'show']);
             $auth->get('/account/sessions', [AccountController::class, 'listSessions']);
             $auth->post('/account/notifications', [AccountController::class, 'updateNotifications']);
             $auth->post('/account/password', [AccountController::class, 'changePassword'])
@@ -106,6 +110,12 @@ return static function (App $app): void {
                 ->add(RequireRecentAuthMiddleware::class);
             $auth->post('/account/sessions/revoke-others', [AccountController::class, 'revokeOtherSessions'])
                 ->add(RequireRecentAuthMiddleware::class);
+
+            $auth->get('/account/channels', [NotificationChannelController::class, 'listChannels']);
+            $auth->post('/account/channels', [NotificationChannelController::class, 'createChannel']);
+            $auth->post('/account/channels/{id:[0-9]+}', [NotificationChannelController::class, 'updateChannel']);
+            $auth->post('/account/channels/{id:[0-9]+}/delete', [NotificationChannelController::class, 'deleteChannel']);
+            $auth->post('/account/channels/{id:[0-9]+}/test', [NotificationChannelController::class, 'testChannel']);
 
             // Standorte (T3.1 / T6.2 / T6.4): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben & Formulare nur Admin
             $auth->get('/locations', [LocationController::class, 'listLocations']);
@@ -173,11 +183,23 @@ return static function (App $app): void {
                 $admin->post('/sessions/revoke-all', [AdminUserController::class, 'revokeAllSessionsGlobal'])
                     ->add(RequireRecentAuthMiddleware::class);
 
-                // Admin-exklusive Komponenten-Update- & CVE-Erinnerungen (ADR-14 / T5.6)
+                // Admin-exklusive Systemeinstellungen, Endpunkt-Toggles, SMTP/IMAP/Watchdog & Cron-Rotation (T6.5)
+                $admin->get('/settings', [AdminSettingsController::class, 'show']);
+                $admin->post('/settings', [AdminSettingsController::class, 'save']);
+                $admin->post('/settings/test-smtp', [AdminSettingsController::class, 'testSmtp']);
+                $admin->post('/settings/test-imap', [AdminSettingsController::class, 'testImap']);
+                $admin->post('/settings/test-watchdog', [AdminSettingsController::class, 'testWatchdog']);
+                $admin->post('/settings/rotate-cron-token', [AdminSettingsController::class, 'rotateCronToken'])
+                    ->add(RequireRecentAuthMiddleware::class);
+
+                // Admin-exklusive Komponenten-Update- & CVE-Erinnerungen (ADR-14 / T5.6 / T6.5)
                 $admin->get('/system-updates', [AdminSystemUpdateController::class, 'listUpdates']);
                 $admin->post('/system-updates/check', [AdminSystemUpdateController::class, 'checkNow']);
                 $admin->post('/system-updates/settings', [AdminSystemUpdateController::class, 'updateSettings']);
                 $admin->post('/system-updates/{id:[0-9]+}/acknowledge', [AdminSystemUpdateController::class, 'acknowledge']);
+
+                // Admin-exklusives schreibgeschütztes Sicherheits-Audit-Log (T6.5)
+                $admin->get('/audit-log', [AdminAuditLogController::class, 'index']);
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })

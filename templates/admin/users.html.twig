@@ -1,0 +1,293 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('admin_users.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('admin_users.heading') }}</h1>
+        <p class="page-header__subtitle">{{ t('admin_users.subtitle') }}</p>
+    </div>
+    <span class="badge badge--neutral">
+        {{ svg_icon('users', 'xs') }}
+        <span>{{ users|length }} {{ t('admin_users.users_count') }}</span>
+    </span>
+</div>
+
+{% if form_errors is not empty %}
+    <div class="alert alert--danger" role="alert">
+        <div class="alert__body">
+            <p><strong>{{ t('form.validation_heading') }}</strong></p>
+            <ul>
+                {% for err in form_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+{# Bestehende Benutzerkonten #}
+<section class="card stack stack--md" aria-labelledby="users-list-heading">
+    <h2 id="users-list-heading" class="card__title cluster">
+        {{ svg_icon('users', 'sm') }}
+        <span>{{ t('admin_users.list_heading') }}</span>
+    </h2>
+
+    <div class="table-wrap">
+        <table class="data-table">
+            <thead>
+                <tr>
+                    <th>{{ t('admin_users.col_user') }}</th>
+                    <th>{{ t('admin_users.col_role') }}</th>
+                    <th>{{ t('admin_users.col_status') }}</th>
+                    <th>{{ t('admin_users.col_locations') }}</th>
+                    <th>{{ t('admin_users.col_sessions') }}</th>
+                    <th>{{ t('admin_users.col_actions') }}</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% for u in users %}
+                    <tr>
+                        <td>
+                            <strong>{{ u.username }}</strong>
+                            {% if u.is_self %}
+                                <span class="badge badge--started">{{ t('admin_users.badge_self') }}</span>
+                            {% endif %}
+                            <div class="text-muted text-sm">{{ u.email }}</div>
+                        </td>
+                        <td>
+                            <span class="badge badge--{{ u.role == 'admin' ? 'started' : 'neutral' }}">
+                                {{ u.role == 'admin' ? t('role.admin') : t('role.viewer') }}
+                            </span>
+                        </td>
+                        <td>
+                            {% if u.is_active %}
+                                <span class="badge badge--up">{{ t('admin_users.status_active') }}</span>
+                            {% else %}
+                                <span class="badge badge--down">{{ t('admin_users.status_inactive') }}</span>
+                            {% endif %}
+                            <div class="text-muted text-sm">
+                                {% if u.must_setup_mfa %}
+                                    {{ t('admin_users.mfa_pending') }}
+                                {% elseif u.totp_enabled %}
+                                    {{ t('admin_users.mfa_totp_active') }}
+                                {% else %}
+                                    {{ t('admin_users.mfa_passkey_or_ready') }}
+                                {% endif %}
+                            </div>
+                        </td>
+                        <td>
+                            {% if u.role == 'admin' %}
+                                <span class="text-muted text-sm">{{ t('admin_users.all_locations_admin') }}</span>
+                            {% elseif u.location_names is empty %}
+                                <span class="text-muted text-sm">{{ t('admin_users.no_locations_assigned') }}</span>
+                            {% else %}
+                                {{ u.location_names|join(', ') }}
+                            {% endif %}
+                        </td>
+                        <td>{{ u.active_session_count }}</td>
+                        <td>
+                            <div class="stack stack--sm">
+                                <details class="inline-details">
+                                    <summary class="btn btn--secondary btn--sm">{{ t('action.edit') }}</summary>
+                                    <form method="post" action="/admin/users/{{ u.id }}" class="form-stack details-form">
+                                        {{ csrf_input(csrf_token) }}
+                                        <div class="form-group">
+                                            <label class="form-label" for="edit-email-{{ u.id }}">{{ t('admin_users.email_label') }}</label>
+                                            <input class="form-input" id="edit-email-{{ u.id }}" name="email" type="email" value="{{ u.email }}" required>
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="edit-role-{{ u.id }}">{{ t('admin_users.role_label') }}</label>
+                                            <select class="form-select" id="edit-role-{{ u.id }}" name="role">
+                                                <option value="viewer" {% if u.role == 'viewer' %}selected{% endif %}>{{ t('role.viewer') }}</option>
+                                                <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>{{ t('role.admin') }}</option>
+                                            </select>
+                                        </div>
+                                        <div class="form-group">
+                                            <input type="hidden" name="is_active" value="0">
+                                            <label class="checkbox-field" for="edit-active-{{ u.id }}">
+                                                <input id="edit-active-{{ u.id }}" name="is_active" type="checkbox" value="1" {% if u.is_active %}checked{% endif %}>
+                                                <span>{{ t('admin_users.active_checkbox_label') }}</span>
+                                            </label>
+                                        </div>
+                                        {% if locations is not empty %}
+                                            <fieldset class="checkbox-fieldset">
+                                                <legend class="form-label">{{ t('admin_users.locations_label') }}</legend>
+                                                {% for loc in locations %}
+                                                    <label class="checkbox-field">
+                                                        <input
+                                                            type="checkbox"
+                                                            name="location_ids[]"
+                                                            value="{{ loc.getId() }}"
+                                                            {% if loc.getId() in u.location_ids %}checked{% endif %}
+                                                        >
+                                                        <span>{{ loc.getName() }}</span>
+                                                    </label>
+                                                {% endfor %}
+                                            </fieldset>
+                                        {% endif %}
+                                        <button type="submit" class="btn btn--primary btn--sm">{{ t('action.save') }}</button>
+                                    </form>
+                                </details>
+
+                                <div class="cluster">
+                                    {% if u.active_session_count > 0 %}
+                                        <form method="post" action="/admin/users/{{ u.id }}/sessions/revoke" data-confirm="{{ t('admin_users.revoke_sessions_confirm') }}">
+                                            {{ csrf_input(csrf_token) }}
+                                            <button type="submit" class="btn btn--ghost btn--sm">{{ t('admin_users.revoke_sessions_btn') }}</button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if not u.is_self and u.is_active %}
+                                        <form method="post" action="/admin/users/{{ u.id }}/deactivate" data-confirm="{{ t('admin_users.deactivate_confirm') }}">
+                                            {{ csrf_input(csrf_token) }}
+                                            <button type="submit" class="btn btn--secondary btn--sm">{{ t('admin_users.deactivate_btn') }}</button>
+                                        </form>
+                                    {% endif %}
+
+                                    {% if not u.is_self %}
+                                        <form method="post" action="/admin/users/{{ u.id }}/delete" data-confirm="{{ t('admin_users.delete_confirm') }}">
+                                            {{ csrf_input(csrf_token) }}
+                                            <button type="submit" class="btn btn--danger btn--sm">{{ t('action.delete') }}</button>
+                                        </form>
+                                    {% endif %}
+                                </div>
+                            </div>
+                        </td>
+                    </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</section>
+
+{# Neuen Benutzer anlegen #}
+<section class="card stack stack--md section-spacer" aria-labelledby="users-create-heading">
+    <h2 id="users-create-heading" class="card__title cluster">
+        {{ svg_icon('plus', 'sm') }}
+        <span>{{ t('admin_users.create_heading') }}</span>
+    </h2>
+    <p class="form-help">{{ t('admin_users.create_intro') }}</p>
+
+    <form method="post" action="/admin/users" class="form-stack">
+        {{ csrf_input(csrf_token) }}
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="create-username">{{ t('admin_users.username_label') }} <span class="form-required">*</span></label>
+                <input
+                    class="form-input"
+                    id="create-username"
+                    name="username"
+                    type="text"
+                    value="{{ create_draft.username ?? '' }}"
+                    minlength="3"
+                    maxlength="64"
+                    required
+                >
+                <p class="form-help">{{ t('admin_users.username_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="create-email">{{ t('admin_users.email_label') }} <span class="form-required">*</span></label>
+                <input
+                    class="form-input"
+                    id="create-email"
+                    name="email"
+                    type="email"
+                    value="{{ create_draft.email ?? '' }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_users.email_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="create-password">{{ t('admin_users.password_label') }} <span class="form-required">*</span></label>
+                <input
+                    class="form-input"
+                    id="create-password"
+                    name="password"
+                    type="password"
+                    minlength="12"
+                    maxlength="128"
+                    autocomplete="new-password"
+                    required
+                >
+                <p class="form-help">{{ t('admin_users.password_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="create-role">{{ t('admin_users.role_label') }}</label>
+                <select class="form-select" id="create-role" name="role">
+                    <option value="viewer" {% if (create_draft.role ?? 'viewer') == 'viewer' %}selected{% endif %}>{{ t('role.viewer') }}</option>
+                    <option value="admin" {% if (create_draft.role ?? '') == 'admin' %}selected{% endif %}>{{ t('role.admin') }}</option>
+                </select>
+                <p class="form-help">{{ t('admin_users.role_help') }}</p>
+            </div>
+        </div>
+
+        {% if locations is not empty %}
+            <fieldset class="checkbox-fieldset">
+                <legend class="form-label">{{ t('admin_users.locations_label') }}</legend>
+                <p class="form-help">{{ t('admin_users.locations_help') }}</p>
+                <div class="cluster">
+                    {% for loc in locations %}
+                        <label class="checkbox-field">
+                            <input
+                                type="checkbox"
+                                name="location_ids[]"
+                                value="{{ loc.getId() }}"
+                                {% if create_draft.location_ids is defined and loc.getId() in create_draft.location_ids %}checked{% endif %}
+                            >
+                            <span>{{ loc.getName() }}</span>
+                        </label>
+                    {% endfor %}
+                </div>
+            </fieldset>
+        {% endif %}
+
+        <div class="form-actions">
+            <button type="submit" class="btn btn--primary">
+                {{ svg_icon('plus', 'xs') }}
+                <span>{{ t('admin_users.create_submit') }}</span>
+            </button>
+        </div>
+    </form>
+</section>
+
+{# Globaler Notfall-Session-Widerruf (ASVS V7.4.4 / V7.5.1) #}
+<section class="card card--danger stack stack--md section-spacer" aria-labelledby="global-revoke-heading">
+    <h2 id="global-revoke-heading" class="card__title cluster">
+        {{ svg_icon('alert-triangle', 'sm') }}
+        <span>{{ t('admin_users.global_revoke_heading') }}</span>
+    </h2>
+    <p class="form-help">{{ t('admin_users.global_revoke_help') }}</p>
+
+    {% if not is_recently_authenticated %}
+        <div class="alert alert--info" role="note">
+            <div class="alert__body">
+                <p>{{ t('admin_users.global_revoke_reauth_hint') }}</p>
+                <a class="btn btn--secondary btn--sm" href="/reauth?return=/admin/users">
+                    {{ svg_icon('lock', 'xs') }}
+                    <span>{{ t('auth.reauth_title') }}</span>
+                </a>
+            </div>
+        </div>
+    {% endif %}
+
+    <form
+        method="post"
+        action="/admin/sessions/revoke-all"
+        data-confirm="{{ t('admin_users.global_revoke_confirm') }}"
+    >
+        {{ csrf_input(csrf_token) }}
+        <button type="submit" class="btn btn--danger btn--sm">
+            {{ svg_icon('log-out', 'xs') }}
+            <span>{{ t('admin_users.global_revoke_btn') }}</span>
+        </button>
+    </form>
+</section>
+{% endblock %}

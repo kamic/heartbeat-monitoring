@@ -1,0 +1,612 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('admin_settings.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('admin_settings.heading') }}</h1>
+        <p class="page-header__subtitle">{{ t('admin_settings.subtitle') }}</p>
+    </div>
+    <span class="badge badge--neutral">
+        {{ svg_icon('shield', 'xs') }}
+        <span>{{ t('device.admin_only_badge') }}</span>
+    </span>
+</div>
+
+{% if form_errors is not empty %}
+    <div class="alert alert--danger" role="alert">
+        <div class="alert__body">
+            <p><strong>{{ t('form.validation_heading') }}</strong></p>
+            <ul>
+                {% for err in form_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+{% if rotated_cron_token is defined and rotated_cron_token %}
+    <section class="alert alert--warning" role="status" aria-labelledby="rotated-cron-heading">
+        <div class="alert__body stack stack--sm">
+            <p id="rotated-cron-heading"><strong>{{ t('admin_settings.cron_rotated_heading') }}</strong></p>
+            <p>{{ t('admin_settings.cron_rotated_help') }}</p>
+            <div class="secret-copy-row">
+                <code id="rotated-cron-token-value" class="code-inline">{{ rotated_cron_token }}</code>
+                <button
+                    type="button"
+                    class="btn btn--secondary btn--sm"
+                    data-copy-target="rotated-cron-token-value"
+                    data-copied-label="{{ t('action.copied') }}"
+                >
+                    {{ svg_icon('copy', 'xs') }}
+                    <span data-copy-label>{{ t('action.copy') }}</span>
+                </button>
+            </div>
+        </div>
+    </section>
+{% endif %}
+
+<form method="post" action="/admin/settings" class="form-stack">
+    {{ csrf_input(csrf_token) }}
+
+    {# 1. Allgemein & Sicherheit #}
+    <section class="card stack stack--md" aria-labelledby="settings-general-heading">
+        <h2 id="settings-general-heading" class="card__title cluster">
+            {{ svg_icon('settings', 'sm') }}
+            <span>{{ t('admin_settings.section_general') }}</span>
+        </h2>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="setting-app-name">{{ t('admin_settings.app_name_label') }}</label>
+                <input
+                    class="form-input"
+                    id="setting-app-name"
+                    name="app_name"
+                    type="text"
+                    value="{{ settings.app_name }}"
+                    minlength="2"
+                    maxlength="80"
+                    required
+                >
+                <p class="form-help">{{ t('admin_settings.app_name_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="setting-app-tz">{{ t('admin_settings.app_tz_label') }}</label>
+                <select class="form-select" id="setting-app-tz" name="app_timezone">
+                    <optgroup label="{{ t('device.form_tz_common') }}">
+                        {% for tz in common_timezones %}
+                            <option value="{{ tz }}" {% if settings.app_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="{{ t('device.form_tz_all') }}">
+                        {% for tz in all_timezones %}
+                            <option value="{{ tz }}" {% if settings.app_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+                <p class="form-help">{{ t('admin_settings.app_tz_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--3">
+            <div class="form-group">
+                <label class="form-label" for="setting-session-idle">{{ t('admin_settings.session_idle_label') }}</label>
+                <input
+                    class="form-input"
+                    id="setting-session-idle"
+                    name="session_idle_timeout_minutes"
+                    type="number"
+                    min="5"
+                    max="120"
+                    value="{{ settings.session_idle_timeout_minutes }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_settings.session_idle_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="setting-session-abs">{{ t('admin_settings.session_abs_label') }}</label>
+                <input
+                    class="form-input"
+                    id="setting-session-abs"
+                    name="session_absolute_timeout_hours"
+                    type="number"
+                    min="1"
+                    max="24"
+                    value="{{ settings.session_absolute_timeout_hours }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_settings.session_abs_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="setting-session-max">{{ t('admin_settings.session_max_label') }}</label>
+                <input
+                    class="form-input"
+                    id="setting-session-max"
+                    name="session_max_concurrent"
+                    type="number"
+                    min="1"
+                    max="20"
+                    value="{{ settings.session_max_concurrent }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_settings.session_max_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="setting-ping-rate">{{ t('admin_settings.ping_rate_label') }}</label>
+                <input
+                    class="form-input"
+                    id="setting-ping-rate"
+                    name="security_ping_rate_limit"
+                    type="number"
+                    min="5"
+                    max="300"
+                    value="{{ settings.security_ping_rate_limit }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_settings.ping_rate_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="setting-ping-body">{{ t('admin_settings.ping_body_label') }}</label>
+                <input
+                    class="form-input"
+                    id="setting-ping-body"
+                    name="security_max_ping_body_bytes"
+                    type="number"
+                    min="1024"
+                    max="65536"
+                    value="{{ settings.security_max_ping_body_bytes }}"
+                    required
+                >
+                <p class="form-help">{{ t('admin_settings.ping_body_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-group">
+            <input type="hidden" name="security_hibp_enabled" value="0">
+            <label class="checkbox-field" for="setting-hibp">
+                <input
+                    id="setting-hibp"
+                    name="security_hibp_enabled"
+                    type="checkbox"
+                    value="1"
+                    {% if settings.security_hibp_enabled %}checked{% endif %}
+                >
+                <span>{{ t('admin_settings.hibp_label') }}</span>
+            </label>
+            <p class="form-help">{{ t('admin_settings.hibp_help') }}</p>
+        </div>
+    </section>
+
+    {# 2. Modulare Heartbeat-Endpunkte #}
+    <section class="card stack stack--md" aria-labelledby="settings-endpoints-heading">
+        <h2 id="settings-endpoints-heading" class="card__title cluster">
+            {{ svg_icon('sliders', 'sm') }}
+            <span>{{ t('admin_settings.section_endpoints') }}</span>
+        </h2>
+        <p class="form-help">{{ t('admin_settings.endpoints_intro') }}</p>
+
+        <div class="toggle-grid">
+            <div class="toggle-card">
+                <input type="hidden" name="endpoint_healthchecks" value="0">
+                <label class="checkbox-field" for="ep-healthchecks">
+                    <input id="ep-healthchecks" name="endpoint_healthchecks" type="checkbox" value="1" {% if settings.endpoint_healthchecks %}checked{% endif %}>
+                    <strong>Healthchecks.io (/ping/…)</strong>
+                </label>
+                <p class="form-help">{{ t('admin_settings.ep_healthchecks_help') }}</p>
+            </div>
+
+            <div class="toggle-card">
+                <input type="hidden" name="endpoint_uptime_kuma" value="0">
+                <label class="checkbox-field" for="ep-uptime-kuma">
+                    <input id="ep-uptime-kuma" name="endpoint_uptime_kuma" type="checkbox" value="1" {% if settings.endpoint_uptime_kuma %}checked{% endif %}>
+                    <strong>Uptime Kuma Push (/api/push/…)</strong>
+                </label>
+                <p class="form-help">{{ t('admin_settings.ep_uptime_kuma_help') }}</p>
+            </div>
+
+            <div class="toggle-card">
+                <input type="hidden" name="endpoint_custom_api" value="0">
+                <label class="checkbox-field" for="ep-custom-api">
+                    <input id="ep-custom-api" name="endpoint_custom_api" type="checkbox" value="1" {% if settings.endpoint_custom_api %}checked{% endif %}>
+                    <strong>Eigener JSON-Metrik-Endpunkt (/api/v1/heartbeat)</strong>
+                </label>
+                <p class="form-help">{{ t('admin_settings.ep_custom_api_help') }}</p>
+            </div>
+
+            <div class="toggle-card">
+                <input type="hidden" name="endpoint_webhook" value="0">
+                <label class="checkbox-field" for="ep-webhook">
+                    <input id="ep-webhook" name="endpoint_webhook" type="checkbox" value="1" {% if settings.endpoint_webhook %}checked{% endif %}>
+                    <strong>Generischer Webhook (/webhook/…)</strong>
+                </label>
+                <p class="form-help">{{ t('admin_settings.ep_webhook_help') }}</p>
+            </div>
+
+            <div class="toggle-card">
+                <input type="hidden" name="endpoint_email_imap" value="0">
+                <label class="checkbox-field" for="ep-email-imap">
+                    <input id="ep-email-imap" name="endpoint_email_imap" type="checkbox" value="1" {% if settings.endpoint_email_imap %}checked{% endif %}>
+                    <strong>E-Mail-Heartbeats via TLS-IMAP</strong>
+                </label>
+                <p class="form-help">{{ t('admin_settings.ep_email_imap_help') }}</p>
+            </div>
+        </div>
+    </section>
+
+    {# 3. Ausgehender SMTP-Mailversand #}
+    <section class="card stack stack--md" aria-labelledby="settings-smtp-heading">
+        <h2 id="settings-smtp-heading" class="card__title cluster">
+            {{ svg_icon('mail', 'sm') }}
+            <span>{{ t('admin_settings.section_smtp') }}</span>
+        </h2>
+        <p class="form-help">{{ t('admin_settings.smtp_intro') }}</p>
+
+        <div class="form-grid form-grid--3">
+            <div class="form-group">
+                <label class="form-label" for="smtp-host">{{ t('admin_settings.smtp_host_label') }}</label>
+                <input class="form-input" id="smtp-host" name="smtp_host" type="text" value="{{ settings.smtp_host }}" placeholder="smtp.world4you.com">
+                <p class="form-help">{{ t('admin_settings.smtp_host_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="smtp-port">{{ t('admin_settings.smtp_port_label') }}</label>
+                <input class="form-input" id="smtp-port" name="smtp_port" type="number" min="1" max="65535" value="{{ settings.smtp_port }}">
+                <p class="form-help">{{ t('admin_settings.smtp_port_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="smtp-enc">{{ t('admin_settings.smtp_enc_label') }}</label>
+                <select class="form-select" id="smtp-enc" name="smtp_encryption">
+                    <option value="tls" {% if settings.smtp_encryption == 'tls' %}selected{% endif %}>STARTTLS (Port 587)</option>
+                    <option value="ssl" {% if settings.smtp_encryption == 'ssl' %}selected{% endif %}>SMTPS / SSL (Port 465)</option>
+                </select>
+                <p class="form-help">{{ t('admin_settings.smtp_enc_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="smtp-user">{{ t('admin_settings.smtp_user_label') }}</label>
+                <input class="form-input" id="smtp-user" name="smtp_username" type="text" value="{{ settings.smtp_username }}" autocomplete="off">
+                <p class="form-help">{{ t('admin_settings.smtp_user_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="smtp-pass">
+                    {{ t('admin_settings.smtp_pass_label') }}
+                    {% if settings.has_smtp_password %}
+                        <span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>
+                    {% endif %}
+                </label>
+                <input
+                    class="form-input"
+                    id="smtp-pass"
+                    name="smtp_password"
+                    type="password"
+                    value=""
+                    placeholder="{% if settings.has_smtp_password %}•••••••• ({{ t('admin_settings.secret_keep_placeholder') }}){% endif %}"
+                    autocomplete="new-password"
+                >
+                <p class="form-help">{{ t('admin_settings.secret_encrypted_help') }}</p>
+                {% if settings.has_smtp_password %}
+                    <label class="checkbox-field" for="clear-smtp-pass">
+                        <input id="clear-smtp-pass" name="clear_smtp_password" type="checkbox" value="1">
+                        <span>{{ t('admin_settings.secret_clear_label') }}</span>
+                    </label>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="smtp-from-email">{{ t('admin_settings.smtp_from_email_label') }}</label>
+                <input class="form-input" id="smtp-from-email" name="smtp_from_email" type="email" value="{{ settings.smtp_from_email }}" placeholder="monitor@example.org">
+                <p class="form-help">{{ t('admin_settings.smtp_from_email_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="smtp-from-name">{{ t('admin_settings.smtp_from_name_label') }}</label>
+                <input class="form-input" id="smtp-from-name" name="smtp_from_name" type="text" value="{{ settings.smtp_from_name }}">
+                <p class="form-help">{{ t('admin_settings.smtp_from_name_help') }}</p>
+            </div>
+        </div>
+    </section>
+
+    {# 4. Eingehendes IMAP-Postfach für E-Mail-Heartbeats #}
+    <section class="card stack stack--md" aria-labelledby="settings-imap-heading">
+        <h2 id="settings-imap-heading" class="card__title cluster">
+            {{ svg_icon('mail', 'sm') }}
+            <span>{{ t('admin_settings.section_imap') }}</span>
+        </h2>
+        <p class="form-help">{{ t('admin_settings.imap_intro') }}</p>
+
+        <div class="form-grid form-grid--3">
+            <div class="form-group">
+                <label class="form-label" for="imap-host">{{ t('admin_settings.imap_host_label') }}</label>
+                <input class="form-input" id="imap-host" name="imap_host" type="text" value="{{ settings.imap_host }}" placeholder="imap.world4you.com">
+                <p class="form-help">{{ t('admin_settings.imap_host_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="imap-port">{{ t('admin_settings.imap_port_label') }}</label>
+                <input class="form-input" id="imap-port" name="imap_port" type="number" min="1" max="65535" value="{{ settings.imap_port }}">
+                <p class="form-help">{{ t('admin_settings.imap_port_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="imap-enc">{{ t('admin_settings.imap_enc_label') }}</label>
+                <select class="form-select" id="imap-enc" name="imap_encryption">
+                    <option value="ssl" {% if settings.imap_encryption == 'ssl' %}selected{% endif %}>IMAPS / SSL (Port 993)</option>
+                    <option value="tls" {% if settings.imap_encryption == 'tls' %}selected{% endif %}>STARTTLS (Port 143)</option>
+                </select>
+                <p class="form-help">{{ t('admin_settings.imap_enc_help') }}</p>
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="imap-user">{{ t('admin_settings.imap_user_label') }}</label>
+                <input class="form-input" id="imap-user" name="imap_username" type="text" value="{{ settings.imap_username }}" autocomplete="off">
+                <p class="form-help">{{ t('admin_settings.imap_user_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="imap-pass">
+                    {{ t('admin_settings.imap_pass_label') }}
+                    {% if settings.has_imap_password %}
+                        <span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}</span>
+                    {% endif %}
+                </label>
+                <input
+                    class="form-input"
+                    id="imap-pass"
+                    name="imap_password"
+                    type="password"
+                    value=""
+                    placeholder="{% if settings.has_imap_password %}•••••••• ({{ t('admin_settings.secret_keep_placeholder') }}){% endif %}"
+                    autocomplete="new-password"
+                >
+                <p class="form-help">{{ t('admin_settings.secret_encrypted_help') }}</p>
+                {% if settings.has_imap_password %}
+                    <label class="checkbox-field" for="clear-imap-pass">
+                        <input id="clear-imap-pass" name="clear_imap_password" type="checkbox" value="1">
+                        <span>{{ t('admin_settings.secret_clear_label') }}</span>
+                    </label>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="imap-folder">{{ t('admin_settings.imap_folder_label') }}</label>
+                <input class="form-input" id="imap-folder" name="imap_folder" type="text" value="{{ settings.imap_folder }}">
+                <p class="form-help">{{ t('admin_settings.imap_folder_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="imap-poll-interval">{{ t('admin_settings.imap_poll_label') }}</label>
+                <input class="form-input" id="imap-poll-interval" name="imap_poll_interval_minutes" type="number" min="1" max="60" value="{{ settings.imap_poll_interval_minutes }}">
+                <p class="form-help">{{ t('admin_settings.imap_poll_help') }}</p>
+            </div>
+        </div>
+    </section>
+
+    {# 5. Outbound-Watchdog & Täglicher Kurzbericht #}
+    <section class="card stack stack--md" aria-labelledby="settings-watchdog-heading">
+        <h2 id="settings-watchdog-heading" class="card__title cluster">
+            {{ svg_icon('activity', 'sm') }}
+            <span>{{ t('admin_settings.section_watchdog_digest') }}</span>
+        </h2>
+
+        <div class="form-group">
+            <input type="hidden" name="watchdog_enabled" value="0">
+            <label class="checkbox-field" for="watchdog-enabled">
+                <input id="watchdog-enabled" name="watchdog_enabled" type="checkbox" value="1" {% if settings.watchdog_enabled %}checked{% endif %}>
+                <strong>{{ t('admin_settings.watchdog_enabled_label') }}</strong>
+            </label>
+            <p class="form-help">{{ t('admin_settings.watchdog_enabled_help') }}</p>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="watchdog-url">
+                    {{ t('admin_settings.watchdog_url_label') }}
+                    {% if settings.has_watchdog_url %}
+                        <span class="badge badge--up">{{ t('admin_settings.secret_saved_badge') }}{% if settings.watchdog_host_hint %} ({{ settings.watchdog_host_hint }}){% endif %}</span>
+                    {% endif %}
+                </label>
+                <input
+                    class="form-input"
+                    id="watchdog-url"
+                    name="watchdog_url"
+                    type="password"
+                    value=""
+                    placeholder="{% if settings.has_watchdog_url %}•••••••• ({{ t('admin_settings.secret_keep_placeholder') }}){% else %}{{ placeholders.watchdog_url }}{% endif %}"
+                    autocomplete="new-password"
+                >
+                <p class="form-help">{{ t('admin_settings.watchdog_url_help') }}</p>
+                {% if settings.has_watchdog_url %}
+                    <label class="checkbox-field" for="clear-watchdog-url">
+                        <input id="clear-watchdog-url" name="clear_watchdog_url" type="checkbox" value="1">
+                        <span>{{ t('admin_settings.watchdog_clear_label') }}</span>
+                    </label>
+                {% endif %}
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="watchdog-interval">{{ t('admin_settings.watchdog_interval_label') }}</label>
+                <input class="form-input" id="watchdog-interval" name="watchdog_interval_minutes" type="number" min="1" max="1440" value="{{ settings.watchdog_interval_minutes }}">
+                <p class="form-help">{{ t('admin_settings.watchdog_interval_help') }}</p>
+            </div>
+        </div>
+
+        <hr class="divider">
+
+        <div class="form-group">
+            <input type="hidden" name="digest_enabled" value="0">
+            <label class="checkbox-field" for="digest-enabled">
+                <input id="digest-enabled" name="digest_enabled" type="checkbox" value="1" {% if settings.digest_enabled %}checked{% endif %}>
+                <strong>{{ t('admin_settings.digest_enabled_label') }}</strong>
+            </label>
+            <p class="form-help">{{ t('admin_settings.digest_enabled_help') }}</p>
+        </div>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="digest-time">{{ t('admin_settings.digest_time_label') }}</label>
+                <input class="form-input" id="digest-time" name="digest_send_time" type="time" value="{{ settings.digest_send_time }}">
+                <p class="form-help">{{ t('admin_settings.digest_time_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="digest-tz">{{ t('admin_settings.digest_tz_label') }}</label>
+                <select class="form-select" id="digest-tz" name="digest_timezone">
+                    <optgroup label="{{ t('device.form_tz_common') }}">
+                        {% for tz in common_timezones %}
+                            <option value="{{ tz }}" {% if settings.digest_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </optgroup>
+                    <optgroup label="{{ t('device.form_tz_all') }}">
+                        {% for tz in all_timezones %}
+                            <option value="{{ tz }}" {% if settings.digest_timezone == tz %}selected{% endif %}>{{ tz }}</option>
+                        {% endfor %}
+                    </optgroup>
+                </select>
+                <p class="form-help">{{ t('admin_settings.digest_tz_help') }}</p>
+            </div>
+        </div>
+    </section>
+
+    {# 6. Daten-Aufbewahrung (Auto-Pruning / Retention) #}
+    <section class="card stack stack--md" aria-labelledby="settings-retention-heading">
+        <h2 id="settings-retention-heading" class="card__title cluster">
+            {{ svg_icon('database', 'sm') }}
+            <span>{{ t('admin_settings.section_retention') }}</span>
+        </h2>
+        <p class="form-help">{{ t('admin_settings.retention_intro') }}</p>
+
+        <div class="form-grid form-grid--2">
+            <div class="form-group">
+                <label class="form-label" for="ret-pings">{{ t('admin_settings.retention_pings_label') }}</label>
+                <input class="form-input" id="ret-pings" name="retention_pings_days" type="number" min="7" max="3650" value="{{ settings.retention_pings_days }}" required>
+                <p class="form-help">{{ t('admin_settings.retention_pings_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="ret-metrics">{{ t('admin_settings.retention_metrics_label') }}</label>
+                <input class="form-input" id="ret-metrics" name="retention_metrics_days" type="number" min="7" max="3650" value="{{ settings.retention_metrics_days }}" required>
+                <p class="form-help">{{ t('admin_settings.retention_metrics_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="ret-notif">{{ t('admin_settings.retention_notif_label') }}</label>
+                <input class="form-input" id="ret-notif" name="retention_notification_logs_days" type="number" min="7" max="3650" value="{{ settings.retention_notification_logs_days }}" required>
+                <p class="form-help">{{ t('admin_settings.retention_notif_help') }}</p>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="ret-audit">{{ t('admin_settings.retention_audit_label') }}</label>
+                <input class="form-input" id="ret-audit" name="retention_audit_logs_days" type="number" min="30" max="3650" value="{{ settings.retention_audit_logs_days }}" required>
+                <p class="form-help">{{ t('admin_settings.retention_audit_help') }}</p>
+            </div>
+        </div>
+    </section>
+
+    <div class="form-actions">
+        <button type="submit" class="btn btn--primary">
+            {{ svg_icon('check-circle', 'xs') }}
+            <span>{{ t('admin_settings.save_submit') }}</span>
+        </button>
+    </div>
+</form>
+
+{# 7. Verbindungstests & Cron-Token-Rotation (separate POST-Formulare) #}
+<section class="card stack stack--md section-spacer" aria-labelledby="settings-tools-heading">
+    <h2 id="settings-tools-heading" class="card__title cluster">
+        {{ svg_icon('key', 'sm') }}
+        <span>{{ t('admin_settings.section_tools') }}</span>
+    </h2>
+
+    <div class="form-grid form-grid--2">
+        <div class="stack stack--sm">
+            <h3>{{ t('admin_settings.tests_heading') }}</h3>
+            <p class="form-help">{{ t('admin_settings.tests_help') }}</p>
+            <div class="cluster">
+                <form method="post" action="/admin/settings/test-smtp">
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--secondary btn--sm">
+                        {{ svg_icon('mail', 'xs') }}
+                        <span>{{ t('admin_settings.test_smtp_button') }}</span>
+                    </button>
+                </form>
+
+                <form method="post" action="/admin/settings/test-imap">
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--secondary btn--sm">
+                        {{ svg_icon('mail', 'xs') }}
+                        <span>{{ t('admin_settings.test_imap_button') }}</span>
+                    </button>
+                </form>
+
+                <form method="post" action="/admin/settings/test-watchdog">
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--secondary btn--sm">
+                        {{ svg_icon('activity', 'xs') }}
+                        <span>{{ t('admin_settings.test_watchdog_button') }}</span>
+                    </button>
+                </form>
+            </div>
+        </div>
+
+        <div class="stack stack--sm">
+            <h3>{{ t('admin_settings.cron_heading') }}</h3>
+            <p class="form-help">
+                {{ t('admin_settings.cron_endpoint_label') }}
+                <code class="code-inline">POST {{ settings.cron_endpoint_url }}</code>
+            </p>
+            <p class="form-help">
+                {{ t('admin_settings.cron_last_run_label') }}
+                {% if settings.cron_last_run_at %}
+                    {{ settings.cron_last_run_at|format_datetime(settings.app_timezone) }} ({{ settings.cron_last_status ?? 'ok' }})
+                {% else %}
+                    {{ t('common.never') }}
+                {% endif %}
+            </p>
+
+            {% if not is_recently_authenticated %}
+                <div class="alert alert--info" role="note">
+                    <div class="alert__body">
+                        <p>{{ t('admin_settings.cron_reauth_hint') }}</p>
+                        <a class="btn btn--secondary btn--sm" href="/reauth?return=/admin/settings">
+                            {{ svg_icon('lock', 'xs') }}
+                            <span>{{ t('auth.reauth_title') }}</span>
+                        </a>
+                    </div>
+                </div>
+            {% endif %}
+
+            <form
+                method="post"
+                action="/admin/settings/rotate-cron-token"
+                data-confirm="{{ t('admin_settings.cron_rotate_confirm') }}"
+            >
+                {{ csrf_input(csrf_token) }}
+                <button type="submit" class="btn btn--danger btn--sm">
+                    {{ svg_icon('refresh-cw', 'xs') }}
+                    <span>{{ t('admin_settings.cron_rotate_button') }}</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</section>
+{% endblock %}

@@ -58,6 +58,14 @@ final readonly class NotificationChannelService
     }
 
     /**
+     * Lädt einen eigenen Alarmierungskanal mit strikter Eigentumsprüfung (`AuthorizationService`).
+     */
+    public function getOwnedForUser(User $actor, int $channelId, ?string $ipAddress = null): NotificationChannel
+    {
+        return $this->findOwnedOrFail($actor, $channelId, $ipAddress);
+    }
+
+    /**
      * Legt einen neuen Alarmierungskanal für den angemeldeten Benutzer an (max. 20 Kanäle, ASVS V2.3.2).
      */
     public function create(

@@ -1,0 +1,153 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('admin_audit.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1>{{ t('admin_audit.heading') }}</h1>
+        <p class="page-header__subtitle">{{ t('admin_audit.subtitle') }}</p>
+    </div>
+    <span class="badge badge--neutral">
+        {{ svg_icon('lock', 'xs') }}
+        <span>{{ t('admin_audit.readonly_badge') }}</span>
+    </span>
+</div>
+
+{# Filter-Leiste #}
+<section class="card section-spacer" aria-label="{{ t('admin_audit.filter_label') }}">
+    <form method="get" action="/admin/audit-log" class="form-grid form-grid--3">
+        <div class="form-group">
+            <label class="form-label" for="audit-event">{{ t('admin_audit.filter_event_label') }}</label>
+            <input
+                class="form-input"
+                id="audit-event"
+                name="event"
+                type="text"
+                value="{{ audit.filters.event }}"
+                placeholder="z. B. auth.login, admin.settings"
+            >
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="audit-severity">{{ t('admin_audit.filter_severity_label') }}</label>
+            <select class="form-select" id="audit-severity" name="severity">
+                <option value="">{{ t('admin_audit.filter_all_severities') }}</option>
+                <option value="info" {% if audit.filters.severity == 'info' %}selected{% endif %}>Info</option>
+                <option value="warning" {% if audit.filters.severity == 'warning' %}selected{% endif %}>Warning</option>
+                <option value="critical" {% if audit.filters.severity == 'critical' %}selected{% endif %}>Critical</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label class="form-label" for="audit-actor">{{ t('admin_audit.filter_actor_label') }}</label>
+            <select class="form-select" id="audit-actor" name="actor_id">
+                <option value="">{{ t('admin_audit.filter_all_actors') }}</option>
+                {% for a in audit.actors %}
+                    <option value="{{ a.id }}" {% if audit.filters.actor_id == a.id %}selected{% endif %}>{{ a.username }}</option>
+                {% endfor %}
+            </select>
+        </div>
+
+        <div class="cluster">
+            <button type="submit" class="btn btn--primary btn--sm">
+                {{ svg_icon('search', 'xs') }}
+                <span>{{ t('dashboard.filter_apply') }}</span>
+            </button>
+            <a class="btn btn--ghost btn--sm" href="/admin/audit-log">{{ t('action.reset') }}</a>
+        </div>
+    </form>
+</section>
+
+{# Schreibgeschützte Tabelle #}
+<section class="card stack stack--md section-spacer" aria-labelledby="audit-table-heading">
+    <div class="card__header">
+        <h2 id="audit-table-heading" class="card__title cluster">
+            {{ svg_icon('layers', 'sm') }}
+            <span>{{ t('admin_audit.entries_heading') }}</span>
+        </h2>
+        <span class="text-muted text-sm">
+            {{ t('admin_audit.total_summary', {total: audit.total, page: audit.page, pages: audit.total_pages}) }}
+        </span>
+    </div>
+
+    {% if audit.items is empty %}
+        <div class="empty-state">
+            {{ svg_icon('layers', 'lg') }}
+            <h3>{{ t('admin_audit.empty_title') }}</h3>
+            <p>{{ t('admin_audit.empty_hint') }}</p>
+        </div>
+    {% else %}
+        <div class="table-wrap">
+            <table class="data-table">
+                <thead>
+                    <tr>
+                        <th>{{ t('admin_audit.col_time') }}</th>
+                        <th>{{ t('admin_audit.col_severity') }}</th>
+                        <th>{{ t('admin_audit.col_event') }}</th>
+                        <th>{{ t('admin_audit.col_actor') }}</th>
+                        <th>{{ t('admin_audit.col_target') }}</th>
+                        <th>{{ t('admin_audit.col_details') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for item in audit.items %}
+                        <tr>
+                            <td class="text-nowrap">{{ item.occurred_at|format_datetime(display_timezone) }}</td>
+                            <td>
+                                {% set sev_class = item.severity == 'critical' ? 'down' : (item.severity == 'warning' ? 'warning' : 'started') %}
+                                <span class="badge badge--{{ sev_class }}">{{ item.severity|upper }}</span>
+                            </td>
+                            <td><code class="code-inline">{{ item.event_type }}</code></td>
+                            <td>
+                                <div>{{ item.actor_label }}</div>
+                                {% if item.ip_address %}
+                                    <div class="text-muted text-sm">{{ item.ip_address }}</div>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.target_type %}
+                                    <code class="code-inline">{{ item.target_type }}{% if item.target_id %}:{{ item.target_id }}{% endif %}</code>
+                                {% else %}
+                                    <span class="text-muted">–</span>
+                                {% endif %}
+                            </td>
+                            <td>
+                                {% if item.details_pretty %}
+                                    <code class="code-inline code-wrap">{{ item.details_pretty }}</code>
+                                {% else %}
+                                    <span class="text-muted">–</span>
+                                {% endif %}
+                            </td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+
+        {% if audit.total_pages > 1 %}
+            <nav class="cluster pagination" aria-label="{{ t('admin_audit.pagination_label') }}">
+                {% if audit.page > 1 %}
+                    <a
+                        class="btn btn--secondary btn--sm"
+                        href="/admin/audit-log?page={{ audit.page - 1 }}&amp;severity={{ audit.filters.severity|url_encode }}&amp;event={{ audit.filters.event|url_encode }}&amp;actor_id={{ audit.filters.actor_id ?? '' }}"
+                    >
+                        {{ t('admin_audit.prev_page') }}
+                    </a>
+                {% endif %}
+                <span class="text-muted text-sm">
+                    {{ t('admin_audit.page_indicator', {page: audit.page, pages: audit.total_pages}) }}
+                </span>
+                {% if audit.page < audit.total_pages %}
+                    <a
+                        class="btn btn--secondary btn--sm"
+                        href="/admin/audit-log?page={{ audit.page + 1 }}&amp;severity={{ audit.filters.severity|url_encode }}&amp;event={{ audit.filters.event|url_encode }}&amp;actor_id={{ audit.filters.actor_id ?? '' }}"
+                    >
+                        {{ t('admin_audit.next_page') }}
+                    </a>
+                {% endif %}
+            </nav>
+        {% endif %}
+    {% endif %}
+</section>
+{% endblock %}
