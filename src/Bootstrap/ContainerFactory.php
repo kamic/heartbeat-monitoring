@@ -11,6 +11,7 @@ use App\Application\Service\Auth\AuthService;
 use App\Application\Service\Auth\PasskeyService;
 use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
+use App\Application\Service\Location\LocationService;
 use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
@@ -19,6 +20,7 @@ use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\LocationController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\SetupController;
 use App\Http\CookieHelper;
@@ -320,6 +322,26 @@ final class ContainerFactory
                 AuthorizationService $authorizationService,
             ): AdminUserController => new AdminUserController(
                 $userManagementService,
+                $authorizationService,
+            ),
+
+            LocationService::class => static fn (
+                EntityManagerInterface $em,
+                AuthorizationService $authorizationService,
+                TokenGenerator $tokenGenerator,
+                AuditLogger $auditLogger,
+            ): LocationService => new LocationService(
+                $em,
+                $authorizationService,
+                $tokenGenerator,
+                $auditLogger,
+            ),
+
+            LocationController::class => static fn (
+                LocationService $locationService,
+                AuthorizationService $authorizationService,
+            ): LocationController => new LocationController(
+                $locationService,
                 $authorizationService,
             ),
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\LocationController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\SetupController;
 use App\Http\Middleware\CsrfMiddleware;
@@ -73,6 +74,20 @@ return static function (App $app): void {
                 ->add(RequireRecentAuthMiddleware::class);
             $auth->post('/account/sessions/revoke-others', [AccountController::class, 'revokeOtherSessions'])
                 ->add(RequireRecentAuthMiddleware::class);
+
+            // Standorte (T3.1): Lesen für Admin & Viewer (IDOR-/BOPLA-geschützt), Schreiben nur Admin
+            $auth->get('/locations', [LocationController::class, 'listLocations']);
+            $auth->get('/locations/{id:[0-9]+}', [LocationController::class, 'getLocation']);
+            $auth->post('/locations', [LocationController::class, 'createLocation'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/locations/{id:[0-9]+}', [LocationController::class, 'updateLocation'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/locations/{id:[0-9]+}/rotate-key', [LocationController::class, 'rotatePingKey'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/locations/{id:[0-9]+}/pause', [LocationController::class, 'setPause'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/locations/{id:[0-9]+}/delete', [LocationController::class, 'deleteLocation'])
+                ->add(RequireAdminMiddleware::class);
 
             // Administrative Benutzer- & Session-Verwaltung (T2.6)
             $auth->group('/admin', function (RouteCollectorProxy $admin): void {
