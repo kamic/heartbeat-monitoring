@@ -10,6 +10,7 @@ use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
 use App\Adapter\Heartbeat\WebhookHeartbeatAdapter;
+use App\Adapter\Notification\NotificationChannelRegistry;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
@@ -24,6 +25,9 @@ use App\Application\Service\Heartbeat\HeartbeatIngestionService;
 use App\Application\Service\Heartbeat\ImapPollingService;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Metric\MetricRuleService;
+use App\Application\Service\Notification\NotificationChannelService;
+use App\Application\Service\Notification\NotificationDispatcher;
+use App\Application\Service\Notification\QuietHoursEvaluator;
 use App\Application\Service\Schedule\CronGermanTranslator;
 use App\Application\Service\Schedule\ScheduleService;
 use App\Application\Service\RateLimiterService;
@@ -424,6 +428,42 @@ final class ContainerFactory
                 $authorizationService,
             ),
 
+            NotificationChannelRegistry::class => static fn (): NotificationChannelRegistry => new NotificationChannelRegistry(),
+
+            QuietHoursEvaluator::class => static fn (): QuietHoursEvaluator => new QuietHoursEvaluator(),
+
+            NotificationChannelService::class => static fn (
+                EntityManagerInterface $em,
+                NotificationChannelRegistry $channelRegistry,
+                CryptoService $crypto,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): NotificationChannelService => new NotificationChannelService(
+                $em,
+                $channelRegistry,
+                $crypto,
+                $authorizationService,
+                $auditLogger,
+            ),
+
+            NotificationDispatcher::class => static fn (
+                EntityManagerInterface $em,
+                NotificationChannelRegistry $channelRegistry,
+                NotificationChannelService $channelService,
+                QuietHoursEvaluator $quietHoursEvaluator,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): NotificationDispatcher => new NotificationDispatcher(
+                $em,
+                $channelRegistry,
+                $channelService,
+                $quietHoursEvaluator,
+                $authorizationService,
+                $auditLogger,
+                $logger,
+            ),
+
             HeartbeatIngestionService::class => static fn (
                 EntityManagerInterface $em,
                 SettingsService $settingsService,
@@ -434,6 +474,7 @@ final class ContainerFactory
                 DeviceService $deviceService,
                 AuditLogger $auditLogger,
                 LoggerInterface $logger,
+                NotificationDispatcher $notificationDispatcher,
             ): HeartbeatIngestionService => new HeartbeatIngestionService(
                 $em,
                 $settingsService,
@@ -444,6 +485,7 @@ final class ContainerFactory
                 $deviceService,
                 $auditLogger,
                 $logger,
+                [$notificationDispatcher],
             ),
 
             HealthchecksHeartbeatAdapter::class => static fn (
