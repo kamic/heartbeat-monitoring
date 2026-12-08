@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Bootstrap;
 
 use App\Adapter\Heartbeat\CustomApiHeartbeatAdapter;
+use App\Adapter\Heartbeat\EmailHeartbeatAdapter;
 use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
@@ -20,6 +21,7 @@ use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
 use App\Application\Service\Heartbeat\HeartbeatIngestionService;
+use App\Application\Service\Heartbeat\ImapPollingService;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Metric\MetricRuleService;
 use App\Application\Service\Schedule\CronGermanTranslator;
@@ -59,6 +61,8 @@ use App\Infrastructure\Http\NativeDnsResolver;
 use App\Infrastructure\Http\SafeHttpClient;
 use App\Infrastructure\Http\SafeHttpClientInterface;
 use App\Infrastructure\Logging\AuditLogger;
+use App\Infrastructure\Mail\ImapClientInterface;
+use App\Infrastructure\Mail\NativeTlsImapClient;
 use App\Infrastructure\Persistence\EntityManagerFactory;
 use DI\ContainerBuilder;
 use Doctrine\DBAL\Connection;
@@ -474,15 +478,36 @@ final class ContainerFactory
                 $ingestionService,
             ),
 
+            EmailHeartbeatAdapter::class => static fn (): EmailHeartbeatAdapter => new EmailHeartbeatAdapter(),
+
             HeartbeatAdapterRegistry::class => static fn (
                 SettingsService $settingsService,
                 HealthchecksHeartbeatAdapter $healthchecksAdapter,
                 UptimeKumaHeartbeatAdapter $uptimeKumaAdapter,
                 CustomApiHeartbeatAdapter $customApiAdapter,
                 WebhookHeartbeatAdapter $webhookAdapter,
+                EmailHeartbeatAdapter $emailAdapter,
             ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry(
                 $settingsService,
-                [$healthchecksAdapter, $uptimeKumaAdapter, $customApiAdapter, $webhookAdapter],
+                [$healthchecksAdapter, $uptimeKumaAdapter, $customApiAdapter, $webhookAdapter, $emailAdapter],
+            ),
+
+            ImapClientInterface::class => static fn (): ImapClientInterface => new NativeTlsImapClient(),
+
+            ImapPollingService::class => static fn (
+                ImapClientInterface $imapClient,
+                SettingsService $settingsService,
+                DeviceService $deviceService,
+                HeartbeatIngestionService $ingestionService,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): ImapPollingService => new ImapPollingService(
+                $imapClient,
+                $settingsService,
+                $deviceService,
+                $ingestionService,
+                $auditLogger,
+                $logger,
             ),
 
             HeartbeatPingController::class => static fn (
