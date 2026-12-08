@@ -10,7 +10,10 @@ use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
 use App\Adapter\Heartbeat\WebhookHeartbeatAdapter;
+use App\Adapter\Notification\EmailNotificationAdapter;
 use App\Adapter\Notification\NotificationChannelRegistry;
+use App\Adapter\Notification\NtfyNotificationAdapter;
+use App\Adapter\Notification\PushoverNotificationAdapter;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
@@ -67,6 +70,8 @@ use App\Infrastructure\Http\SafeHttpClientInterface;
 use App\Infrastructure\Logging\AuditLogger;
 use App\Infrastructure\Mail\ImapClientInterface;
 use App\Infrastructure\Mail\NativeTlsImapClient;
+use App\Infrastructure\Mail\SmtpMailerFactoryInterface;
+use App\Infrastructure\Mail\SymfonySmtpMailerFactory;
 use App\Infrastructure\Persistence\EntityManagerFactory;
 use DI\ContainerBuilder;
 use Doctrine\DBAL\Connection;
@@ -428,7 +433,33 @@ final class ContainerFactory
                 $authorizationService,
             ),
 
-            NotificationChannelRegistry::class => static fn (): NotificationChannelRegistry => new NotificationChannelRegistry(),
+            SmtpMailerFactoryInterface::class => static fn (): SmtpMailerFactoryInterface => new SymfonySmtpMailerFactory(),
+
+            EmailNotificationAdapter::class => static fn (
+                SettingsService $settingsService,
+                SmtpMailerFactoryInterface $mailerFactory,
+            ): EmailNotificationAdapter => new EmailNotificationAdapter(
+                $settingsService,
+                $mailerFactory,
+            ),
+
+            PushoverNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): PushoverNotificationAdapter => new PushoverNotificationAdapter($httpClient),
+
+            NtfyNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): NtfyNotificationAdapter => new NtfyNotificationAdapter($httpClient),
+
+            NotificationChannelRegistry::class => static fn (
+                EmailNotificationAdapter $emailAdapter,
+                PushoverNotificationAdapter $pushoverAdapter,
+                NtfyNotificationAdapter $ntfyAdapter,
+            ): NotificationChannelRegistry => new NotificationChannelRegistry([
+                $emailAdapter,
+                $pushoverAdapter,
+                $ntfyAdapter,
+            ]),
 
             QuietHoursEvaluator::class => static fn (): QuietHoursEvaluator => new QuietHoursEvaluator(),
 

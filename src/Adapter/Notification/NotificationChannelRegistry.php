@@ -35,6 +35,14 @@ final class NotificationChannelRegistry
         $this->adapters[$typeKey] = $adapter;
     }
 
+    /**
+     * Ersetzt gezielt einen registrierten Adapter (z. B. für deterministische Integrationstests mit Mock-Adaptern).
+     */
+    public function replace(NotificationChannelInterface $adapter): void
+    {
+        $this->adapters[$adapter->getType()->value] = $adapter;
+    }
+
     public function has(NotificationChannelType $type): bool
     {
         return isset($this->adapters[$type->value]);

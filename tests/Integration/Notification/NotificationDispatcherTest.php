@@ -60,9 +60,9 @@ final class NotificationDispatcherTest extends TestCase
 
         /** @var NotificationChannelRegistry $registry */
         $registry = $container->get(NotificationChannelRegistry::class);
-        $registry->register($pushover);
-        $registry->register($ntfy);
-        $registry->register($email);
+        $registry->replace($pushover);
+        $registry->replace($ntfy);
+        $registry->replace($email);
 
         /** @var NotificationChannelService $channelService */
         $channelService = $container->get(NotificationChannelService::class);
@@ -192,8 +192,8 @@ final class NotificationDispatcherTest extends TestCase
 
         /** @var NotificationChannelRegistry $registry */
         $registry = $container->get(NotificationChannelRegistry::class);
-        $registry->register($pushover);
-        $registry->register($email);
+        $registry->replace($pushover);
+        $registry->replace($email);
 
         /** @var NotificationChannelService $channelService */
         $channelService = $container->get(NotificationChannelService::class);
