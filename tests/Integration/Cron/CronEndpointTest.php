@@ -686,6 +686,8 @@ final class CronEndpointTest extends TestCase
         /** @var SettingsService $settings */
         $settings = $container->get(SettingsService::class);
         $settings->seedDefaults();
+        // Offline-Cron-Test ohne Live-Outbound-Abfragen an packagist.org/php.net
+        $settings->set(SettingsService::KEY_UPDATE_CHECK_ENABLED, '0');
 
         /** @var TokenGenerator $tokenGenerator */
         $tokenGenerator = $container->get(TokenGenerator::class);

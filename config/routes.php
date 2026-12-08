@@ -3,6 +3,7 @@
 declare(strict_types=1);
 
 use App\Http\Controller\AccountController;
+use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\CronController;
@@ -157,6 +158,12 @@ return static function (App $app): void {
                 $admin->post('/users/{id:[0-9]+}/sessions/revoke', [AdminUserController::class, 'revokeUserSessions']);
                 $admin->post('/sessions/revoke-all', [AdminUserController::class, 'revokeAllSessionsGlobal'])
                     ->add(RequireRecentAuthMiddleware::class);
+
+                // Admin-exklusive Komponenten-Update- & CVE-Erinnerungen (ADR-14 / T5.6)
+                $admin->get('/system-updates', [AdminSystemUpdateController::class, 'listUpdates']);
+                $admin->post('/system-updates/check', [AdminSystemUpdateController::class, 'checkNow']);
+                $admin->post('/system-updates/settings', [AdminSystemUpdateController::class, 'updateSettings']);
+                $admin->post('/system-updates/{id:[0-9]+}/acknowledge', [AdminSystemUpdateController::class, 'acknowledge']);
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })

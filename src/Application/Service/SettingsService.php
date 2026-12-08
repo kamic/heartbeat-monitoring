@@ -72,6 +72,12 @@ final class SettingsService
     public const string KEY_SECURITY_PING_RATE_LIMIT = 'security.ping_rate_limit_per_minute';
     public const string KEY_SECURITY_MAX_PING_BODY_BYTES = 'security.max_ping_body_bytes';
 
+    public const string KEY_UPDATE_CHECK_ENABLED = 'update_check.enabled';
+    public const string KEY_UPDATE_CHECK_NOTIFY_MINOR = 'update_check.notify_minor';
+    public const string KEY_UPDATE_CHECK_NOTIFY_MAJOR = 'update_check.notify_major';
+    public const string KEY_UPDATE_CHECK_CVE_REMINDER_DAYS = 'update_check.cve_reminder_days';
+    public const string KEY_UPDATE_CHECK_LAST_CHECKED_AT = 'update_check.last_checked_at';
+
     /**
      * Explizit als vertraulich eingestufte Einstellungs-Schlüssel (immer verschlüsselt).
      *
@@ -117,6 +123,10 @@ final class SettingsService
         self::KEY_SECURITY_HIBP_ENABLED => '0',
         self::KEY_SECURITY_PING_RATE_LIMIT => '30',
         self::KEY_SECURITY_MAX_PING_BODY_BYTES => '10240',
+        self::KEY_UPDATE_CHECK_ENABLED => '1',
+        self::KEY_UPDATE_CHECK_NOTIFY_MINOR => '1',
+        self::KEY_UPDATE_CHECK_NOTIFY_MAJOR => '1',
+        self::KEY_UPDATE_CHECK_CVE_REMINDER_DAYS => '7',
     ];
 
     /**

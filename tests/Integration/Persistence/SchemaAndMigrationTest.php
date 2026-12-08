@@ -6,6 +6,7 @@ namespace App\Tests\Integration\Persistence;
 
 use App\Domain\Entity\AppSetting;
 use App\Domain\Entity\AuditLog;
+use App\Domain\Entity\ComponentUpdate;
 use App\Domain\Entity\CronLock;
 use App\Domain\Entity\Device;
 use App\Domain\Entity\DeviceMetric;
@@ -21,6 +22,9 @@ use App\Domain\Entity\UserRecoveryCode;
 use App\Domain\Entity\UserSession;
 use App\Domain\Enum\AlertSeverity;
 use App\Domain\Enum\AuditSeverity;
+use App\Domain\Enum\ComponentType;
+use App\Domain\Enum\ComponentUpdateSeverity;
+use App\Domain\Enum\ComponentUpdateType;
 use App\Domain\Enum\DeviceStatus;
 use App\Domain\Enum\HeartbeatAdapterType;
 use App\Domain\Enum\MetricOperator;
@@ -47,13 +51,14 @@ use RuntimeException;
 final class SchemaAndMigrationTest extends TestCase
 {
     /**
-     * Alle 16 fachlichen Tabellen gemäß ADR-06 Abschnitt 4.
+     * Alle 17 fachlichen Tabellen gemäß ADR-06 / ADR-14 Abschnitt 4.
      *
      * @var list<string>
      */
     private const array EXPECTED_TABLES = [
         'app_settings',
         'audit_logs',
+        'component_updates',
         'cron_locks',
         'device_metrics',
         'devices',
@@ -217,6 +222,18 @@ final class SchemaAndMigrationTest extends TestCase
             // 16. audit_logs
             $auditLog = new AuditLog('auth.login.success', AuditSeverity::Info, null, '192.0.2.10', 'user', '1', '{"mfa":"passkey"}', $now);
             $em->persist($auditLog);
+
+            // 17. component_updates (ADR-14)
+            $componentUpdate = new ComponentUpdate(
+                componentType: ComponentType::Composer,
+                componentName: 'slim/slim',
+                installedVersion: '4.16.1',
+                latestVersion: '4.17.0',
+                updateType: ComponentUpdateType::Minor,
+                severity: ComponentUpdateSeverity::Info,
+                now: $now,
+            );
+            $em->persist($componentUpdate);
 
             $em->flush();
 

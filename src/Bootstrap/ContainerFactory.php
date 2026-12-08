@@ -28,10 +28,12 @@ use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
 use App\Application\Service\Background\CheckEvaluatorService;
 use App\Application\Service\Background\DailyDigestService;
+use App\Application\Service\Background\DigestUpdateSectionProviderInterface;
 use App\Application\Service\Background\RetentionService;
 use App\Application\Service\Background\WatchdogService;
 use App\Application\Service\Cron\CronLockService;
 use App\Application\Service\Cron\CronRunnerService;
+use App\Application\Service\Cron\CronUpdateCheckRunnerInterface;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
@@ -48,8 +50,12 @@ use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
 use App\Application\Service\Setup\SetupService;
+use App\Application\Service\System\ComponentUpdateCheckService;
+use App\Application\Service\System\ComposerInstalledComponentsProvider;
+use App\Application\Service\System\InstalledComponentsProviderInterface;
 use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
+use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\CronController;
@@ -551,6 +557,48 @@ final class ContainerFactory
                 $logger,
             ),
 
+            InstalledComponentsProviderInterface::class => static fn (
+                BootstrapConfig $cfg,
+            ): InstalledComponentsProviderInterface => new ComposerInstalledComponentsProvider($cfg->rootPath),
+
+            ComponentUpdateCheckService::class => static fn (
+                EntityManagerInterface $em,
+                SettingsService $settingsService,
+                SafeHttpClientInterface $httpClient,
+                InstalledComponentsProviderInterface $componentsProvider,
+                NotificationDispatcher $notificationDispatcher,
+                AuthorizationService $authorizationService,
+                RateLimiterService $rateLimiter,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): ComponentUpdateCheckService => new ComponentUpdateCheckService(
+                $em,
+                $settingsService,
+                $httpClient,
+                $componentsProvider,
+                $notificationDispatcher,
+                $authorizationService,
+                $rateLimiter,
+                $auditLogger,
+                $logger,
+            ),
+
+            DigestUpdateSectionProviderInterface::class => static fn (
+                ComponentUpdateCheckService $updateCheckService,
+            ): DigestUpdateSectionProviderInterface => $updateCheckService,
+
+            CronUpdateCheckRunnerInterface::class => static fn (
+                ComponentUpdateCheckService $updateCheckService,
+            ): CronUpdateCheckRunnerInterface => $updateCheckService,
+
+            AdminSystemUpdateController::class => static fn (
+                ComponentUpdateCheckService $updateCheckService,
+                AuthorizationService $authorizationService,
+            ): AdminSystemUpdateController => new AdminSystemUpdateController(
+                $updateCheckService,
+                $authorizationService,
+            ),
+
             DailyDigestService::class => static fn (
                 EntityManagerInterface $em,
                 SettingsService $settingsService,
@@ -559,6 +607,7 @@ final class ContainerFactory
                 DeviceService $deviceService,
                 AuditLogger $auditLogger,
                 LoggerInterface $logger,
+                DigestUpdateSectionProviderInterface $updateSectionProvider,
             ): DailyDigestService => new DailyDigestService(
                 $em,
                 $settingsService,
@@ -567,6 +616,7 @@ final class ContainerFactory
                 $deviceService,
                 $auditLogger,
                 $logger,
+                $updateSectionProvider,
             ),
 
             WatchdogService::class => static fn (
@@ -609,6 +659,7 @@ final class ContainerFactory
                 RetentionService $retentionService,
                 AuditLogger $auditLogger,
                 LoggerInterface $logger,
+                CronUpdateCheckRunnerInterface $updateCheckRunner,
             ): CronRunnerService => new CronRunnerService(
                 $lockService,
                 $settingsService,
@@ -621,6 +672,7 @@ final class ContainerFactory
                 $retentionService,
                 $auditLogger,
                 $logger,
+                $updateCheckRunner,
             ),
 
             CronController::class => static fn (
