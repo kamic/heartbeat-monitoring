@@ -104,6 +104,22 @@ class MetricRule
         $this->isEnabled = $enabled;
     }
 
+    public function update(
+        string $metricKey,
+        MetricOperator $operator,
+        string $thresholdValue,
+        AlertSeverity $severity,
+        bool $isEnabled,
+        ?string $description,
+    ): void {
+        $this->metricKey = $metricKey;
+        $this->operator = $operator;
+        $this->thresholdValue = $thresholdValue;
+        $this->severity = $severity;
+        $this->isEnabled = $isEnabled;
+        $this->description = $description;
+    }
+
     public function getDescription(): ?string
     {
         return $this->description;

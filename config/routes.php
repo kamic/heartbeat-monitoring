@@ -7,6 +7,7 @@ use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\LocationController;
+use App\Http\Controller\MetricRuleController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
@@ -105,6 +106,17 @@ return static function (App $app): void {
             $auth->post('/devices/{id:[0-9]+}/pause', [DeviceController::class, 'setPause'])
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/devices/{id:[0-9]+}/delete', [DeviceController::class, 'deleteDevice'])
+                ->add(RequireAdminMiddleware::class);
+
+            // Metrik-Schwellwertregeln pro Gerät (T3.4): Lesen IDOR-geschützt, Schreiben nur Admin
+            $auth->get('/devices/{deviceId:[0-9]+}/metric-rules', [MetricRuleController::class, 'listRules']);
+            $auth->post('/devices/{deviceId:[0-9]+}/metric-rules', [MetricRuleController::class, 'createRule'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{deviceId:[0-9]+}/metric-rules/{ruleId:[0-9]+}', [MetricRuleController::class, 'updateRule'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{deviceId:[0-9]+}/metric-rules/{ruleId:[0-9]+}/toggle', [MetricRuleController::class, 'toggleRule'])
+                ->add(RequireAdminMiddleware::class);
+            $auth->post('/devices/{deviceId:[0-9]+}/metric-rules/{ruleId:[0-9]+}/delete', [MetricRuleController::class, 'deleteRule'])
                 ->add(RequireAdminMiddleware::class);
 
             // Zeitplan- & Cron-Vorschau / Cheatsheet (T3.2 / T6.4)

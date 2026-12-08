@@ -13,7 +13,9 @@ use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
+use App\Application\Service\Filter\PingFilterService;
 use App\Application\Service\Location\LocationService;
+use App\Application\Service\Metric\MetricRuleService;
 use App\Application\Service\Schedule\CronGermanTranslator;
 use App\Application\Service\Schedule\ScheduleService;
 use App\Application\Service\RateLimiterService;
@@ -26,6 +28,7 @@ use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\LocationController;
+use App\Http\Controller\MetricRuleController;
 use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
@@ -385,6 +388,28 @@ final class ContainerFactory
                 AuthorizationService $authorizationService,
             ): DeviceController => new DeviceController(
                 $deviceService,
+                $authorizationService,
+            ),
+
+            PingFilterService::class => static fn (): PingFilterService => new PingFilterService(),
+
+            MetricRuleService::class => static fn (
+                EntityManagerInterface $em,
+                DeviceService $deviceService,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): MetricRuleService => new MetricRuleService(
+                $em,
+                $deviceService,
+                $authorizationService,
+                $auditLogger,
+            ),
+
+            MetricRuleController::class => static fn (
+                MetricRuleService $metricRuleService,
+                AuthorizationService $authorizationService,
+            ): MetricRuleController => new MetricRuleController(
+                $metricRuleService,
                 $authorizationService,
             ),
 
