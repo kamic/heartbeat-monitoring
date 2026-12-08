@@ -12,6 +12,8 @@ use App\Application\Service\Auth\PasskeyService;
 use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
 use App\Application\Service\Location\LocationService;
+use App\Application\Service\Schedule\CronGermanTranslator;
+use App\Application\Service\Schedule\ScheduleService;
 use App\Application\Service\RateLimiterService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
@@ -22,6 +24,7 @@ use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\PasskeyController;
+use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
 use App\Http\CookieHelper;
 use App\Http\HostPolicy;
@@ -344,6 +347,17 @@ final class ContainerFactory
                 $locationService,
                 $authorizationService,
             ),
+
+            CronGermanTranslator::class => static fn (): CronGermanTranslator => new CronGermanTranslator(),
+
+            ScheduleService::class => static fn (
+                CronGermanTranslator $translator,
+            ): ScheduleService => new ScheduleService($translator),
+
+            ScheduleController::class => static fn (
+                ScheduleService $scheduleService,
+                AuthorizationService $authorizationService,
+            ): ScheduleController => new ScheduleController($scheduleService, $authorizationService),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
 

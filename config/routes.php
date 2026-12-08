@@ -7,6 +7,7 @@ use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\PasskeyController;
+use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
 use App\Http\Middleware\CsrfMiddleware;
 use App\Http\Middleware\RequireAdminMiddleware;
@@ -88,6 +89,10 @@ return static function (App $app): void {
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/locations/{id:[0-9]+}/delete', [LocationController::class, 'deleteLocation'])
                 ->add(RequireAdminMiddleware::class);
+
+            // Zeitplan- & Cron-Vorschau / Cheatsheet (T3.2 / T6.4)
+            $auth->get('/schedule/cheatsheet', [ScheduleController::class, 'cheatsheet']);
+            $auth->post('/schedule/preview', [ScheduleController::class, 'previewCron']);
 
             // Administrative Benutzer- & Session-Verwaltung (T2.6)
             $auth->group('/admin', function (RouteCollectorProxy $admin): void {
