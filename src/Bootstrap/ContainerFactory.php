@@ -10,10 +10,15 @@ use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
 use App\Adapter\Heartbeat\WebhookHeartbeatAdapter;
+use App\Adapter\Notification\DiscordNotificationAdapter;
 use App\Adapter\Notification\EmailNotificationAdapter;
+use App\Adapter\Notification\GotifyNotificationAdapter;
 use App\Adapter\Notification\NotificationChannelRegistry;
 use App\Adapter\Notification\NtfyNotificationAdapter;
 use App\Adapter\Notification\PushoverNotificationAdapter;
+use App\Adapter\Notification\SlackNotificationAdapter;
+use App\Adapter\Notification\TelegramNotificationAdapter;
+use App\Adapter\Notification\WebhookNotificationAdapter;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
@@ -451,14 +456,44 @@ final class ContainerFactory
                 SafeHttpClientInterface $httpClient,
             ): NtfyNotificationAdapter => new NtfyNotificationAdapter($httpClient),
 
+            TelegramNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): TelegramNotificationAdapter => new TelegramNotificationAdapter($httpClient),
+
+            GotifyNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): GotifyNotificationAdapter => new GotifyNotificationAdapter($httpClient),
+
+            DiscordNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): DiscordNotificationAdapter => new DiscordNotificationAdapter($httpClient),
+
+            SlackNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): SlackNotificationAdapter => new SlackNotificationAdapter($httpClient),
+
+            WebhookNotificationAdapter::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): WebhookNotificationAdapter => new WebhookNotificationAdapter($httpClient),
+
             NotificationChannelRegistry::class => static fn (
                 EmailNotificationAdapter $emailAdapter,
                 PushoverNotificationAdapter $pushoverAdapter,
                 NtfyNotificationAdapter $ntfyAdapter,
+                TelegramNotificationAdapter $telegramAdapter,
+                GotifyNotificationAdapter $gotifyAdapter,
+                DiscordNotificationAdapter $discordAdapter,
+                SlackNotificationAdapter $slackAdapter,
+                WebhookNotificationAdapter $webhookAdapter,
             ): NotificationChannelRegistry => new NotificationChannelRegistry([
                 $emailAdapter,
                 $pushoverAdapter,
                 $ntfyAdapter,
+                $telegramAdapter,
+                $gotifyAdapter,
+                $discordAdapter,
+                $slackAdapter,
+                $webhookAdapter,
             ]),
 
             QuietHoursEvaluator::class => static fn (): QuietHoursEvaluator => new QuietHoursEvaluator(),
