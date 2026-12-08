@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Bootstrap;
 
+use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
@@ -14,6 +15,7 @@ use App\Application\Service\Auth\TotpService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
+use App\Application\Service\Heartbeat\HeartbeatIngestionService;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Metric\MetricRuleService;
 use App\Application\Service\Schedule\CronGermanTranslator;
@@ -411,6 +413,34 @@ final class ContainerFactory
             ): MetricRuleController => new MetricRuleController(
                 $metricRuleService,
                 $authorizationService,
+            ),
+
+            HeartbeatAdapterRegistry::class => static fn (
+                SettingsService $settingsService,
+            ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry($settingsService),
+
+            HeartbeatIngestionService::class => static fn (
+                EntityManagerInterface $em,
+                HeartbeatAdapterRegistry $adapterRegistry,
+                SettingsService $settingsService,
+                RateLimiterService $rateLimiter,
+                PingFilterService $pingFilterService,
+                MetricRuleService $metricRuleService,
+                ScheduleService $scheduleService,
+                DeviceService $deviceService,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): HeartbeatIngestionService => new HeartbeatIngestionService(
+                $em,
+                $adapterRegistry,
+                $settingsService,
+                $rateLimiter,
+                $pingFilterService,
+                $metricRuleService,
+                $scheduleService,
+                $deviceService,
+                $auditLogger,
+                $logger,
             ),
 
             DnsResolverInterface::class => static fn (): DnsResolverInterface => new NativeDnsResolver(),
