@@ -6,6 +6,7 @@ namespace App\Bootstrap;
 
 use App\Adapter\Heartbeat\HealthchecksHeartbeatAdapter;
 use App\Adapter\Heartbeat\HeartbeatAdapterRegistry;
+use App\Adapter\Heartbeat\UptimeKumaHeartbeatAdapter;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Account\AccountService;
 use App\Application\Service\Account\UserManagementService;
@@ -447,12 +448,21 @@ final class ContainerFactory
                 $ingestionService,
             ),
 
+            UptimeKumaHeartbeatAdapter::class => static fn (
+                DeviceService $deviceService,
+                HeartbeatIngestionService $ingestionService,
+            ): UptimeKumaHeartbeatAdapter => new UptimeKumaHeartbeatAdapter(
+                $deviceService,
+                $ingestionService,
+            ),
+
             HeartbeatAdapterRegistry::class => static fn (
                 SettingsService $settingsService,
                 HealthchecksHeartbeatAdapter $healthchecksAdapter,
+                UptimeKumaHeartbeatAdapter $uptimeKumaAdapter,
             ): HeartbeatAdapterRegistry => new HeartbeatAdapterRegistry(
                 $settingsService,
-                [$healthchecksAdapter],
+                [$healthchecksAdapter, $uptimeKumaAdapter],
             ),
 
             HeartbeatPingController::class => static fn (

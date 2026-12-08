@@ -37,6 +37,10 @@ return static function (App $app): void {
     $app->map(['GET', 'POST', 'HEAD'], '/ping/{seg1}/{seg2}', [HeartbeatPingController::class, 'healthchecks']);
     $app->map(['GET', 'POST', 'HEAD'], '/ping/{seg1}/{seg2}/{seg3}', [HeartbeatPingController::class, 'healthchecks']);
 
+    // Adapter 2 – Uptime Kuma Push (T4.3)
+    $app->map(['GET', 'POST'], '/api/push', [HeartbeatPingController::class, 'uptimeKuma']);
+    $app->map(['GET', 'POST'], '/api/push/{token}', [HeartbeatPingController::class, 'uptimeKuma']);
+
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.
     $app->group('', function (RouteCollectorProxy $ui): void {

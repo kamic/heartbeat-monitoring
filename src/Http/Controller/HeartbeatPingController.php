@@ -39,4 +39,22 @@ final readonly class HeartbeatPingController
             $args,
         );
     }
+
+    /**
+     * Adapter 2 – Uptime Kuma Push (`/api/push/{token}` sowie `/api/push` mit Bearer).
+     *
+     * @param array<string, string> $args
+     */
+    public function uptimeKuma(
+        ServerRequestInterface $request,
+        ResponseInterface $response,
+        array $args = [],
+    ): ResponseInterface {
+        return $this->adapterRegistry->dispatchHttp(
+            HeartbeatAdapterType::UptimeKuma,
+            $request,
+            $response,
+            $args,
+        );
+    }
 }
