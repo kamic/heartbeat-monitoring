@@ -26,6 +26,10 @@ use App\Application\Service\Auth\AuthService;
 use App\Application\Service\Auth\PasskeyService;
 use App\Application\Service\Auth\RecoveryCodeService;
 use App\Application\Service\Auth\TotpService;
+use App\Application\Service\Background\CheckEvaluatorService;
+use App\Application\Service\Background\DailyDigestService;
+use App\Application\Service\Background\RetentionService;
+use App\Application\Service\Background\WatchdogService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
@@ -528,6 +532,62 @@ final class ContainerFactory
                 $authorizationService,
                 $auditLogger,
                 $logger,
+            ),
+
+            CheckEvaluatorService::class => static fn (
+                EntityManagerInterface $em,
+                DeviceService $deviceService,
+                NotificationDispatcher $notificationDispatcher,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): CheckEvaluatorService => new CheckEvaluatorService(
+                $em,
+                $deviceService,
+                $notificationDispatcher,
+                $auditLogger,
+                $logger,
+            ),
+
+            DailyDigestService::class => static fn (
+                EntityManagerInterface $em,
+                SettingsService $settingsService,
+                EmailNotificationAdapter $emailAdapter,
+                AuthorizationService $authorizationService,
+                DeviceService $deviceService,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): DailyDigestService => new DailyDigestService(
+                $em,
+                $settingsService,
+                $emailAdapter,
+                $authorizationService,
+                $deviceService,
+                $auditLogger,
+                $logger,
+            ),
+
+            WatchdogService::class => static fn (
+                SettingsService $settingsService,
+                SafeHttpClientInterface $httpClient,
+                LoggerInterface $logger,
+            ): WatchdogService => new WatchdogService(
+                $settingsService,
+                $httpClient,
+                $logger,
+            ),
+
+            RetentionService::class => static fn (
+                Connection $connection,
+                SettingsService $settingsService,
+                RateLimiterService $rateLimiter,
+                SessionService $sessionService,
+                AuditLogger $auditLogger,
+            ): RetentionService => new RetentionService(
+                $connection,
+                $settingsService,
+                $rateLimiter,
+                $sessionService,
+                $auditLogger,
             ),
 
             HeartbeatIngestionService::class => static fn (

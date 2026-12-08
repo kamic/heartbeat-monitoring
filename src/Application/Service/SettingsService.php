@@ -50,6 +50,7 @@ final class SettingsService
     public const string KEY_WATCHDOG_ENABLED = 'watchdog.enabled';
     public const string KEY_WATCHDOG_URL = 'watchdog.url';
     public const string KEY_WATCHDOG_INTERVAL_MINUTES = 'watchdog.interval_minutes';
+    public const string KEY_WATCHDOG_LAST_PING_AT = 'watchdog.last_ping_at';
 
     public const string KEY_DIGEST_ENABLED = 'digest.enabled';
     public const string KEY_DIGEST_SEND_TIME = 'digest.send_time';
@@ -60,6 +61,7 @@ final class SettingsService
     public const string KEY_RETENTION_METRICS_DAYS = 'retention.metrics_days';
     public const string KEY_RETENTION_NOTIFICATION_LOGS_DAYS = 'retention.notification_logs_days';
     public const string KEY_RETENTION_AUDIT_LOGS_DAYS = 'retention.audit_logs_days';
+    public const string KEY_RETENTION_LAST_RUN_DATE = 'retention.last_run_date';
 
     public const string KEY_SESSION_IDLE_TIMEOUT_MINUTES = 'session.idle_timeout_minutes';
     public const string KEY_SESSION_ABSOLUTE_TIMEOUT_HOURS = 'session.absolute_timeout_hours';
