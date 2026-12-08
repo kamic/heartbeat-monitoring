@@ -44,6 +44,7 @@ final class SettingsService
     public const string KEY_IMAP_PASSWORD = 'imap.password';
     public const string KEY_IMAP_FOLDER = 'imap.folder';
     public const string KEY_IMAP_POLL_INTERVAL_MINUTES = 'imap.poll_interval_minutes';
+    public const string KEY_IMAP_LAST_POLL_AT = 'imap.last_poll_at';
 
     public const string KEY_CRON_TOKEN_HASH = 'cron.token_hash';
 

@@ -5,6 +5,7 @@ declare(strict_types=1);
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\CronController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
@@ -48,6 +49,9 @@ return static function (App $app): void {
     // Adapter 4 – Generischer Webhook (T4.5)
     $app->map(['GET', 'POST'], '/webhook', [HeartbeatPingController::class, 'webhook']);
     $app->map(['GET', 'POST'], '/webhook/{token}', [HeartbeatPingController::class, 'webhook']);
+
+    // Externer Cron-Endpunkt (T5.5, ADR-03 / ADR-11): nur POST, Bearer-Auth, keine Session/CSRF
+    $app->post('/cron/run', [CronController::class, 'run']);
 
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.

@@ -30,6 +30,8 @@ use App\Application\Service\Background\CheckEvaluatorService;
 use App\Application\Service\Background\DailyDigestService;
 use App\Application\Service\Background\RetentionService;
 use App\Application\Service\Background\WatchdogService;
+use App\Application\Service\Cron\CronLockService;
+use App\Application\Service\Cron\CronRunnerService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
@@ -50,6 +52,7 @@ use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
+use App\Http\Controller\CronController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\LocationController;
@@ -587,6 +590,46 @@ final class ContainerFactory
                 $settingsService,
                 $rateLimiter,
                 $sessionService,
+                $auditLogger,
+            ),
+
+            CronLockService::class => static fn (
+                Connection $connection,
+            ): CronLockService => new CronLockService($connection),
+
+            CronRunnerService::class => static fn (
+                CronLockService $lockService,
+                SettingsService $settingsService,
+                CryptoService $cryptoService,
+                TokenGenerator $tokenGenerator,
+                ImapPollingService $imapPollingService,
+                CheckEvaluatorService $checkEvaluatorService,
+                WatchdogService $watchdogService,
+                DailyDigestService $dailyDigestService,
+                RetentionService $retentionService,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): CronRunnerService => new CronRunnerService(
+                $lockService,
+                $settingsService,
+                $cryptoService,
+                $tokenGenerator,
+                $imapPollingService,
+                $checkEvaluatorService,
+                $watchdogService,
+                $dailyDigestService,
+                $retentionService,
+                $auditLogger,
+                $logger,
+            ),
+
+            CronController::class => static fn (
+                CronRunnerService $cronRunnerService,
+                RateLimiterService $rateLimiter,
+                AuditLogger $auditLogger,
+            ): CronController => new CronController(
+                $cronRunnerService,
+                $rateLimiter,
                 $auditLogger,
             ),
 
