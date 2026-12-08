@@ -1,40 +1,100 @@
 # Heartbeat Monitoring – Zentrales Status-Dashboard
 
-Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker oder dauerhafte Hintergrundprozesse.
+Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** In aktiver Entwicklung (strukturierter, modularer Aufbau nach atomarem Umsetzungsplan).
+> **Status:** In aktiver Entwicklung – **Phasen 0 bis 4** sowie **T5.1** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 0 Fehler`, `PHPUnit: 281 Tests / 1834 Assertions`).
 
 ---
 
-## Funktionsumfang (Zielbild)
+## Umsetzungsstand
 
-- **Standorte & Geräte:** Beliebig viele Standorte (datenminimiert: nur Name) mit beliebig vielen Geräten (Name, Aufstellort, Auto-Slug, Beschreibung, einfache Intervalle & Cron-Expressions inkl. Cheatsheet/Übersetzung, Grace Time, Filter-Regeln).
-- **Modulare Heartbeat-Endpunkte** *(einzeln in den Einstellungen aktivierbar)*:
-  - `healthchecks.io`-kompatibel (`/ping/{uuid}` sowie `/ping/{standort_ping_key}/{slug}` mit `/start`, `/fail`, `/log`, `/{exit_code}`)
-  - `Uptime Kuma Push`-kompatibel (`/api/push/{token}`)
-  - Eigener dokumentierter **JSON-Metrik-Endpunkt** (`/api/v1/heartbeat`) für Zusatzmetriken (Speicherplatz, RAID, Systemlast, Temperatur etc.) inkl. optionaler Schwellwert-Alarme
-  - Generischer Webhook (`/webhook/{token}`)
-  - E-Mail-Heartbeats über IMAP
-- **Benutzer & Alarmierungskanäle:** Rollenmodell (`Admin` & `Viewer` mit Standort-Zuweisung), benutzerspezifische Alarmierung über **E-Mail (regulär & automatischer Fallback)**, **Pushover**, **ntfy**, **Telegram**, **Gotify**, **Discord**, **Slack** und **Generische Webhooks**, Ruhezeiten (Quiet Hours), Pause-/Wartungsmodus, täglicher Kurzbericht per Mail sowie Outbound-Watchdog-Heartbeat.
-- **Externer Cron-Trigger:** Ausfallerkennung, IMAP-Abruf, Watchdog, Tagesbericht und Auto-Pruning über einen abgesicherten HTTP-Endpunkt (`/cron/run`, ausgelegt für `cron-job.org`).
+| Phase | Umfang | Status |
+|---|---|---|
+| **Phase 0** | PHP-8.5-Toolchain (WSL2), Composer-Setup, PHPStan Level 8 + Strict Rules, PHPUnit | ✅ Erledigt |
+| **Phase 1** | Kryptografie (`libsodium` AEAD, Argon2id, CSPRNG), Apache-/Header-/Host-Isolation, Doctrine-ORM-3-Schema (16 Tabellen + Migration), `SettingsService`, `AuditLogger`, `RateLimiterService`, `ErrorHandlerMiddleware`, SSRF-geschützter `SafeHttpClient` | ✅ Erledigt |
+| **Phase 2** | DB-Sessions (`__Host-`-Cookie) & Anti-CSRF, `AuthorizationService` (Admin/Viewer, IDOR/BOPLA), Erst-Setup-Assistent (`/setup`), Login + TOTP (lokaler SVG-QR, Replay-Schutz) + Recovery-Codes, Passkeys/WebAuthn (FIDO2 mit UV), Konto- & Admin-Benutzerverwaltung | ✅ Erledigt |
+| **Phase 3** | Standorte (128-Bit `ping_key` + Rotation, Pause), Zeitpläne & deutscher Cron-Expression-Übersetzer inkl. Cheatsheet/DST-Sicherheit, Geräte (Auto-Slug mit Dubletten-Auflösung, UUIDv4 + `ping_token`), `PingFilterService` (`healthchecks.io`-Logik) & `MetricRuleService` (8 Operatoren, max. 30 Regeln/Gerät) | ✅ Erledigt |
+| **Phase 4** | Zentrale `HeartbeatIngestionService`-Pipeline (10-KB-Body-Limit, 30/Min-Rate-Limit, atomare Status-/Recovery-Events) & **alle 5 Heartbeat-Eingangsadapter** (Healthchecks.io, Uptime Kuma Push, Custom-JSON-Metrik-API, Generischer Webhook, Pure-PHP-TLS-IMAP) | ✅ Erledigt |
+| **Phase 5** | Alarmierungs-Engine (`NotificationChannelInterface`, Registry, Scope, Quiet Hours inkl. Mitternacht-Übergang, Wiederholungs-Timer, automatischer E-Mail-Fallback ✅ T5.1); ausstehend: Benachrichtigungs-Adapter (T5.2–T5.3), Cron-Services & `/cron/run` (T5.4–T5.5), In-App-Update- & CVE-Prüfung (T5.6) | 🔄 In Arbeit |
+| **Phase 6** | Modernes responsives Twig-/CSS-/Vanilla-JS-UI, SVG-Metrik-Charts, Hilfeseiten (`/help`), Pure-PHP verschlüsseltes Backup & Host-Umzugs-Restore | ⬜ Offen |
+| **Phase 7** | Dedizierte OWASP-ASVS-5.0.0-L2-Testsuite, SBOM/`composer audit`, World4You-Release-Skript (`scripts/build-release.ps1`) & Go-Live-Checkliste | ⬜ Offen |
+
+---
+
+## Funktionsumfang
+
+- **Standorte & Geräte:** Beliebig viele Standorte (datenminimiert: nur Name) mit beliebig vielen Geräten (Name, Aufstellort, Auto-Slug, Beschreibung, einfache Intervalle & Cron-Expressions inkl. deutscher Übersetzung/Cheatsheet, Grace Time, Pause-Modus, Filter- & Metrik-Schwellwertregeln).
+- **Modulare Heartbeat-Endpunkte** *(einzeln in `app_settings` aktivierbar; deaktivierte Endpunkte liefern strikt `404`)*:
+  - **Healthchecks.io:** `GET`/`POST`/`HEAD` `/ping/{uuid}` & `/ping/{ping_key}/{slug}` inkl. `/start`, `/fail`, `/log`, `/{0..255}`, `?rid=`-Laufzeitberechnung und optionalem `Authorization: Bearer`-Header.
+  - **Uptime Kuma Push:** `GET`/`POST` `/api/push/{token}?status=up|down&msg=...&ping=...` (oder `/api/push` mit Bearer); liefert `{"ok":true}` und speichert `ping` als Metrik `ping_ms`.
+  - **Eigener Custom-JSON-Metrik-Endpunkt:** `POST /api/v1/heartbeat` mit `Authorization: Bearer <ping_token>` (Fallback `/api/v1/heartbeat/{token}`), striktes Whitelist-JSON-Schema für `status`, `message`, `duration_ms`, `exit_code`, `run_id` und bis zu 50 Metriken (`{value, unit}` oder Skalar/Bool) inkl. sofortiger Schwellwert-Auswertung.
+  - **Generischer Webhook:** `GET`/`POST` `/webhook/{token}` (oder `/webhook` mit Bearer) für `application/json`, `application/x-www-form-urlencoded` und `text/plain` (z. B. Synology DSM, TrueNAS, Proxmox VE, Home Assistant) mit optionaler Status-/Metrik-Extraktion und `PingFilterService`.
+  - **E-Mail via IMAP:** Pure-PHP-8.5-TLS-IMAP4rev1-Client (ohne `ext-imap`, TLS >= 1.2 + Zertifikatsprüfung, 5s-Zeitbudget, max. 20 Mails/Batch), Zuordnung über Plus-Adressierung (`hb+<token|uuid>@...`) oder Betreff-Token (`[hb:<token>]`, UUID), Absender-Allowlist & Subject/Body-Keywords.
+- **Benutzer & Alarmierungskanäle:** Rollenmodell (`Admin` & `Viewer` mit Standort-Zuweisung), benutzerspezifische Alarmierung über **E-Mail (regulär & automatischer Fallback)**, **Pushover**, **ntfy**, **Telegram**, **Gotify**, **Discord**, **Slack** und **Generische Webhooks**, Scope-Filterung (`all`/`locations`/`devices`), Ruhezeiten (Quiet Hours inkl. Zeitzone & Mitternacht-Übergang), Wiederholungs-Intervalle, täglicher Kurzbericht per Mail sowie Outbound-Watchdog-Heartbeat.
+- **Externer Cron-Trigger & In-App-Update-Check:** Ausfallerkennung, IMAP-Abruf, Watchdog, Tagesbericht, Auto-Pruning und 1× tägliche PHP-/Composer-Update- & CVE-Prüfung (Admin-exklusiv über `SafeHttpClient`) über `/cron/run` (ausgelegt für `cron-job.org`).
 - **Portables Komplett-Backup:** Alle Daten und Einstellungen liegen in MySQL; eine reine PHP-Engine erstellt passwortgeschützte, verschlüsselte Backups (Argon2id + `libsodium`) für einen nahtlosen Host-Umzug.
+
+### Beispiel: Eigener Custom-JSON-Metrik-Endpunkt (`/api/v1/heartbeat`)
+
+```bash
+curl -fsS -X POST "https://hb.example.at/api/v1/heartbeat" \
+  -H "Authorization: Bearer <DEVICE_PING_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{
+    "status": "up",
+    "message": "Nächtliches Backup erfolgreich",
+    "duration_ms": 4210,
+    "metrics": {
+      "disk_percent": { "value": 74.2, "unit": "%" },
+      "raid_status": "ONLINE",
+      "backup_ok": true
+    }
+  }'
+```
 
 ---
 
 ## Sicherheitsarchitektur
 
 - Orientierung und deterministische Verifikation nach **OWASP ASVS 5.0.0 Level 2**
-- **2-Subdomain-Trennung:** Isolierte Ping-/Cron-Subdomain (ohne Session-Cookies, lehnt unverschlüsseltes HTTP ab) und eigene, nicht erratbare UI-/Admin-Subdomain (optional mit vorgelagerter `.htpasswd`-Schicht)
-- **Zwingende MFA:** Passkeys (WebAuthn/FIDO2 mit User-Verification) sowie Passwort (**Argon2id**) + **TOTP** (RFC 6238, Einmalverwendung) und gehashte Recovery-Codes
-- **Gehärtete Sessions & Header:** `__Host-`-Cookies (`Secure`, `HttpOnly`, `SameSite=Strict`), HSTS (`includeSubDomains`), strikte CSP ohne `unsafe-inline` und ohne externe CDNs, Anti-CSRF, Rate-Limiting, SSRF-geschützter Outbound-HTTP-Client und strukturiertes UTC-Audit-Log
+- **2-Subdomain-Trennung:** Isolierte Ping-/Cron-Subdomain (ohne Session-Cookies/CSRF, lehnt unverschlüsseltes HTTP mit `426` ohne Redirect ab) und eigene, nicht erratbare UI-/Admin-Subdomain (optional mit vorgelagerter `.htpasswd`-Schicht)
+- **Zwingende MFA:** Passkeys (WebAuthn/FIDO2 mit `userVerification = required`) sowie Passwort (**Argon2id** + L2-Policy) + **TOTP** (RFC 6238, Einmalverwendung) und Argon2id-gehashte Recovery-Codes
+- **Gehärtete Sessions & Header:** `__Host-`-Cookies (`Secure`, `HttpOnly`, `SameSite=Strict`), HSTS (`includeSubDomains`), strikte CSP ohne `unsafe-inline` und ohne externe CDNs, Anti-CSRF, DB-Rate-Limiting, SSRF-geschützter `SafeHttpClient`, AEAD-Verschlüsselung sensibler DB-Felder (`XChaCha20-Poly1305`) und strukturiertes UTC-Audit-Log
+
+---
+
+## Projektstruktur
+
+```text
+heartbeat-monitoring/
+├── bin/doctrine                    # Doctrine ORM & Migrations CLI
+├── config/
+│   ├── bootstrap.example.php       # Vorlage für DB-Zugang, APP_MASTER_KEY & Subdomains
+│   ├── htaccess/                   # Apache-Vorlagen für 2-Subdomain-Betrieb (+ optional .htpasswd)
+│   └── routes.php                  # Stateless Ping-Routen & gehärtete UI-Routen
+├── migrations/                     # Versionierte Doctrine-DB-Migrationen
+├── public/                         # Apache DocumentRoot (Front-Controller + .htaccess)
+├── resources/data/                 # Lokale Passwort-Blocklist (ASVS V6.2.4)
+├── src/
+│   ├── Adapter/
+│   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry
+│   │   └── Notification/           # NotificationChannelInterface + NotificationChannelRegistry
+│   ├── Application/                # Security & Domänen-Services (Auth, Device, Filter, Metric, Heartbeat, Notification, ...)
+│   ├── Bootstrap/                  # ApplicationFactory & PHP-DI ContainerFactory
+│   ├── Domain/                     # 15 Doctrine-ORM-3-Entities & Domain-Enums
+│   ├── Http/                       # Controller, HostPolicy, CookieHelper & PSR-15 Middlewares
+│   └── Infrastructure/             # Crypto, SafeHttpClient, Pure-PHP-TLS-IMAP, Logging, Persistence
+├── templates/                      # Twig-Templates (Auto-Escaping, CSP-konform)
+└── tests/                          # PHPUnit Unit- & Integrationstests inkl. Test-Doubles
+```
 
 ---
 
 ## Technologie-Stack
 
-- **Backend:** PHP 8.5, Slim 4 (PSR-7/PSR-15), Doctrine ORM 3 (MySQL/MariaDB), `libsodium`
+- **Backend:** PHP 8.5, Slim 4 (PSR-7/PSR-15), Doctrine ORM 3 (MySQL/MariaDB), `libsodium`, Symfony Mailer, Monolog
 - **Frontend:** Twig 3, lokales responsives CSS-Design-System (Dark/Light-Mode, Mobile/Tablet/Desktop), minimales Vanilla-JS (Zero-Build, 100 % lokal)
-- **Qualitätssicherung:** PHPUnit, PHPStan (Level 8), `composer audit`
+- **Qualitätssicherung:** PHPUnit 12, PHPStan Level 8 + Strict Rules, `composer audit`
 
 ---
 
@@ -75,6 +135,9 @@ composer check
 composer analyse
 composer test
 
+# Sicherheitsprüfung der Composer-Abhängigkeiten
+composer audit
+
 # Doctrine Schema-Validierung gegen SQLite In-Memory inkl. Migrationen
 DOCTRINE_MEMORY_SQLITE=1 DOCTRINE_AUTO_MIGRATE=1 php bin/doctrine orm:validate-schema
 
@@ -82,4 +145,4 @@ DOCTRINE_MEMORY_SQLITE=1 DOCTRINE_AUTO_MIGRATE=1 php bin/doctrine orm:validate-s
 php bin/doctrine migrations:migrate
 ```
 
-*(Die Anleitung für das World4You-SFTP-Release-Paket inkl. `scripts/build-release.ps1` und Go-Live-Checkliste wird nach Fertigstellung der Kernmodule ergänzt.)*
+*(Die Anleitung für das World4You-SFTP-Release-Paket inkl. `scripts/build-release.ps1` und Go-Live-Checkliste wird in Phase 7 / T7.2 ergänzt.)*
