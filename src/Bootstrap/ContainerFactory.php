@@ -91,6 +91,9 @@ use App\Infrastructure\Mail\NativeTlsImapClient;
 use App\Infrastructure\Mail\SmtpMailerFactoryInterface;
 use App\Infrastructure\Mail\SymfonySmtpMailerFactory;
 use App\Infrastructure\Persistence\EntityManagerFactory;
+use App\View\AppTwigExtension;
+use App\View\SvgIconRegistry;
+use App\View\Translator;
 use DI\ContainerBuilder;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
@@ -826,7 +829,27 @@ final class ContainerFactory
                 return $logger;
             },
 
-            TwigEnvironment::class => static function (BootstrapConfig $cfg): TwigEnvironment {
+            Translator::class => static fn (BootstrapConfig $cfg): Translator => new Translator(
+                $cfg->rootPath . '/resources/lang',
+                'de',
+            ),
+
+            SvgIconRegistry::class => static fn (): SvgIconRegistry => new SvgIconRegistry(),
+
+            AppTwigExtension::class => static fn (
+                Translator $translator,
+                SvgIconRegistry $iconRegistry,
+                BootstrapConfig $cfg,
+            ): AppTwigExtension => new AppTwigExtension(
+                $translator,
+                $iconRegistry,
+                $cfg->rootPath . '/public/assets',
+            ),
+
+            TwigEnvironment::class => static function (
+                BootstrapConfig $cfg,
+                AppTwigExtension $appTwigExtension,
+            ): TwigEnvironment {
                 if (!is_dir($cfg->templatesPath)) {
                     mkdir($cfg->templatesPath, 0755, true);
                 }
@@ -842,12 +865,15 @@ final class ContainerFactory
                     $cache = $twigCacheDir;
                 }
 
-                return new TwigEnvironment($loader, [
+                $twig = new TwigEnvironment($loader, [
                     'cache' => $cache,
                     'debug' => $cfg->debug,
                     'autoescape' => 'html',
                     'strict_variables' => true,
                 ]);
+                $twig->addExtension($appTwigExtension);
+
+                return $twig;
             },
         ]);
 

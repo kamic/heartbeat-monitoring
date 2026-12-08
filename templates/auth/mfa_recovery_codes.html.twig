@@ -1,22 +1,30 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Einmal-Recovery-Codes – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>TOTP aktiviert – Einmal-Recovery-Codes sichern</h1>
-    <p>Diese 10 Notfall-Codes werden ausschließlich gehasht gespeichert und nur jetzt einmalig angezeigt. Jeder Code kann genau einmal als Ersatz für die Authenticator-App verwendet werden.</p>
+{% extends 'layout/base.html.twig' %}
 
-    <ul>
-        {% for code in recovery_codes %}
-            <li><code>{{ code }}</code></li>
-        {% endfor %}
-    </ul>
+{% set show_nav = false %}
 
-    <p><a href="/">Weiter zum Dashboard</a></p>
-</main>
-</body>
-</html>
+{% block title %}{{ t('auth.recovery_title') }} – {{ default_app_name() }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell auth-shell--wide">
+    <section class="card stack">
+        <div>
+            <h1>{{ t('auth.recovery_heading') }}</h1>
+            <div class="alert alert--warning">
+                <div class="alert__body">
+                    <p>{{ t('auth.recovery_notice') }}</p>
+                </div>
+            </div>
+        </div>
+
+        <ul class="code-grid" id="recovery-codes-list">
+            {% for code in recovery_codes %}
+                <li class="code-grid__item"><code>{{ code }}</code></li>
+            {% endfor %}
+        </ul>
+
+        <div class="form-actions">
+            <a class="btn btn--primary" href="/">{{ t('auth.go_to_dashboard') }}</a>
+        </div>
+    </section>
+</div>
+{% endblock %}

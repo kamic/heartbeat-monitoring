@@ -1,50 +1,91 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2-Faktor-Authentifizierung einrichten – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>2-Faktor-Authentifizierung (TOTP) einrichten</h1>
-    {% if is_onboarding %}
-        <p>Zur Einhaltung der Sicherheitsrichtlinie (OWASP ASVS Level 2) muss mindestens ein zweiter Faktor eingerichtet werden, bevor das Dashboard genutzt werden kann.</p>
-    {% endif %}
+{% extends 'layout/base.html.twig' %}
 
-    {% if error %}
-        <div role="alert">
-            <p>{{ error }}</p>
+{% set show_nav = false %}
+
+{% block title %}{{ t('auth.mfa_setup_title') }} – {{ default_app_name() }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell auth-shell--wide">
+    <div class="auth-header">
+        <span class="brand">
+            <span class="brand__mark">{{ svg_icon('shield', 'sm') }}</span>
+            <span>{{ default_app_name() }}</span>
+        </span>
+        <button
+            type="button"
+            class="btn btn--ghost btn--icon"
+            data-theme-toggle
+            aria-pressed="false"
+            aria-label="{{ t('theme.toggle_label') }}"
+        >
+            <span class="theme-toggle__sun">{{ svg_icon('sun', 'sm') }}</span>
+            <span class="theme-toggle__moon">{{ svg_icon('moon', 'sm') }}</span>
+        </button>
+    </div>
+
+    <div class="card stack stack--lg">
+        <div>
+            <h1>2-Faktor-Authentifizierung (TOTP) einrichten</h1>
+            {% if is_onboarding %}
+                <div class="alert alert--info">
+                    <div class="alert__body">
+                        <p>{{ t('auth.mfa_onboarding_notice') }}</p>
+                    </div>
+                </div>
+            {% endif %}
+
+            {% if error %}
+                <div class="alert alert--danger" role="alert">
+                    <div class="alert__body">
+                        <p>{{ error }}</p>
+                    </div>
+                </div>
+            {% endif %}
         </div>
-    {% endif %}
 
-    {% if qr_code_data_uri %}
-        <section aria-labelledby="qr-heading">
-            <h2 id="qr-heading">1. QR-Code mit deiner Authenticator-App scannen</h2>
-            <p>Der QR-Code wird vollständig lokal auf dem Server generiert (kein externer Dienst).</p>
-            <img src="{{ qr_code_data_uri }}" alt="TOTP QR-Code zur Einrichtung">
-            <p>Manueller Einrichtungsschlüssel (Base32): <code>{{ secret }}</code></p>
+        {% if qr_code_data_uri %}
+            <section aria-labelledby="qr-heading">
+                <h2 id="qr-heading">{{ t('auth.mfa_qr_heading') }}</h2>
+                <p>{{ t('auth.mfa_qr_local_hint') }}</p>
+                <div class="qr-box">
+                    <img src="{{ qr_code_data_uri }}" alt="TOTP QR-Code zur Einrichtung">
+                </div>
+                <div class="code-copy">
+                    <code id="totp-manual-secret" class="code-copy__value">{{ secret }}</code>
+                    <button type="button" class="btn btn--secondary btn--sm" data-copy-target="totp-manual-secret" data-copied-label="{{ t('action.copied') }}">
+                        {{ svg_icon('copy', 'xs') }}
+                        <span data-copy-label>{{ t('action.copy') }}</span>
+                    </button>
+                </div>
+                <p class="form-help">{{ t('auth.mfa_manual_secret') }}</p>
+            </section>
+        {% endif %}
+
+        <section aria-labelledby="verify-heading">
+            <h2 id="verify-heading">{{ t('auth.mfa_confirm_heading') }}</h2>
+            <form method="post" action="/mfa/setup/totp" class="form-stack">
+                {{ csrf_input(csrf_token) }}
+
+                <div class="form-group">
+                    <label class="form-label" for="code">{{ t('auth.mfa_totp_code_label') }}</label>
+                    <input class="form-input text-mono" id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--primary">{{ t('auth.mfa_activate_submit') }}</button>
+                </div>
+            </form>
         </section>
-    {% endif %}
 
-    <section aria-labelledby="verify-heading">
-        <h2 id="verify-heading">2. Aktuellen 6-stelligen Code bestätigen</h2>
-        <form method="post" action="/mfa/setup/totp">
-            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-
-            <div>
-                <label for="code">6-stelliger Bestätigungscode</label>
-                <input id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
-            </div>
-
-            <button type="submit">TOTP aktivieren &amp; Recovery-Codes erzeugen</button>
-        </form>
-    </section>
-
-    <form method="post" action="/logout">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <button type="submit">Abmelden</button>
-    </form>
-</main>
-</body>
-</html>
+        <div class="card__footer">
+            <form method="post" action="/logout">
+                {{ csrf_input(csrf_token) }}
+                <button type="submit" class="btn btn--secondary btn--sm">
+                    {{ svg_icon('log-out', 'xs') }}
+                    <span>{{ t('nav.logout') }}</span>
+                </button>
+            </form>
+        </div>
+    </div>
+</div>
+{% endblock %}

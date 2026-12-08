@@ -1,33 +1,59 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>2-Faktor-Bestätigung – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>2-Faktor-Bestätigung</h1>
-    <p>Bitte den aktuellen 6-stelligen Code aus deiner Authenticator-App (TOTP) oder einen unbenutzten Einmal-Recovery-Code (<code>XXXXX-XXXXX</code>) eingeben.</p>
+{% extends 'layout/base.html.twig' %}
 
-    {% if error %}
-        <div role="alert">
-            <p>{{ error }}</p>
+{% set show_nav = false %}
+
+{% block title %}{{ t('auth.mfa_verify_title') }} – {{ default_app_name() }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell">
+    <div class="auth-header">
+        <span class="brand">
+            <span class="brand__mark">{{ svg_icon('shield', 'sm') }}</span>
+            <span>{{ default_app_name() }}</span>
+        </span>
+        <button
+            type="button"
+            class="btn btn--ghost btn--icon"
+            data-theme-toggle
+            aria-pressed="false"
+            aria-label="{{ t('theme.toggle_label') }}"
+        >
+            <span class="theme-toggle__sun">{{ svg_icon('sun', 'sm') }}</span>
+            <span class="theme-toggle__moon">{{ svg_icon('moon', 'sm') }}</span>
+        </button>
+    </div>
+
+    <section class="card">
+        <h1>{{ t('auth.mfa_verify_title') }}</h1>
+        <p>Bitte den aktuellen 6-stelligen Code aus deiner Authenticator-App (TOTP) oder einen unbenutzten Einmal-Recovery-Code (<code>XXXXX-XXXXX</code>) eingeben.</p>
+
+        {% if error %}
+            <div class="alert alert--danger" role="alert">
+                <div class="alert__body">
+                    <p>{{ error }}</p>
+                </div>
+            </div>
+        {% endif %}
+
+        <form method="post" action="/login/mfa" class="form-stack">
+            {{ csrf_input(csrf_token) }}
+
+            <div class="form-group">
+                <label class="form-label" for="code">{{ t('auth.mfa_code_label') }}</label>
+                <input class="form-input text-mono" id="code" name="code" type="text" maxlength="24" autocomplete="one-time-code" required>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn--primary btn--block">{{ t('auth.mfa_submit') }}</button>
+            </div>
+        </form>
+
+        <div class="card__footer">
+            <a class="cluster" href="/login">
+                {{ svg_icon('arrow-left', 'xs') }}
+                <span>{{ t('auth.back_to_login') }}</span>
+            </a>
         </div>
-    {% endif %}
-
-    <form method="post" action="/login/mfa">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-
-        <div>
-            <label for="code">Bestätigungscode oder Recovery-Code</label>
-            <input id="code" name="code" type="text" maxlength="24" autocomplete="one-time-code" required>
-        </div>
-
-        <button type="submit">Anmelden</button>
-    </form>
-
-    <p><a href="/login">Zurück zur Anmeldung</a></p>
-</main>
-</body>
-</html>
+    </section>
+</div>
+{% endblock %}

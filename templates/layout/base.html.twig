@@ -1,0 +1,202 @@
+{% set _app_name = app_name is defined and app_name ? app_name : default_app_name() %}
+{% set _current_user = current_user is defined ? current_user : null %}
+{% set _current_path = current_path is defined and current_path ? current_path : '/' %}
+{% set _show_nav = show_nav is defined ? show_nav : (_current_user is not null) %}
+{% set _csrf_token = csrf_token is defined and csrf_token ? csrf_token : '' %}
+{% set _flash_messages = flash_messages is defined and flash_messages is iterable ? flash_messages : [] %}
+{% set _is_admin = _current_user is not null and _current_user.isAdmin() %}
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="color-scheme" content="light dark">
+    <title>{% block title %}{{ _app_name }}{% endblock %}</title>
+    <link rel="icon" type="image/svg+xml" href="{{ asset_url('icons/favicon.svg') }}">
+    <link rel="stylesheet" href="{{ asset_url('css/app.css') }}">
+    <script src="{{ asset_url('js/app.js') }}" defer></script>
+</head>
+<body class="{% block body_class %}{% if not _show_nav %}body--auth{% endif %}{% endblock %}">
+<a class="skip-link" href="#main-content">{{ t('app.skip_to_content') }}</a>
+
+{% block header %}
+{% if _show_nav %}
+<header class="topbar">
+    <div class="container topbar__inner">
+        <a class="brand" href="/">
+            <span class="brand__mark">{{ svg_icon('activity', 'sm') }}</span>
+            <span>{{ _app_name }}</span>
+        </a>
+
+        <nav class="topbar__nav-desktop" aria-label="{{ t('nav.main_label') }}">
+            <a class="nav-link" href="/" {% if is_active_nav(_current_path, '/') %}aria-current="page"{% endif %}>
+                {{ svg_icon('home', 'sm') }}
+                <span>{{ t('nav.dashboard') }}</span>
+            </a>
+            <a class="nav-link" href="/locations" {% if is_active_nav(_current_path, '/locations') %}aria-current="page"{% endif %}>
+                {{ svg_icon('map-pin', 'sm') }}
+                <span>{{ t('nav.locations') }}</span>
+            </a>
+            <a class="nav-link" href="/help" {% if is_active_nav(_current_path, '/help') %}aria-current="page"{% endif %}>
+                {{ svg_icon('help-circle', 'sm') }}
+                <span>{{ t('nav.help') }}</span>
+            </a>
+            <a class="nav-link" href="/account" {% if is_active_nav(_current_path, '/account') %}aria-current="page"{% endif %}>
+                {{ svg_icon('user', 'sm') }}
+                <span>{{ t('nav.account') }}</span>
+            </a>
+            {% if _is_admin %}
+                <a class="nav-link" href="/admin/users" {% if is_active_nav(_current_path, '/admin/users') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('users', 'sm') }}
+                    <span>{{ t('nav.admin_users') }}</span>
+                </a>
+                <a class="nav-link" href="/admin/settings" {% if is_active_nav(_current_path, '/admin/settings') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('settings', 'sm') }}
+                    <span>{{ t('nav.admin_settings') }}</span>
+                </a>
+                <a class="nav-link" href="/admin/system-updates" {% if is_active_nav(_current_path, '/admin/system-updates') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('shield', 'sm') }}
+                    <span>{{ t('nav.admin_updates') }}</span>
+                </a>
+                <a class="nav-link" href="/admin/audit-log" {% if is_active_nav(_current_path, '/admin/audit-log') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('layers', 'sm') }}
+                    <span>{{ t('nav.admin_audit') }}</span>
+                </a>
+            {% endif %}
+        </nav>
+
+        <div class="topbar__actions">
+            <button
+                type="button"
+                class="btn btn--ghost btn--icon"
+                data-theme-toggle
+                aria-pressed="false"
+                aria-label="{{ t('theme.toggle_label') }}"
+                title="{{ t('theme.toggle_label') }}"
+            >
+                <span class="theme-toggle__sun">{{ svg_icon('sun', 'sm') }}</span>
+                <span class="theme-toggle__moon">{{ svg_icon('moon', 'sm') }}</span>
+            </button>
+
+            {% if _current_user is not null %}
+                <span class="topbar__user">
+                    {{ svg_icon('user', 'xs') }}
+                    <span>{{ _current_user.getUsername() }}</span>
+                </span>
+                {% if _csrf_token %}
+                    <form method="post" action="/logout" class="topbar__logout-form">
+                        {{ csrf_input(_csrf_token) }}
+                        <button type="submit" class="btn btn--secondary btn--sm">
+                            {{ svg_icon('log-out', 'xs') }}
+                            <span>{{ t('nav.logout') }}</span>
+                        </button>
+                    </form>
+                {% endif %}
+            {% endif %}
+
+            <button
+                type="button"
+                class="btn btn--ghost btn--icon nav-toggle"
+                data-nav-toggle
+                aria-expanded="false"
+                aria-controls="mobile-nav-drawer"
+                aria-label="{{ t('nav.open_menu') }}"
+            >
+                {{ svg_icon('menu', 'md') }}
+            </button>
+        </div>
+    </div>
+
+    <nav id="mobile-nav-drawer" class="nav-drawer" data-nav-drawer aria-label="{{ t('nav.main_label') }}">
+        <ul class="nav-links">
+            <li>
+                <a class="nav-link" href="/" {% if is_active_nav(_current_path, '/') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('home', 'sm') }}
+                    <span>{{ t('nav.dashboard') }}</span>
+                </a>
+            </li>
+            <li>
+                <a class="nav-link" href="/locations" {% if is_active_nav(_current_path, '/locations') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('map-pin', 'sm') }}
+                    <span>{{ t('nav.locations') }}</span>
+                </a>
+            </li>
+            <li>
+                <a class="nav-link" href="/help" {% if is_active_nav(_current_path, '/help') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('help-circle', 'sm') }}
+                    <span>{{ t('nav.help') }}</span>
+                </a>
+            </li>
+            <li>
+                <a class="nav-link" href="/account" {% if is_active_nav(_current_path, '/account') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('user', 'sm') }}
+                    <span>{{ t('nav.account') }}</span>
+                </a>
+            </li>
+            {% if _is_admin %}
+                <li>
+                    <a class="nav-link" href="/admin/users" {% if is_active_nav(_current_path, '/admin/users') %}aria-current="page"{% endif %}>
+                        {{ svg_icon('users', 'sm') }}
+                        <span>{{ t('nav.admin_users') }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="nav-link" href="/admin/settings" {% if is_active_nav(_current_path, '/admin/settings') %}aria-current="page"{% endif %}>
+                        {{ svg_icon('settings', 'sm') }}
+                        <span>{{ t('nav.admin_settings') }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="nav-link" href="/admin/system-updates" {% if is_active_nav(_current_path, '/admin/system-updates') %}aria-current="page"{% endif %}>
+                        {{ svg_icon('shield', 'sm') }}
+                        <span>{{ t('nav.admin_updates') }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="nav-link" href="/admin/audit-log" {% if is_active_nav(_current_path, '/admin/audit-log') %}aria-current="page"{% endif %}>
+                        {{ svg_icon('layers', 'sm') }}
+                        <span>{{ t('nav.admin_audit') }}</span>
+                    </a>
+                </li>
+            {% endif %}
+        </ul>
+    </nav>
+</header>
+{% endif %}
+{% endblock %}
+
+<main id="main-content" class="main">
+    <div class="container">
+        {% block banner %}{% endblock %}
+
+        {% block flash %}
+            {% for flash in _flash_messages %}
+                {% set _flash_type = flash.type is defined ? flash.type : 'info' %}
+                {% set _flash_class = _flash_type in ['danger', 'warning', 'success', 'info'] ? 'alert--' ~ _flash_type : 'alert--info' %}
+                <div class="alert {{ _flash_class }}" role="status" data-dismissible>
+                    <div class="alert__body">
+                        <p>{{ flash.message }}</p>
+                    </div>
+                    <button type="button" class="btn btn--ghost btn--icon" data-dismiss aria-label="{{ t('action.close') }}">
+                        {{ svg_icon('x', 'xs') }}
+                    </button>
+                </div>
+            {% endfor %}
+        {% endblock %}
+
+        {% block content %}{% endblock %}
+    </div>
+</main>
+
+{% block footer %}
+<footer class="footer">
+    <div class="container footer__inner">
+        <span>{{ _app_name }}</span>
+        <span>{{ t('app.footer_note') }}</span>
+    </div>
+</footer>
+{% endblock %}
+
+{% block scripts %}{% endblock %}
+</body>
+</html>

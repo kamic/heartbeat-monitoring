@@ -1,0 +1,329 @@
+'use strict';
+
+/**
+ * Heartbeat Monitoring – Basis-Frontend-Skript (ADR-12 / T6.1)
+ *
+ * Sicherheitsvorgaben (OWASP ASVS 5.0.0 Level 2):
+ * - V3.2.2: Ausschließlich sicheres Text-Rendering (`textContent` / DOM-APIs, keine HTML-Sinks).
+ * - V3.4.3: 100 % CSP-konform (keine dynamische Code-Ausführung, keine Inline-Styles/-Handler).
+ * - V15.3.6: Prototype-Pollution-sichere Strukturen (`Set`, `Map`, `WeakMap`, `Object.freeze`).
+ */
+(function initHeartbeatApp() {
+  const THEME_STORAGE_KEY = 'hb_theme';
+  const ALLOWED_THEMES = new Set(['light', 'dark']);
+  const copyResetTimers = new WeakMap();
+
+  const UMLAUT_MAP = new Map([
+    ['ä', 'ae'],
+    ['ö', 'oe'],
+    ['ü', 'ue'],
+    ['ß', 'ss'],
+    ['Ä', 'ae'],
+    ['Ö', 'oe'],
+    ['Ü', 'ue'],
+  ]);
+
+  /**
+   * Liest die gespeicherte Theme-Präferenz sicher aus `localStorage`.
+   * @returns {string|null}
+   */
+  function readStoredTheme() {
+    try {
+      const value = window.localStorage.getItem(THEME_STORAGE_KEY);
+      return value !== null && ALLOWED_THEMES.has(value) ? value : null;
+    } catch (_err) {
+      return null;
+    }
+  }
+
+  /**
+   * Speichert die Theme-Präferenz sicher in `localStorage`.
+   * @param {string} theme
+   */
+  function writeStoredTheme(theme) {
+    if (!ALLOWED_THEMES.has(theme)) {
+      return;
+    }
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch (_err) {
+      // Speicherzugriff im privaten Browsermodus ignorieren
+    }
+  }
+
+  /**
+   * Ermittelt den aktuell effektiven Modus (`light` oder `dark`).
+   * @returns {string}
+   */
+  function getEffectiveTheme() {
+    const explicit = document.documentElement.getAttribute('data-theme');
+    if (explicit !== null && ALLOWED_THEMES.has(explicit)) {
+      return explicit;
+    }
+    if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches) {
+      return 'dark';
+    }
+    return 'light';
+  }
+
+  /**
+   * Wendet ein Theme an und aktualisiert `aria-pressed` aller Toggle-Buttons.
+   * @param {string|null} theme
+   */
+  function applyTheme(theme) {
+    if (theme !== null && ALLOWED_THEMES.has(theme)) {
+      document.documentElement.setAttribute('data-theme', theme);
+    } else {
+      document.documentElement.removeAttribute('data-theme');
+    }
+
+    const isDark = getEffectiveTheme() === 'dark';
+    const toggles = document.querySelectorAll('[data-theme-toggle]');
+    toggles.forEach(function updateToggle(button) {
+      button.setAttribute('aria-pressed', isDark ? 'true' : 'false');
+    });
+  }
+
+  /**
+   * Erzeugt einen URL-sicheren Slug mit deutscher Umlaut-Normalisierung (für T6.4).
+   * @param {string} input
+   * @returns {string}
+   */
+  function slugify(input) {
+    if (typeof input !== 'string') {
+      return '';
+    }
+
+    let replaced = '';
+    for (const ch of input) {
+      replaced += UMLAUT_MAP.has(ch) ? String(UMLAUT_MAP.get(ch)) : ch;
+    }
+
+    const normalized = replaced
+      .normalize('NFKD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .replace(/-{2,}/g, '-');
+
+    return normalized.slice(0, 80);
+  }
+
+  /**
+   * Kopiert Text sicher in die Zwischenablage und zeigt temporäres Text-Feedback.
+   * @param {HTMLElement} button
+   */
+  function handleCopyAction(button) {
+    let textToCopy = '';
+    const directText = button.getAttribute('data-copy-text');
+    if (directText !== null && directText !== '') {
+      textToCopy = directText;
+    } else {
+      const targetId = button.getAttribute('data-copy-target');
+      if (targetId !== null && targetId !== '') {
+        const targetEl = document.getElementById(targetId);
+        if (targetEl !== null) {
+          textToCopy = targetEl instanceof HTMLInputElement || targetEl instanceof HTMLTextAreaElement
+            ? targetEl.value
+            : (targetEl.textContent || '').trim();
+        }
+      }
+    }
+
+    if (textToCopy === '') {
+      return;
+    }
+
+    const showCopiedState = function showCopiedState() {
+      const labelEl = button.querySelector('[data-copy-label]') || button;
+      const original = button.getAttribute('data-copy-original') || (labelEl.textContent || '').trim();
+      const copiedLabel = button.getAttribute('data-copied-label') || 'Kopiert!';
+
+      if (!button.hasAttribute('data-copy-original')) {
+        button.setAttribute('data-copy-original', original);
+      }
+
+      labelEl.textContent = copiedLabel;
+
+      const existingTimer = copyResetTimers.get(button);
+      if (typeof existingTimer === 'number') {
+        window.clearTimeout(existingTimer);
+      }
+
+      const timerId = window.setTimeout(function resetLabel() {
+        labelEl.textContent = original;
+        copyResetTimers.delete(button);
+      }, 2000);
+      copyResetTimers.set(button, timerId);
+    };
+
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText(textToCopy).then(showCopiedState).catch(function onClipboardError() {
+        fallbackCopy(textToCopy, showCopiedState);
+      });
+      return;
+    }
+
+    fallbackCopy(textToCopy, showCopiedState);
+  }
+
+  /**
+   * Fallback-Kopierpfad ohne unsichere DOM-Manipulation.
+   * @param {string} value
+   * @param {function(): void} onSuccess
+   */
+  function fallbackCopy(value, onSuccess) {
+    const textarea = document.createElement('textarea');
+    textarea.value = value;
+    textarea.setAttribute('readonly', 'readonly');
+    textarea.className = 'sr-only';
+    document.body.appendChild(textarea);
+    textarea.select();
+    try {
+      if (document.execCommand('copy')) {
+        onSuccess();
+      }
+    } catch (_err) {
+      // Ignorieren, falls Browser Kopieren blockiert
+    } finally {
+      textarea.remove();
+    }
+  }
+
+  /**
+   * Initialisiert den mobilen Navigations-Drawer.
+   */
+  function initMobileNavigation() {
+    const toggle = document.querySelector('[data-nav-toggle]');
+    const drawer = document.querySelector('[data-nav-drawer]');
+    if (!(toggle instanceof HTMLElement) || !(drawer instanceof HTMLElement)) {
+      return;
+    }
+
+    const setOpen = function setOpen(open) {
+      drawer.classList.toggle('is-open', open);
+      toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+    };
+
+    toggle.addEventListener('click', function onNavToggle() {
+      const isCurrentlyOpen = drawer.classList.contains('is-open');
+      setOpen(!isCurrentlyOpen);
+    });
+
+    document.addEventListener('keydown', function onEscape(event) {
+      if (event.key === 'Escape' && drawer.classList.contains('is-open')) {
+        setOpen(false);
+        toggle.focus();
+      }
+    });
+  }
+
+  /**
+   * Initialisiert globale Event-Delegation (Theme-Toggle, Copy-Buttons, Dismiss-Buttons, Confirm-Formulare).
+   */
+  function initDelegatedInteractions() {
+    document.addEventListener('click', function onDocumentClick(event) {
+      if (!(event.target instanceof Element)) {
+        return;
+      }
+
+      const themeBtn = event.target.closest('[data-theme-toggle]');
+      if (themeBtn instanceof HTMLElement) {
+        const nextTheme = getEffectiveTheme() === 'dark' ? 'light' : 'dark';
+        writeStoredTheme(nextTheme);
+        applyTheme(nextTheme);
+        return;
+      }
+
+      const copyBtn = event.target.closest('[data-copy-target], [data-copy-text]');
+      if (copyBtn instanceof HTMLElement) {
+        event.preventDefault();
+        handleCopyAction(copyBtn);
+        return;
+      }
+
+      const dismissBtn = event.target.closest('[data-dismiss]');
+      if (dismissBtn instanceof HTMLElement) {
+        const container = dismissBtn.closest('[data-dismissible]');
+        if (container instanceof HTMLElement) {
+          container.remove();
+        }
+      }
+    });
+
+    document.addEventListener('submit', function onFormSubmit(event) {
+      if (!(event.target instanceof HTMLFormElement)) {
+        return;
+      }
+
+      const confirmMessage = event.target.getAttribute('data-confirm');
+      if (confirmMessage !== null && confirmMessage.trim() !== '') {
+        if (!window.confirm(confirmMessage)) {
+          event.preventDefault();
+        }
+      }
+    });
+  }
+
+  /**
+   * Initialisiert Auto-Slug-Verknüpfung (`data-slug-source` -> `data-slug-target`).
+   */
+  function initAutoSlugFields() {
+    const sources = document.querySelectorAll('[data-slug-source]');
+    sources.forEach(function bindSlugField(sourceEl) {
+      if (!(sourceEl instanceof HTMLInputElement)) {
+        return;
+      }
+
+      const targetId = sourceEl.getAttribute('data-slug-source');
+      if (targetId === null || targetId === '') {
+        return;
+      }
+
+      const targetEl = document.getElementById(targetId);
+      if (!(targetEl instanceof HTMLInputElement)) {
+        return;
+      }
+
+      let manuallyEdited = targetEl.value.trim() !== '';
+
+      targetEl.addEventListener('input', function onTargetInput() {
+        manuallyEdited = targetEl.value.trim() !== '';
+      });
+
+      sourceEl.addEventListener('input', function onSourceInput() {
+        if (!manuallyEdited) {
+          targetEl.value = slugify(sourceEl.value);
+        }
+      });
+    });
+  }
+
+  // Gespeichertes Theme sofort anwenden
+  applyTheme(readStoredTheme());
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', function onReady() {
+      applyTheme(readStoredTheme());
+      initMobileNavigation();
+      initDelegatedInteractions();
+      initAutoSlugFields();
+    });
+  } else {
+    initMobileNavigation();
+    initDelegatedInteractions();
+    initAutoSlugFields();
+  }
+
+  // Eingefrorene Hilfsfunktionen für spätere Module (T6.3 / T6.4)
+  Object.defineProperty(window, 'HeartbeatUI', {
+    value: Object.freeze({
+      slugify: slugify,
+      getEffectiveTheme: getEffectiveTheme,
+    }),
+    writable: false,
+    configurable: false,
+    enumerable: false,
+  });
+})();

@@ -1,35 +1,57 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Anmeldung – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>Anmeldung</h1>
+{% extends 'layout/base.html.twig' %}
 
-    {% if error %}
-        <div role="alert">
-            <p>{{ error }}</p>
-        </div>
-    {% endif %}
+{% set show_nav = false %}
 
-    <form method="post" action="/login">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+{% block title %}{{ t('auth.login_title') }} – {{ default_app_name() }}{% endblock %}
 
-        <div>
-            <label for="identifier">Benutzername oder E-Mail-Adresse</label>
-            <input id="identifier" name="identifier" type="text" maxlength="254" autocomplete="username" value="{{ identifier }}" required>
-        </div>
+{% block content %}
+<div class="auth-shell">
+    <div class="auth-header">
+        <span class="brand">
+            <span class="brand__mark">{{ svg_icon('activity', 'sm') }}</span>
+            <span>{{ default_app_name() }}</span>
+        </span>
+        <button
+            type="button"
+            class="btn btn--ghost btn--icon"
+            data-theme-toggle
+            aria-pressed="false"
+            aria-label="{{ t('theme.toggle_label') }}"
+        >
+            <span class="theme-toggle__sun">{{ svg_icon('sun', 'sm') }}</span>
+            <span class="theme-toggle__moon">{{ svg_icon('moon', 'sm') }}</span>
+        </button>
+    </div>
 
-        <div>
-            <label for="password">Passwort</label>
-            <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
-        </div>
+    <section class="card">
+        <h1>{{ t('auth.login_title') }}</h1>
+        <p>{{ t('auth.login_subtitle') }}</p>
 
-        <button type="submit">Weiter</button>
-    </form>
-</main>
-</body>
-</html>
+        {% if error %}
+            <div class="alert alert--danger" role="alert">
+                <div class="alert__body">
+                    <p>{{ error }}</p>
+                </div>
+            </div>
+        {% endif %}
+
+        <form method="post" action="/login" class="form-stack">
+            {{ csrf_input(csrf_token) }}
+
+            <div class="form-group">
+                <label class="form-label" for="identifier">{{ t('auth.identifier_label') }}</label>
+                <input class="form-input" id="identifier" name="identifier" type="text" maxlength="254" autocomplete="username" value="{{ identifier }}" required>
+            </div>
+
+            <div class="form-group">
+                <label class="form-label" for="password">{{ t('auth.password_label') }}</label>
+                <input class="form-input" id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn--primary btn--block">{{ t('auth.login_submit') }}</button>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}

@@ -1,78 +1,105 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Erst-Setup – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>Erst-Setup – Heartbeat Monitoring</h1>
-    <p>Dieser Assistent ist nur einmalig verfügbar, solange noch kein Benutzerkonto existiert. Nach Abschluss wird <code>/setup</code> dauerhaft gesperrt.</p>
+{% extends 'layout/base.html.twig' %}
 
-    <section aria-labelledby="env-heading">
-        <h2 id="env-heading">1. Umgebungsprüfung</h2>
-        <ul>
-            {% for check in checks %}
-                <li>
-                    <strong>{{ check.label }}</strong>:
-                    <span>{{ check.passed ? 'OK' : 'FEHLER' }}</span> –
-                    {{ check.details }}
-                </li>
-            {% endfor %}
-        </ul>
-    </section>
+{% set show_nav = false %}
 
-    {% if errors is not empty %}
-        <section role="alert" aria-labelledby="error-heading">
-            <h2 id="error-heading">Bitte Eingaben korrigieren</h2>
-            <ul>
-                {% for error in errors %}
-                    <li>{{ error }}</li>
+{% block title %}{{ t('setup.title') }} – {{ default_app_name() }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell auth-shell--wide">
+    <div class="auth-header">
+        <span class="brand">
+            <span class="brand__mark">{{ svg_icon('activity', 'sm') }}</span>
+            <span>{{ default_app_name() }}</span>
+        </span>
+        <button
+            type="button"
+            class="btn btn--ghost btn--icon"
+            data-theme-toggle
+            aria-pressed="false"
+            aria-label="{{ t('theme.toggle_label') }}"
+        >
+            <span class="theme-toggle__sun">{{ svg_icon('sun', 'sm') }}</span>
+            <span class="theme-toggle__moon">{{ svg_icon('moon', 'sm') }}</span>
+        </button>
+    </div>
+
+    <div class="card stack stack--lg">
+        <div>
+            <h1>{{ t('setup.heading') }}</h1>
+            <p>Dieser Assistent ist nur einmalig verfügbar, solange noch kein Benutzerkonto existiert. Nach Abschluss wird <code>/setup</code> dauerhaft gesperrt.</p>
+        </div>
+
+        <section aria-labelledby="env-heading">
+            <h2 id="env-heading">{{ t('setup.env_heading') }}</h2>
+            <ul class="check-list">
+                {% for check in checks %}
+                    <li class="check-list__item">
+                        <div>
+                            <strong>{{ check.label }}</strong>
+                            <div class="form-help">{{ check.details }}</div>
+                        </div>
+                        <span class="badge {{ check.passed ? 'badge--up' : 'badge--down' }}">
+                            {{ check.passed ? 'OK' : 'FEHLER' }}
+                        </span>
+                    </li>
                 {% endfor %}
             </ul>
         </section>
-    {% endif %}
 
-    <section aria-labelledby="admin-heading">
-        <h2 id="admin-heading">2. Erstes Administratorkonto erstellen</h2>
-        <form method="post" action="/setup">
-            <input type="hidden" name="_csrf" value="{{ csrf_token }}">
+        {% if errors is not empty %}
+            <section class="alert alert--danger" role="alert" aria-labelledby="error-heading">
+                <div class="alert__body">
+                    <h2 id="error-heading">{{ t('setup.validation_heading') }}</h2>
+                    <ul>
+                        {% for error in errors %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </section>
+        {% endif %}
 
-            <div>
-                <label for="app_name">Anwendungsname</label>
-                <input id="app_name" name="app_name" type="text" maxlength="80" value="{{ form.app_name }}" required>
-                <small>Wird im Dashboard-Titel und in Alarm-E-Mails angezeigt.</small>
-            </div>
+        <section aria-labelledby="admin-heading">
+            <h2 id="admin-heading">{{ t('setup.admin_heading') }}</h2>
+            <form method="post" action="/setup" class="form-stack">
+                {{ csrf_input(csrf_token) }}
 
-            <div>
-                <label for="username">Administrator-Benutzername</label>
-                <input id="username" name="username" type="text" minlength="3" maxlength="50" autocomplete="username" value="{{ form.username }}" required>
-                <small>3–50 Zeichen (a–z, 0–9, Punkt, Unterstrich, Bindestrich). Keine Standardnamen wie root verwenden.</small>
-            </div>
+                <div class="form-group">
+                    <label class="form-label" for="app_name">Anwendungsname</label>
+                    <input class="form-input" id="app_name" name="app_name" type="text" maxlength="80" value="{{ form.app_name }}" required>
+                    <small class="form-help">Wird im Dashboard-Titel und in Alarm-E-Mails angezeigt.</small>
+                </div>
 
-            <div>
-                <label for="email">E-Mail-Adresse</label>
-                <input id="email" name="email" type="email" maxlength="254" autocomplete="email" value="{{ form.email }}" required>
-                <small>Dient als Login-Kennung und für Benachrichtigungen/Fallback-Alarme.</small>
-            </div>
+                <div class="form-group">
+                    <label class="form-label" for="username">Administrator-Benutzername</label>
+                    <input class="form-input" id="username" name="username" type="text" minlength="3" maxlength="50" autocomplete="username" value="{{ form.username }}" required>
+                    <small class="form-help">3–50 Zeichen (a–z, 0–9, Punkt, Unterstrich, Bindestrich). Keine Standardnamen wie root verwenden.</small>
+                </div>
 
-            <div>
-                <label for="password">Passwort</label>
-                <input id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
-                <small>Mindestens 12 Zeichen (empfohlen >= 15 Zeichen, Passwortmanager & Einfügen erlaubt, keine Zeichenzwangsregeln).</small>
-            </div>
+                <div class="form-group">
+                    <label class="form-label" for="email">E-Mail-Adresse</label>
+                    <input class="form-input" id="email" name="email" type="email" maxlength="254" autocomplete="email" value="{{ form.email }}" required>
+                    <small class="form-help">Dient als Login-Kennung und für Benachrichtigungen/Fallback-Alarme.</small>
+                </div>
 
-            <div>
-                <label for="password_confirm">Passwort bestätigen</label>
-                <input id="password_confirm" name="password_confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
-            </div>
+                <div class="form-group">
+                    <label class="form-label" for="password">Passwort</label>
+                    <input class="form-input" id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                    <small class="form-help">Mindestens 12 Zeichen (empfohlen >= 15 Zeichen, Passwortmanager &amp; Einfügen erlaubt, keine Zeichenzwangsregeln).</small>
+                </div>
 
-            <button type="submit" {% if not environment_ok %}disabled{% endif %}>
-                Setup abschließen &amp; Admin anlegen
-            </button>
-        </form>
-    </section>
-</main>
-</body>
-</html>
+                <div class="form-group">
+                    <label class="form-label" for="password_confirm">Passwort bestätigen</label>
+                    <input class="form-input" id="password_confirm" name="password_confirm" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--primary" {% if not environment_ok %}disabled{% endif %}>
+                        Setup abschließen &amp; Admin anlegen
+                    </button>
+                </div>
+            </form>
+        </section>
+    </div>
+</div>
+{% endblock %}

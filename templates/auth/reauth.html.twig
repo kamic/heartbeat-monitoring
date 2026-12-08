@@ -1,39 +1,43 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Identität bestätigen – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>Identität erneut bestätigen</h1>
-    <p>Für diese sicherheitsrelevante Aktion ist eine frische Authentifizierung erforderlich (maximal 10 Minuten alt).</p>
+{% extends 'layout/base.html.twig' %}
 
-    {% if error %}
-        <div role="alert">
-            <p>{{ error }}</p>
-        </div>
-    {% endif %}
+{% set show_nav = false %}
 
-    <form method="post" action="/reauth">
-        <input type="hidden" name="_csrf" value="{{ csrf_token }}">
-        <input type="hidden" name="return" value="{{ return_path }}">
+{% block title %}{{ t('auth.reauth_title') }} – {{ default_app_name() }}{% endblock %}
 
-        <div>
-            <label for="password">Aktuelles Passwort</label>
-            <input id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
-        </div>
+{% block content %}
+<div class="auth-shell">
+    <section class="card">
+        <h1>{{ t('auth.reauth_heading') }}</h1>
+        <p>{{ t('auth.reauth_notice') }}</p>
 
-        {% if totp_enabled %}
-            <div>
-                <label for="code">6-stelliger TOTP-Code</label>
-                <input id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
+        {% if error %}
+            <div class="alert alert--danger" role="alert">
+                <div class="alert__body">
+                    <p>{{ error }}</p>
+                </div>
             </div>
         {% endif %}
 
-        <button type="submit">Bestätigen &amp; fortfahren</button>
-    </form>
-</main>
-</body>
-</html>
+        <form method="post" action="/reauth" class="form-stack">
+            {{ csrf_input(csrf_token) }}
+            <input type="hidden" name="return" value="{{ return_path }}">
+
+            <div class="form-group">
+                <label class="form-label" for="password">{{ t('auth.current_password_label') }}</label>
+                <input class="form-input" id="password" name="password" type="password" maxlength="128" autocomplete="current-password" required>
+            </div>
+
+            {% if totp_enabled %}
+                <div class="form-group">
+                    <label class="form-label" for="code">{{ t('auth.mfa_totp_code_label') }}</label>
+                    <input class="form-input text-mono" id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
+                </div>
+            {% endif %}
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn--primary btn--block">{{ t('auth.reauth_submit') }}</button>
+            </div>
+        </form>
+    </section>
+</div>
+{% endblock %}

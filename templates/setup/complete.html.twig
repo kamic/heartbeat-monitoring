@@ -1,31 +1,55 @@
-<!DOCTYPE html>
-<html lang="de">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Setup abgeschlossen – Heartbeat Monitoring</title>
-</head>
-<body>
-<main>
-    <h1>Erst-Setup erfolgreich abgeschlossen</h1>
-    <p>Das Administratorkonto <strong>{{ admin_username }}</strong> wurde erstellt und der Setup-Assistent dauerhaft gesperrt.</p>
+{% extends 'layout/base.html.twig' %}
 
-    <section aria-labelledby="cron-heading">
-        <h2 id="cron-heading">Einmalige Anzeige: Cron-Bearer-Token (für cron-job.org)</h2>
-        <p>Dieses 256-Bit-Token wird in der Datenbank ausschließlich als Hash gespeichert und nur jetzt einmalig angezeigt. Bitte sicher notieren (jederzeit in den Admin-Einstellungen rotierbar):</p>
-        <dl>
-            <dt>Endpunkt-URL (Methode: POST)</dt>
-            <dd><code>{{ cron_endpoint }}</code></dd>
-            <dt>HTTP-Header</dt>
-            <dd><code>Authorization: Bearer {{ cron_token }}</code></dd>
-        </dl>
-    </section>
+{% set show_nav = false %}
 
-    <section aria-labelledby="next-heading">
-        <h2 id="next-heading">Nächster Schritt: Zwingende 2-Faktor-Authentifizierung (MFA)</h2>
-        <p>Zur Einhaltung von OWASP ASVS Level 2 muss nun mindestens ein zweiter Faktor (TOTP-App oder Passkey) eingerichtet werden.</p>
-        <p><a href="/mfa/setup">Weiter zur MFA-Einrichtung</a></p>
-    </section>
-</main>
-</body>
-</html>
+{% block title %}{{ t('setup.complete_title') }} – {{ default_app_name() }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell auth-shell--wide">
+    <div class="card stack stack--lg">
+        <div>
+            <h1>{{ t('setup.complete_heading') }}</h1>
+            <div class="alert alert--success">
+                <div class="alert__body">
+                    <p>Das Administratorkonto <strong>{{ admin_username }}</strong> wurde erstellt und der Setup-Assistent dauerhaft gesperrt.</p>
+                </div>
+            </div>
+        </div>
+
+        <section aria-labelledby="cron-heading" class="stack stack--sm">
+            <h2 id="cron-heading">{{ t('setup.cron_heading') }}</h2>
+            <p>Dieses 256-Bit-Token wird in der Datenbank ausschließlich als Hash gespeichert und nur jetzt einmalig angezeigt. Bitte sicher notieren (jederzeit in den Admin-Einstellungen rotierbar):</p>
+            <dl class="dl-list">
+                <div>
+                    <dt>Endpunkt-URL (Methode: POST)</dt>
+                    <dd class="code-copy">
+                        <code id="setup-cron-endpoint" class="code-copy__value">{{ cron_endpoint }}</code>
+                        <button type="button" class="btn btn--secondary btn--sm" data-copy-target="setup-cron-endpoint" data-copied-label="{{ t('action.copied') }}">
+                            {{ svg_icon('copy', 'xs') }}
+                            <span data-copy-label>{{ t('action.copy') }}</span>
+                        </button>
+                    </dd>
+                </div>
+                <div>
+                    <dt>HTTP-Header</dt>
+                    <dd class="code-copy">
+                        <code id="setup-cron-header" class="code-copy__value">Authorization: Bearer {{ cron_token }}</code>
+                        <button type="button" class="btn btn--secondary btn--sm" data-copy-target="setup-cron-header" data-copied-label="{{ t('action.copied') }}">
+                            {{ svg_icon('copy', 'xs') }}
+                            <span data-copy-label>{{ t('action.copy') }}</span>
+                        </button>
+                    </dd>
+                </div>
+            </dl>
+        </section>
+
+        <section aria-labelledby="next-heading" class="stack stack--sm">
+            <h2 id="next-heading">{{ t('setup.next_mfa_heading') }}</h2>
+            <p>Zur Einhaltung von OWASP ASVS Level 2 muss nun mindestens ein zweiter Faktor (TOTP-App oder Passkey) eingerichtet werden.</p>
+            <div class="form-actions">
+                <a class="btn btn--primary" href="/mfa/setup">{{ t('setup.next_mfa_link') }}</a>
+            </div>
+        </section>
+    </div>
+</div>
+{% endblock %}
