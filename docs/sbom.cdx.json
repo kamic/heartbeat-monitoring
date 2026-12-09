@@ -1,0 +1,4035 @@
+{
+    "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
+    "bomFormat": "CycloneDX",
+    "specVersion": "1.5",
+    "serialNumber": "urn:uuid:88c92479-d5e7-5754-bc4b-9d46ff25961a",
+    "version": 1,
+    "metadata": {
+        "component": {
+            "type": "application",
+            "bom-ref": "pkg:composer/kamic/heartbeat-monitoring",
+            "group": "kamic",
+            "name": "heartbeat-monitoring",
+            "description": "Gehärtetes zentrales Status-Dashboard & Heartbeat-Monitoring für Shared-Webhosting (PHP 8.5, Slim 4, Doctrine ORM 3, OWASP ASVS 5.0.0 L2)",
+            "licenses": [
+                {
+                    "license": {
+                        "name": "proprietary"
+                    }
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:php-requirement",
+                    "value": "^8.5"
+                },
+                {
+                    "name": "composer:lock-content-hash",
+                    "value": "fc6c56b2d0bd03583af9c3a56158ae3c"
+                }
+            ]
+        },
+        "tools": {
+            "components": [
+                {
+                    "type": "application",
+                    "name": "heartbeat-monitoring-sbom-generator",
+                    "version": "1.0.0"
+                }
+            ]
+        }
+    },
+    "components": [
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/brick/math@1.0.0",
+            "group": "brick",
+            "name": "math",
+            "version": "1.0.0",
+            "scope": "required",
+            "purl": "pkg:composer/brick/math@1.0.0",
+            "description": "Arbitrary-precision arithmetic library",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/brick/math.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/brick/math/zipball/2effe05d2177c451b86c6a073196a4034c02f211"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "brick/math"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "2effe05d2177c451b86c6a073196a4034c02f211"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/chillerlan/php-qrcode@5.0.5",
+            "group": "chillerlan",
+            "name": "php-qrcode",
+            "version": "5.0.5",
+            "scope": "required",
+            "purl": "pkg:composer/chillerlan/php-qrcode@5.0.5",
+            "description": "A QR Code generator and reader with a user-friendly API. PHP 7.4+",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                },
+                {
+                    "license": {
+                        "id": "Apache-2.0"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/chillerlan/php-qrcode.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/chillerlan/php-qrcode/zipball/7b66282572fc14075c0507d74d9837dab25b38d6"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/chillerlan/php-qrcode"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "chillerlan/php-qrcode"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "7b66282572fc14075c0507d74d9837dab25b38d6"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/chillerlan/php-settings-container@3.3.0",
+            "group": "chillerlan",
+            "name": "php-settings-container",
+            "version": "3.3.0",
+            "scope": "required",
+            "purl": "pkg:composer/chillerlan/php-settings-container@3.3.0",
+            "description": "A container class for immutable settings objects. Not a DI container.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/chillerlan/php-settings-container.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/chillerlan/php-settings-container/zipball/a0a487cbf5344f721eb504bf0f59bada40c381b7"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/chillerlan/php-settings-container"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "chillerlan/php-settings-container"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "a0a487cbf5344f721eb504bf0f59bada40c381b7"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/collections@3.1.1",
+            "group": "doctrine",
+            "name": "collections",
+            "version": "3.1.1",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/collections@3.1.1",
+            "description": "PHP Doctrine Collections library that adds additional functionality on top of PHP arrays.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/collections.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/collections/zipball/9cc6668eac8bea1b5f2f3d35e73b0e9370836d0c"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/collections.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/collections"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "9cc6668eac8bea1b5f2f3d35e73b0e9370836d0c"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/dbal@4.6.0",
+            "group": "doctrine",
+            "name": "dbal",
+            "version": "4.6.0",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/dbal@4.6.0",
+            "description": "Powerful PHP database abstraction layer (DBAL) with many features for database schema introspection and management.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/dbal.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/dbal/zipball/1b56fbfb22704712786fea81ff4bb156fcc6427e"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/dbal.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/dbal"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "1b56fbfb22704712786fea81ff4bb156fcc6427e"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/deprecations@1.2.0",
+            "group": "doctrine",
+            "name": "deprecations",
+            "version": "1.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/deprecations@1.2.0",
+            "description": "A small layer on top of trigger_error(E_USER_DEPRECATED) or PSR-3 logging with options to disable all deprecations or selectively for packages.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/deprecations.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/deprecations/zipball/d2e16653a734c8784c1851ad68b02f997b53ca82"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/deprecations"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "d2e16653a734c8784c1851ad68b02f997b53ca82"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/event-manager@2.1.1",
+            "group": "doctrine",
+            "name": "event-manager",
+            "version": "2.1.1",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/event-manager@2.1.1",
+            "description": "The Doctrine Event Manager is a simple PHP event system that was built to be used with the various Doctrine projects.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/event-manager.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/event-manager/zipball/dda33921b198841ca8dbad2eaa5d4d34769d18cf"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/event-manager.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/event-manager"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "dda33921b198841ca8dbad2eaa5d4d34769d18cf"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/inflector@2.1.1",
+            "group": "doctrine",
+            "name": "inflector",
+            "version": "2.1.1",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/inflector@2.1.1",
+            "description": "PHP Doctrine Inflector is a small library that can perform string manipulations with regard to upper/lowercase and singular/plural forms of words.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/inflector.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/inflector/zipball/46351b6812b7b6d52b82c3efa5dfb786a198ec88"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/inflector.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/inflector"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "46351b6812b7b6d52b82c3efa5dfb786a198ec88"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/instantiator@2.2.0",
+            "group": "doctrine",
+            "name": "instantiator",
+            "version": "2.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/instantiator@2.2.0",
+            "description": "A small, lightweight utility to instantiate objects in PHP without invoking their constructors",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/instantiator.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/instantiator/zipball/bf3870fbe25c1b5f4febaf281be76d1e2d86df30"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/instantiator.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/instantiator"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "bf3870fbe25c1b5f4febaf281be76d1e2d86df30"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/lexer@3.0.3",
+            "group": "doctrine",
+            "name": "lexer",
+            "version": "3.0.3",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/lexer@3.0.3",
+            "description": "PHP Doctrine Lexer parser library that can be used in Top-Down, Recursive Descent Parsers.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/lexer.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/lexer/zipball/71d305eaa6480d3d3460c7d053d1da7749fa9cca"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/lexer.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/lexer"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "71d305eaa6480d3d3460c7d053d1da7749fa9cca"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/migrations@3.10.0",
+            "group": "doctrine",
+            "name": "migrations",
+            "version": "3.10.0",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/migrations@3.10.0",
+            "description": "PHP Doctrine Migrations project offer additional functionality on top of the database abstraction layer (DBAL) for versioning your database schema and easily deploying changes to it. It is a very easy to use and a powerful tool.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/migrations.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/migrations/zipball/46f6d36c55f0ae64da7e47f7bd49396b5f3cd5ae"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/migrations.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/migrations"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "46f6d36c55f0ae64da7e47f7bd49396b5f3cd5ae"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/orm@3.8.0",
+            "group": "doctrine",
+            "name": "orm",
+            "version": "3.8.0",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/orm@3.8.0",
+            "description": "Object-Relational-Mapper for PHP",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/orm.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/orm/zipball/243f25157055d553da52d7c4bbe73c4623dadc61"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/orm.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/orm"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "243f25157055d553da52d7c4bbe73c4623dadc61"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/doctrine/persistence@4.2.1",
+            "group": "doctrine",
+            "name": "persistence",
+            "version": "4.2.1",
+            "scope": "required",
+            "purl": "pkg:composer/doctrine/persistence@4.2.1",
+            "description": "The Doctrine Persistence project is a set of shared interfaces and functionality that the different Doctrine object mappers share.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/doctrine/persistence.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/doctrine/persistence/zipball/d8293831c5b99449b2f63eb1e1bbdc202118daa6"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.doctrine-project.org/projects/persistence.html"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "doctrine/persistence"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "d8293831c5b99449b2f63eb1e1bbdc202118daa6"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/dragonmantank/cron-expression@v3.6.1",
+            "group": "dragonmantank",
+            "name": "cron-expression",
+            "version": "v3.6.1",
+            "scope": "required",
+            "purl": "pkg:composer/dragonmantank/cron-expression@v3.6.1",
+            "description": "CRON for PHP: Calculate the next or previous run date and determine if a CRON expression is due",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/dragonmantank/cron-expression.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/dragonmantank/cron-expression/zipball/4189372ffeff09bf14f731f67a9de90c7b413ebe"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "dragonmantank/cron-expression"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "4189372ffeff09bf14f731f67a9de90c7b413ebe"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/egulias/email-validator@4.0.5",
+            "group": "egulias",
+            "name": "email-validator",
+            "version": "4.0.5",
+            "scope": "required",
+            "purl": "pkg:composer/egulias/email-validator@4.0.5",
+            "description": "A library for validating emails against several RFCs",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/egulias/EmailValidator.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/egulias/EmailValidator/zipball/9bef884e12278a7b89b64adbfb9379c021d3c102"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/egulias/EmailValidator"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "egulias/email-validator"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "9bef884e12278a7b89b64adbfb9379c021d3c102"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/fig/http-message-util@1.1.5",
+            "group": "fig",
+            "name": "http-message-util",
+            "version": "1.1.5",
+            "scope": "required",
+            "purl": "pkg:composer/fig/http-message-util@1.1.5",
+            "description": "Utility classes and constants for use with PSR-7 (psr/http-message)",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/http-message-util.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/http-message-util/zipball/9d94dc0154230ac39e5bf89398b324a86f63f765"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "fig/http-message-util"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "9d94dc0154230ac39e5bf89398b324a86f63f765"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/laravel/serializable-closure@v2.2.0",
+            "group": "laravel",
+            "name": "serializable-closure",
+            "version": "v2.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/laravel/serializable-closure@v2.2.0",
+            "description": "Laravel Serializable Closure provides an easy and secure way to serialize closures in PHP.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/laravel/serializable-closure.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/laravel/serializable-closure/zipball/2bfb44e8af009b553ed2c060c94b0bc3c67b4769"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "laravel/serializable-closure"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "2bfb44e8af009b553ed2c060c94b0bc3c67b4769"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/monolog/monolog@3.13.0",
+            "group": "monolog",
+            "name": "monolog",
+            "version": "3.13.0",
+            "scope": "required",
+            "purl": "pkg:composer/monolog/monolog@3.13.0",
+            "description": "Sends your logs to files, sockets, inboxes, databases and various web services",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/Seldaek/monolog.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/Seldaek/monolog/zipball/1f5f55bb4a9a230ff6d8a4ceccea31d10b0142ac"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/Seldaek/monolog"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "monolog/monolog"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "1f5f55bb4a9a230ff6d8a4ceccea31d10b0142ac"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/nikic/fast-route@1.4.0",
+            "group": "nikic",
+            "name": "fast-route",
+            "version": "1.4.0",
+            "scope": "required",
+            "purl": "pkg:composer/nikic/fast-route@1.4.0",
+            "description": "Fast request router for PHP",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "BSD-3-Clause"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/nikic/FastRoute.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/nikic/FastRoute/zipball/e3febd71f3b51ff318f696a37d96e82ce6eaa8de"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "nikic/fast-route"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "e3febd71f3b51ff318f696a37d96e82ce6eaa8de"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/paragonie/constant_time_encoding@v3.1.5",
+            "group": "paragonie",
+            "name": "constant_time_encoding",
+            "version": "v3.1.5",
+            "scope": "required",
+            "purl": "pkg:composer/paragonie/constant_time_encoding@v3.1.5",
+            "description": "Constant-time Implementations of RFC 4648 Encoding (Base-64, Base-32, Base-16)",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/paragonie/constant_time_encoding.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/paragonie/constant_time_encoding/zipball/ceed38ba49d98b85808edfc4f04750ff61eb9739"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "paragonie/constant_time_encoding"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "ceed38ba49d98b85808edfc4f04750ff61eb9739"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/php-di/invoker@2.3.7",
+            "group": "php-di",
+            "name": "invoker",
+            "version": "2.3.7",
+            "scope": "required",
+            "purl": "pkg:composer/php-di/invoker@2.3.7",
+            "description": "Generic and extensible callable invoker",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/PHP-DI/Invoker.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/PHP-DI/Invoker/zipball/3c1ddfdef181431fbc4be83378f6d036d59e81e1"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/PHP-DI/Invoker"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "php-di/invoker"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "3c1ddfdef181431fbc4be83378f6d036d59e81e1"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/php-di/php-di@7.1.1",
+            "group": "php-di",
+            "name": "php-di",
+            "version": "7.1.1",
+            "scope": "required",
+            "purl": "pkg:composer/php-di/php-di@7.1.1",
+            "description": "The dependency injection container for humans",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/PHP-DI/PHP-DI.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/PHP-DI/PHP-DI/zipball/f88054cc052e40dbe7b383c8817c19442d480352"
+                },
+                {
+                    "type": "website",
+                    "url": "https://php-di.org/"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "php-di/php-di"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "f88054cc052e40dbe7b383c8817c19442d480352"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/phpdocumentor/reflection-common@2.2.1",
+            "group": "phpdocumentor",
+            "name": "reflection-common",
+            "version": "2.2.1",
+            "scope": "required",
+            "purl": "pkg:composer/phpdocumentor/reflection-common@2.2.1",
+            "description": "Common reflection classes used by phpdocumentor to reflect the code structure",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/phpDocumentor/ReflectionCommon.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/phpDocumentor/ReflectionCommon/zipball/ee15a5a2022c8383906b225055e9496a6a5e6e3b"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.phpdoc.org"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "phpdocumentor/reflection-common"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "ee15a5a2022c8383906b225055e9496a6a5e6e3b"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/phpdocumentor/reflection-docblock@6.0.3",
+            "group": "phpdocumentor",
+            "name": "reflection-docblock",
+            "version": "6.0.3",
+            "scope": "required",
+            "purl": "pkg:composer/phpdocumentor/reflection-docblock@6.0.3",
+            "description": "With this component, a library can provide support for annotations via DocBlocks or otherwise retrieve information that is embedded in a DocBlock.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/phpDocumentor/ReflectionDocBlock.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/phpDocumentor/ReflectionDocBlock/zipball/7bae67520aa9f5ecc506d646810bd40d9da54582"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "phpdocumentor/reflection-docblock"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "7bae67520aa9f5ecc506d646810bd40d9da54582"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/phpdocumentor/type-resolver@2.1.0",
+            "group": "phpdocumentor",
+            "name": "type-resolver",
+            "version": "2.1.0",
+            "scope": "required",
+            "purl": "pkg:composer/phpdocumentor/type-resolver@2.1.0",
+            "description": "A PSR-5 based resolver of Class names, Types and Structural Element Names",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/phpDocumentor/TypeResolver.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/phpDocumentor/TypeResolver/zipball/dbe2133bb23e2e33a6834f4ed417f24a1b167769"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "phpdocumentor/type-resolver"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "dbe2133bb23e2e33a6834f4ed417f24a1b167769"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/phpstan/phpdoc-parser@2.6.1",
+            "group": "phpstan",
+            "name": "phpdoc-parser",
+            "version": "2.6.1",
+            "scope": "required",
+            "purl": "pkg:composer/phpstan/phpdoc-parser@2.6.1",
+            "description": "PHPDoc parser with support for nullable, intersection and generic types",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/phpstan/phpdoc-parser.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/phpstan/phpdoc-parser/zipball/1bc0488cf416c438c4b2194bebf57840f16c1eb6"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "phpstan/phpdoc-parser"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "1bc0488cf416c438c4b2194bebf57840f16c1eb6"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/cache@3.0.0",
+            "group": "psr",
+            "name": "cache",
+            "version": "3.0.0",
+            "scope": "required",
+            "purl": "pkg:composer/psr/cache@3.0.0",
+            "description": "Common interface for caching libraries",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/cache.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/cache/zipball/aa5030cfa5405eccfdcb1083ce040c2cb8d253bf"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/cache"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "aa5030cfa5405eccfdcb1083ce040c2cb8d253bf"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/clock@1.0.0",
+            "group": "psr",
+            "name": "clock",
+            "version": "1.0.0",
+            "scope": "required",
+            "purl": "pkg:composer/psr/clock@1.0.0",
+            "description": "Common interface for reading the clock.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/clock.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/clock/zipball/e41a24703d4560fd0acb709162f73b8adfc3aa0d"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/php-fig/clock"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/clock"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "e41a24703d4560fd0acb709162f73b8adfc3aa0d"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/container@2.0.2",
+            "group": "psr",
+            "name": "container",
+            "version": "2.0.2",
+            "scope": "required",
+            "purl": "pkg:composer/psr/container@2.0.2",
+            "description": "Common Container Interface (PHP FIG PSR-11)",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/container.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/container/zipball/c71ecc56dfe541dbd90c5360474fbc405f8d5963"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/php-fig/container"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/container"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "c71ecc56dfe541dbd90c5360474fbc405f8d5963"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/event-dispatcher@1.0.0",
+            "group": "psr",
+            "name": "event-dispatcher",
+            "version": "1.0.0",
+            "scope": "required",
+            "purl": "pkg:composer/psr/event-dispatcher@1.0.0",
+            "description": "Standard interfaces for event handling.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/event-dispatcher.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/event-dispatcher/zipball/dbefd12671e8a14ec7f180cab83036ed26714bb0"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/event-dispatcher"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "dbefd12671e8a14ec7f180cab83036ed26714bb0"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/http-factory@1.1.0",
+            "group": "psr",
+            "name": "http-factory",
+            "version": "1.1.0",
+            "scope": "required",
+            "purl": "pkg:composer/psr/http-factory@1.1.0",
+            "description": "PSR-17: Common interfaces for PSR-7 HTTP message factories",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/http-factory.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/http-factory/zipball/2b4765fddfe3b508ac62f829e852b1501d3f6e8a"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/http-factory"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "2b4765fddfe3b508ac62f829e852b1501d3f6e8a"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/http-message@2.0",
+            "group": "psr",
+            "name": "http-message",
+            "version": "2.0",
+            "scope": "required",
+            "purl": "pkg:composer/psr/http-message@2.0",
+            "description": "Common interface for HTTP messages",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/http-message.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/http-message/zipball/402d35bcb92c70c026d1a6a9883f06b2ead23d71"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/php-fig/http-message"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/http-message"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "402d35bcb92c70c026d1a6a9883f06b2ead23d71"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/http-server-handler@1.0.2",
+            "group": "psr",
+            "name": "http-server-handler",
+            "version": "1.0.2",
+            "scope": "required",
+            "purl": "pkg:composer/psr/http-server-handler@1.0.2",
+            "description": "Common interface for HTTP server-side request handler",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/http-server-handler.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/http-server-handler/zipball/84c4fb66179be4caaf8e97bd239203245302e7d4"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/http-server-handler"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "84c4fb66179be4caaf8e97bd239203245302e7d4"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/http-server-middleware@1.0.2",
+            "group": "psr",
+            "name": "http-server-middleware",
+            "version": "1.0.2",
+            "scope": "required",
+            "purl": "pkg:composer/psr/http-server-middleware@1.0.2",
+            "description": "Common interface for HTTP server-side middleware",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/http-server-middleware.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/http-server-middleware/zipball/c1481f747daaa6a0782775cd6a8c26a1bf4a3829"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/http-server-middleware"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "c1481f747daaa6a0782775cd6a8c26a1bf4a3829"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/psr/log@3.0.2",
+            "group": "psr",
+            "name": "log",
+            "version": "3.0.2",
+            "scope": "required",
+            "purl": "pkg:composer/psr/log@3.0.2",
+            "description": "Common interface for logging libraries",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/php-fig/log.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/php-fig/log/zipball/f16e1d5863e37f8d8c2a01719f5b34baa2b714d3"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/php-fig/log"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "psr/log"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "f16e1d5863e37f8d8c2a01719f5b34baa2b714d3"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/ralouphie/getallheaders@3.0.3",
+            "group": "ralouphie",
+            "name": "getallheaders",
+            "version": "3.0.3",
+            "scope": "required",
+            "purl": "pkg:composer/ralouphie/getallheaders@3.0.3",
+            "description": "A polyfill for getallheaders.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/ralouphie/getallheaders.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/ralouphie/getallheaders/zipball/120b605dfeb996808c31b6477290a714d356e822"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "ralouphie/getallheaders"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "120b605dfeb996808c31b6477290a714d356e822"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/slim/psr7@1.8.2",
+            "group": "slim",
+            "name": "psr7",
+            "version": "1.8.2",
+            "scope": "required",
+            "purl": "pkg:composer/slim/psr7@1.8.2",
+            "description": "Strict PSR-7 implementation",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/slimphp/Slim-Psr7.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/slimphp/Slim-Psr7/zipball/4c28cf03bed613b450c0dbf2be2969cc9cb04a08"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.slimframework.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "slim/psr7"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "4c28cf03bed613b450c0dbf2be2969cc9cb04a08"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/slim/slim@4.16.1",
+            "group": "slim",
+            "name": "slim",
+            "version": "4.16.1",
+            "scope": "required",
+            "purl": "pkg:composer/slim/slim@4.16.1",
+            "description": "Slim is a PHP micro framework that helps you quickly write simple yet powerful web applications and APIs",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/slimphp/Slim.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/slimphp/Slim/zipball/a5deedcc6f62536ea7d0e4a0eca4311e3065091d"
+                },
+                {
+                    "type": "website",
+                    "url": "https://www.slimframework.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "slim/slim"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "a5deedcc6f62536ea7d0e4a0eca4311e3065091d"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/spomky-labs/aes-key-wrap@v7.0.1",
+            "group": "spomky-labs",
+            "name": "aes-key-wrap",
+            "version": "v7.0.1",
+            "scope": "required",
+            "purl": "pkg:composer/spomky-labs/aes-key-wrap@v7.0.1",
+            "description": "AES Key Wrap for PHP.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/Spomky-Labs/aes-key-wrap.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/Spomky-Labs/aes-key-wrap/zipball/08a83f62d311ab348f137cad30a893d5cbe58580"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/Spomky-Labs/aes-key-wrap"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "spomky-labs/aes-key-wrap"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "08a83f62d311ab348f137cad30a893d5cbe58580"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/spomky-labs/cbor-php@3.5.0",
+            "group": "spomky-labs",
+            "name": "cbor-php",
+            "version": "3.5.0",
+            "scope": "required",
+            "purl": "pkg:composer/spomky-labs/cbor-php@3.5.0",
+            "description": "CBOR Encoder/Decoder for PHP",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/Spomky-Labs/cbor-php.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/Spomky-Labs/cbor-php/zipball/bd9637e9dc31115c1616a419582425864a12e630"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "spomky-labs/cbor-php"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "bd9637e9dc31115c1616a419582425864a12e630"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/spomky-labs/otphp@11.6.0",
+            "group": "spomky-labs",
+            "name": "otphp",
+            "version": "11.6.0",
+            "scope": "required",
+            "purl": "pkg:composer/spomky-labs/otphp@11.6.0",
+            "description": "A PHP library for generating one time passwords according to RFC 4226 (HOTP Algorithm) and the RFC 6238 (TOTP Algorithm) and compatible with Google Authenticator",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/Spomky-Labs/otphp.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/Spomky-Labs/otphp/zipball/890d7d0110131899f1bf1c14663b9095d9c032e7"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/Spomky-Labs/otphp"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "spomky-labs/otphp"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "890d7d0110131899f1bf1c14663b9095d9c032e7"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/spomky-labs/pki-framework@1.6.4",
+            "group": "spomky-labs",
+            "name": "pki-framework",
+            "version": "1.6.4",
+            "scope": "required",
+            "purl": "pkg:composer/spomky-labs/pki-framework@1.6.4",
+            "description": "A PHP framework for managing Public Key Infrastructures. It comprises X.509 public key certificates, attribute certificates, certification requests and certification path validation.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/Spomky-Labs/pki-framework.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/Spomky-Labs/pki-framework/zipball/7768557b0dfce77f4be5fa45085fedf195b3b589"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/spomky-labs/pki-framework"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "spomky-labs/pki-framework"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "7768557b0dfce77f4be5fa45085fedf195b3b589"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/cache-contracts@v3.8.1",
+            "group": "symfony",
+            "name": "cache-contracts",
+            "version": "v3.8.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/cache-contracts@v3.8.1",
+            "description": "Generic abstractions related to caching",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/cache-contracts.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/cache-contracts/zipball/af26a91232085b7edd4e04be62f75e7c25159ece"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/cache-contracts"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "af26a91232085b7edd4e04be62f75e7c25159ece"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/cache@v8.2.0",
+            "group": "symfony",
+            "name": "cache",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/cache@v8.2.0",
+            "description": "Provides extended PSR-6, PSR-16 (and tags) implementations",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/cache.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/cache/zipball/b11f6d367bf69cd717f7a9ad276ce732820d24a6"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/cache"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "b11f6d367bf69cd717f7a9ad276ce732820d24a6"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/clock@v8.2.0",
+            "group": "symfony",
+            "name": "clock",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/clock@v8.2.0",
+            "description": "Decouples applications from the system clock",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/clock.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/clock/zipball/7e6b34563da2870b8041066a12f21e2f69101458"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/clock"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "7e6b34563da2870b8041066a12f21e2f69101458"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/console@v8.2.0",
+            "group": "symfony",
+            "name": "console",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/console@v8.2.0",
+            "description": "Eases the creation of beautiful and testable command line interfaces",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/console.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/console/zipball/ea1860277087a43c75a02591d71a5a217682f494"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/console"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "ea1860277087a43c75a02591d71a5a217682f494"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+            "group": "symfony",
+            "name": "deprecation-contracts",
+            "version": "v3.8.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+            "description": "A generic function and convention to trigger deprecation notices",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/deprecation-contracts.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/deprecation-contracts/zipball/feb1edf4e546af3b85c5caebe8359a20db230ca3"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/deprecation-contracts"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "feb1edf4e546af3b85c5caebe8359a20db230ca3"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/event-dispatcher-contracts@v3.8.1",
+            "group": "symfony",
+            "name": "event-dispatcher-contracts",
+            "version": "v3.8.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/event-dispatcher-contracts@v3.8.1",
+            "description": "Generic abstractions related to dispatching event",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/event-dispatcher-contracts.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/event-dispatcher-contracts/zipball/658e29751424da3ef4758c60f769e59d1b2981eb"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/event-dispatcher-contracts"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "658e29751424da3ef4758c60f769e59d1b2981eb"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/event-dispatcher@v8.2.0",
+            "group": "symfony",
+            "name": "event-dispatcher",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/event-dispatcher@v8.2.0",
+            "description": "Provides tools that allow your application components to communicate with each other by dispatching events and listening to them",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/event-dispatcher.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/event-dispatcher/zipball/b18c4241475a44e262ceee9066eac8927324a64c"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/event-dispatcher"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "b18c4241475a44e262ceee9066eac8927324a64c"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/mailer@v8.2.0",
+            "group": "symfony",
+            "name": "mailer",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/mailer@v8.2.0",
+            "description": "Helps sending emails",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/mailer.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/mailer/zipball/b328a1749e4842ff2ded121aee5dcc45e5df80b7"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/mailer"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "b328a1749e4842ff2ded121aee5dcc45e5df80b7"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/mime@v8.2.0",
+            "group": "symfony",
+            "name": "mime",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/mime@v8.2.0",
+            "description": "Allows manipulating MIME messages",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/mime.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/mime/zipball/e25af849162db5d5a8cfc54f26c9294546ddef50"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/mime"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "e25af849162db5d5a8cfc54f26c9294546ddef50"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-ctype@v1.37.0",
+            "group": "symfony",
+            "name": "polyfill-ctype",
+            "version": "v1.37.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-ctype@v1.37.0",
+            "description": "Symfony polyfill for ctype functions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-ctype.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-ctype/zipball/141046a8f9477948ff284fa65be2095baafb94f2"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-ctype"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "141046a8f9477948ff284fa65be2095baafb94f2"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-deepclone@v1.44.1",
+            "group": "symfony",
+            "name": "polyfill-deepclone",
+            "version": "v1.44.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-deepclone@v1.44.1",
+            "description": "Symfony polyfill for the deepclone extension",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-deepclone.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-deepclone/zipball/cd7a13b7105f67b3a4c72fc1ba7809053804353a"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-deepclone"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "cd7a13b7105f67b3a4c72fc1ba7809053804353a"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-intl-grapheme@v1.44.1",
+            "group": "symfony",
+            "name": "polyfill-intl-grapheme",
+            "version": "v1.44.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-intl-grapheme@v1.44.1",
+            "description": "Symfony polyfill for intl's grapheme_* functions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-intl-grapheme.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-intl-grapheme/zipball/68f4e4ee12c3f5195dc32ba01e9a2fb56c998ea9"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-intl-grapheme"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "68f4e4ee12c3f5195dc32ba01e9a2fb56c998ea9"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-intl-idn@v1.43.0",
+            "group": "symfony",
+            "name": "polyfill-intl-idn",
+            "version": "v1.43.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-intl-idn@v1.43.0",
+            "description": "Symfony polyfill for intl's idn_to_ascii and idn_to_utf8 functions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-intl-idn.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-intl-idn/zipball/533d68cf99c8f8ee2e8893c59ed59192e92cfd74"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-intl-idn"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "533d68cf99c8f8ee2e8893c59ed59192e92cfd74"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-intl-normalizer@v1.43.0",
+            "group": "symfony",
+            "name": "polyfill-intl-normalizer",
+            "version": "v1.43.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-intl-normalizer@v1.43.0",
+            "description": "Symfony polyfill for intl's Normalizer class and related functions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-intl-normalizer.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-intl-normalizer/zipball/ebd57ccc7edb93d632e184efbe7693d2517bab3b"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-intl-normalizer"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "ebd57ccc7edb93d632e184efbe7693d2517bab3b"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-mbstring@v1.44.1",
+            "group": "symfony",
+            "name": "polyfill-mbstring",
+            "version": "v1.44.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-mbstring@v1.44.1",
+            "description": "Symfony polyfill for the Mbstring extension",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-mbstring.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-mbstring/zipball/405fab322b57b5de45db8af1b1ef00d2190c8637"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-mbstring"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "405fab322b57b5de45db8af1b1ef00d2190c8637"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-php81@v1.38.1",
+            "group": "symfony",
+            "name": "polyfill-php81",
+            "version": "v1.38.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-php81@v1.38.1",
+            "description": "Symfony polyfill backporting some PHP 8.1+ features to lower PHP versions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-php81.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-php81/zipball/6bfb9c766cacffbc8e118cb87217d08ed84e5cd7"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-php81"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "6bfb9c766cacffbc8e118cb87217d08ed84e5cd7"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-php85@v1.44.0",
+            "group": "symfony",
+            "name": "polyfill-php85",
+            "version": "v1.44.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-php85@v1.44.0",
+            "description": "Symfony polyfill backporting some PHP 8.5+ features to lower PHP versions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-php85.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-php85/zipball/94c794cb5ba51784bc259f11e9f128593297d8dc"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-php85"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "94c794cb5ba51784bc259f11e9f128593297d8dc"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/polyfill-php86@v1.44.1",
+            "group": "symfony",
+            "name": "polyfill-php86",
+            "version": "v1.44.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/polyfill-php86@v1.44.1",
+            "description": "Symfony polyfill backporting some PHP 8.6+ features to lower PHP versions",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/polyfill-php86.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/polyfill-php86/zipball/f21550b79a9ab7aafc90c05837329890eed078af"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/polyfill-php86"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "f21550b79a9ab7aafc90c05837329890eed078af"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/property-access@v8.2.0",
+            "group": "symfony",
+            "name": "property-access",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/property-access@v8.2.0",
+            "description": "Provides functions to read and write from/to an object or array using a simple string notation",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/property-access.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/property-access/zipball/ef39edef17b04c451ef16d3c384b055a540c544d"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/property-access"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "ef39edef17b04c451ef16d3c384b055a540c544d"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/property-info@v8.2.0",
+            "group": "symfony",
+            "name": "property-info",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/property-info@v8.2.0",
+            "description": "Extracts information about PHP class' properties using metadata of popular sources",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/property-info.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/property-info/zipball/b9383c59655b11ce74c656580470a386ffb36a8f"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/property-info"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "b9383c59655b11ce74c656580470a386ffb36a8f"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/serializer@v8.2.0",
+            "group": "symfony",
+            "name": "serializer",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/serializer@v8.2.0",
+            "description": "Handles serializing and deserializing data structures, including object graphs, into array structures or other formats like XML and JSON.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/serializer.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/serializer/zipball/1f4e3b5cde126e0c542bbead01fcfe4611a693cb"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/serializer"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "1f4e3b5cde126e0c542bbead01fcfe4611a693cb"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/service-contracts@v3.8.1",
+            "group": "symfony",
+            "name": "service-contracts",
+            "version": "v3.8.1",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/service-contracts@v3.8.1",
+            "description": "Generic abstractions related to writing services",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/service-contracts.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/service-contracts/zipball/052852a96fd5e5ebdb617dba22031e41a3300fb5"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/service-contracts"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "052852a96fd5e5ebdb617dba22031e41a3300fb5"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/stopwatch@v8.2.0",
+            "group": "symfony",
+            "name": "stopwatch",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/stopwatch@v8.2.0",
+            "description": "Provides a way to profile code",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/stopwatch.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/stopwatch/zipball/b9fd34eddfe49284ff011f1d1b8a64e2fc50fe3e"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/stopwatch"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "b9fd34eddfe49284ff011f1d1b8a64e2fc50fe3e"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/string@v8.2.0",
+            "group": "symfony",
+            "name": "string",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/string@v8.2.0",
+            "description": "Provides an object-oriented API to strings and deals with bytes, UTF-8 code points and grapheme clusters in a unified way",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/string.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/string/zipball/24a5a339853a0742edfc8a456d55e3314d489555"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/string"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "24a5a339853a0742edfc8a456d55e3314d489555"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/type-info@v8.2.0",
+            "group": "symfony",
+            "name": "type-info",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/type-info@v8.2.0",
+            "description": "Extracts PHP types information.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/type-info.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/type-info/zipball/5c580dedcbcd312b8544af28f0a6bb7cf375d4fc"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/type-info"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "5c580dedcbcd312b8544af28f0a6bb7cf375d4fc"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/uid@v8.2.0",
+            "group": "symfony",
+            "name": "uid",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/uid@v8.2.0",
+            "description": "Provides an object-oriented API to generate and represent UIDs",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/uid.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/uid/zipball/99e23541e3c9f3ef266be02ff7556671bbdd4544"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/uid"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "99e23541e3c9f3ef266be02ff7556671bbdd4544"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/symfony/var-exporter@v8.2.0",
+            "group": "symfony",
+            "name": "var-exporter",
+            "version": "v8.2.0",
+            "scope": "required",
+            "purl": "pkg:composer/symfony/var-exporter@v8.2.0",
+            "description": "Provides tools to export, instantiate, hydrate, clone and lazy-load PHP objects",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/symfony/var-exporter.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/symfony/var-exporter/zipball/928c131f248af2221532d33c389d06b4575e9b38"
+                },
+                {
+                    "type": "website",
+                    "url": "https://symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "symfony/var-exporter"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "928c131f248af2221532d33c389d06b4575e9b38"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/twig/twig@v3.31.1",
+            "group": "twig",
+            "name": "twig",
+            "version": "v3.31.1",
+            "scope": "required",
+            "purl": "pkg:composer/twig/twig@v3.31.1",
+            "description": "Twig, the flexible, fast, and secure template language for PHP",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "BSD-3-Clause"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/twigphp/Twig.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132"
+                },
+                {
+                    "type": "website",
+                    "url": "https://twig.symfony.com"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "twig/twig"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/web-auth/cose-lib@4.9.0",
+            "group": "web-auth",
+            "name": "cose-lib",
+            "version": "4.9.0",
+            "scope": "required",
+            "purl": "pkg:composer/web-auth/cose-lib@4.9.0",
+            "description": "CBOR Object Signing and Encryption (COSE) For PHP",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/web-auth/cose-lib.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/web-auth/cose-lib/zipball/76d4ab4aa298ce6257a270c004cf4052813e4977"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/web-auth"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "web-auth/cose-lib"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "76d4ab4aa298ce6257a270c004cf4052813e4977"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/web-auth/webauthn-lib@5.3.18",
+            "group": "web-auth",
+            "name": "webauthn-lib",
+            "version": "5.3.18",
+            "scope": "required",
+            "purl": "pkg:composer/web-auth/webauthn-lib@5.3.18",
+            "description": "FIDO2/Webauthn Support For PHP",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/web-auth/webauthn-lib.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/web-auth/webauthn-lib/zipball/5fb645912480c0bb4d33b4c3fe5895dc97f83237"
+                },
+                {
+                    "type": "website",
+                    "url": "https://github.com/web-auth"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "web-auth/webauthn-lib"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "direct"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "5fb645912480c0bb4d33b4c3fe5895dc97f83237"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        },
+        {
+            "type": "library",
+            "bom-ref": "pkg:composer/webmozart/assert@2.5.1",
+            "group": "webmozart",
+            "name": "assert",
+            "version": "2.5.1",
+            "scope": "required",
+            "purl": "pkg:composer/webmozart/assert@2.5.1",
+            "description": "Assertions to validate method input/output with nice error messages.",
+            "licenses": [
+                {
+                    "license": {
+                        "id": "MIT"
+                    }
+                }
+            ],
+            "externalReferences": [
+                {
+                    "type": "vcs",
+                    "url": "https://github.com/webmozarts/assert.git"
+                },
+                {
+                    "type": "distribution",
+                    "url": "https://api.github.com/repos/webmozarts/assert/zipball/e578132c01bd0c64108386ab20d8217cd175ddec"
+                }
+            ],
+            "properties": [
+                {
+                    "name": "composer:package-name",
+                    "value": "webmozart/assert"
+                },
+                {
+                    "name": "composer:dependency-type",
+                    "value": "transitive"
+                },
+                {
+                    "name": "composer:source-reference",
+                    "value": "e578132c01bd0c64108386ab20d8217cd175ddec"
+                },
+                {
+                    "name": "composer:repository",
+                    "value": "https://packagist.org/downloads/"
+                }
+            ]
+        }
+    ],
+    "dependencies": [
+        {
+            "ref": "pkg:composer/kamic/heartbeat-monitoring",
+            "dependsOn": [
+                "pkg:composer/chillerlan/php-qrcode@5.0.5",
+                "pkg:composer/doctrine/dbal@4.6.0",
+                "pkg:composer/doctrine/migrations@3.10.0",
+                "pkg:composer/doctrine/orm@3.8.0",
+                "pkg:composer/dragonmantank/cron-expression@v3.6.1",
+                "pkg:composer/monolog/monolog@3.13.0",
+                "pkg:composer/php-di/php-di@7.1.1",
+                "pkg:composer/slim/psr7@1.8.2",
+                "pkg:composer/slim/slim@4.16.1",
+                "pkg:composer/spomky-labs/otphp@11.6.0",
+                "pkg:composer/symfony/cache@v8.2.0",
+                "pkg:composer/symfony/mailer@v8.2.0",
+                "pkg:composer/twig/twig@v3.31.1",
+                "pkg:composer/web-auth/webauthn-lib@5.3.18"
+            ]
+        },
+        {
+            "ref": "pkg:composer/brick/math@1.0.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/chillerlan/php-qrcode@5.0.5",
+            "dependsOn": [
+                "pkg:composer/chillerlan/php-settings-container@3.3.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/chillerlan/php-settings-container@3.3.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/doctrine/collections@3.1.1",
+            "dependsOn": [
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/symfony/polyfill-php86@v1.44.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/doctrine/dbal@4.6.0",
+            "dependsOn": [
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/psr/cache@3.0.0",
+                "pkg:composer/psr/log@3.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/doctrine/deprecations@1.2.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/doctrine/event-manager@2.1.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/doctrine/inflector@2.1.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/doctrine/instantiator@2.2.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/doctrine/lexer@3.0.3",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/doctrine/migrations@3.10.0",
+            "dependsOn": [
+                "pkg:composer/doctrine/dbal@4.6.0",
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/doctrine/event-manager@2.1.1",
+                "pkg:composer/psr/log@3.0.2",
+                "pkg:composer/symfony/console@v8.2.0",
+                "pkg:composer/symfony/stopwatch@v8.2.0",
+                "pkg:composer/symfony/var-exporter@v8.2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/doctrine/orm@3.8.0",
+            "dependsOn": [
+                "pkg:composer/doctrine/collections@3.1.1",
+                "pkg:composer/doctrine/dbal@4.6.0",
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/doctrine/event-manager@2.1.1",
+                "pkg:composer/doctrine/inflector@2.1.1",
+                "pkg:composer/doctrine/instantiator@2.2.0",
+                "pkg:composer/doctrine/lexer@3.0.3",
+                "pkg:composer/doctrine/persistence@4.2.1",
+                "pkg:composer/psr/cache@3.0.0",
+                "pkg:composer/symfony/console@v8.2.0",
+                "pkg:composer/symfony/polyfill-php86@v1.44.1",
+                "pkg:composer/symfony/var-exporter@v8.2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/doctrine/persistence@4.2.1",
+            "dependsOn": [
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/doctrine/event-manager@2.1.1",
+                "pkg:composer/psr/cache@3.0.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/dragonmantank/cron-expression@v3.6.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/egulias/email-validator@4.0.5",
+            "dependsOn": [
+                "pkg:composer/doctrine/lexer@3.0.3",
+                "pkg:composer/symfony/polyfill-intl-idn@v1.43.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/fig/http-message-util@1.1.5",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/laravel/serializable-closure@v2.2.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/monolog/monolog@3.13.0",
+            "dependsOn": [
+                "pkg:composer/psr/log@3.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/nikic/fast-route@1.4.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/paragonie/constant_time_encoding@v3.1.5",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/php-di/invoker@2.3.7",
+            "dependsOn": [
+                "pkg:composer/psr/container@2.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/php-di/php-di@7.1.1",
+            "dependsOn": [
+                "pkg:composer/laravel/serializable-closure@v2.2.0",
+                "pkg:composer/php-di/invoker@2.3.7",
+                "pkg:composer/psr/container@2.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/phpdocumentor/reflection-common@2.2.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/phpdocumentor/reflection-docblock@6.0.3",
+            "dependsOn": [
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/phpdocumentor/reflection-common@2.2.1",
+                "pkg:composer/phpdocumentor/type-resolver@2.1.0",
+                "pkg:composer/phpstan/phpdoc-parser@2.6.1",
+                "pkg:composer/webmozart/assert@2.5.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/phpdocumentor/type-resolver@2.1.0",
+            "dependsOn": [
+                "pkg:composer/doctrine/deprecations@1.2.0",
+                "pkg:composer/phpdocumentor/reflection-common@2.2.1",
+                "pkg:composer/phpstan/phpdoc-parser@2.6.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/phpstan/phpdoc-parser@2.6.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/psr/cache@3.0.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/psr/clock@1.0.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/psr/container@2.0.2",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/psr/event-dispatcher@1.0.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/psr/http-factory@1.1.0",
+            "dependsOn": [
+                "pkg:composer/psr/http-message@2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/psr/http-message@2.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/psr/http-server-handler@1.0.2",
+            "dependsOn": [
+                "pkg:composer/psr/http-message@2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/psr/http-server-middleware@1.0.2",
+            "dependsOn": [
+                "pkg:composer/psr/http-message@2.0",
+                "pkg:composer/psr/http-server-handler@1.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/psr/log@3.0.2",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/ralouphie/getallheaders@3.0.3",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/slim/psr7@1.8.2",
+            "dependsOn": [
+                "pkg:composer/fig/http-message-util@1.1.5",
+                "pkg:composer/psr/http-factory@1.1.0",
+                "pkg:composer/psr/http-message@2.0",
+                "pkg:composer/ralouphie/getallheaders@3.0.3"
+            ]
+        },
+        {
+            "ref": "pkg:composer/slim/slim@4.16.1",
+            "dependsOn": [
+                "pkg:composer/nikic/fast-route@1.4.0",
+                "pkg:composer/psr/container@2.0.2",
+                "pkg:composer/psr/http-factory@1.1.0",
+                "pkg:composer/psr/http-message@2.0",
+                "pkg:composer/psr/http-server-handler@1.0.2",
+                "pkg:composer/psr/http-server-middleware@1.0.2",
+                "pkg:composer/psr/log@3.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/spomky-labs/aes-key-wrap@v7.0.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/spomky-labs/cbor-php@3.5.0",
+            "dependsOn": [
+                "pkg:composer/brick/math@1.0.0",
+                "pkg:composer/symfony/polyfill-php81@v1.38.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/spomky-labs/otphp@11.6.0",
+            "dependsOn": [
+                "pkg:composer/paragonie/constant_time_encoding@v3.1.5",
+                "pkg:composer/psr/clock@1.0.0",
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/spomky-labs/pki-framework@1.6.4",
+            "dependsOn": [
+                "pkg:composer/brick/math@1.0.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/cache@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/psr/cache@3.0.0",
+                "pkg:composer/psr/log@3.0.2",
+                "pkg:composer/symfony/cache-contracts@v3.8.1",
+                "pkg:composer/symfony/service-contracts@v3.8.1",
+                "pkg:composer/symfony/var-exporter@v8.2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/cache-contracts@v3.8.1",
+            "dependsOn": [
+                "pkg:composer/psr/cache@3.0.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/clock@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/psr/clock@1.0.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/console@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/polyfill-mbstring@v1.44.1",
+                "pkg:composer/symfony/polyfill-php85@v1.44.0",
+                "pkg:composer/symfony/service-contracts@v3.8.1",
+                "pkg:composer/symfony/string@v8.2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/event-dispatcher@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/event-dispatcher-contracts@v3.8.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/event-dispatcher-contracts@v3.8.1",
+            "dependsOn": [
+                "pkg:composer/psr/event-dispatcher@1.0.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/mailer@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/egulias/email-validator@4.0.5",
+                "pkg:composer/psr/event-dispatcher@1.0.0",
+                "pkg:composer/psr/log@3.0.2",
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/event-dispatcher@v8.2.0",
+                "pkg:composer/symfony/mime@v8.2.0",
+                "pkg:composer/symfony/service-contracts@v3.8.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/mime@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/polyfill-intl-idn@v1.43.0",
+                "pkg:composer/symfony/polyfill-mbstring@v1.44.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-ctype@v1.37.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-deepclone@v1.44.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-intl-grapheme@v1.44.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-intl-idn@v1.43.0",
+            "dependsOn": [
+                "pkg:composer/symfony/polyfill-intl-normalizer@v1.43.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-intl-normalizer@v1.43.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-mbstring@v1.44.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-php81@v1.38.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-php85@v1.44.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/polyfill-php86@v1.44.1",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/property-access@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/property-info@v8.2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/property-info@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/string@v8.2.0",
+                "pkg:composer/symfony/type-info@v8.2.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/serializer@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/polyfill-ctype@v1.37.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/service-contracts@v3.8.1",
+            "dependsOn": [
+                "pkg:composer/psr/container@2.0.2",
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/stopwatch@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/service-contracts@v3.8.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/string@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/polyfill-ctype@v1.37.0",
+                "pkg:composer/symfony/polyfill-intl-grapheme@v1.44.1",
+                "pkg:composer/symfony/polyfill-intl-normalizer@v1.43.0",
+                "pkg:composer/symfony/polyfill-mbstring@v1.44.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/type-info@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/psr/container@2.0.2"
+            ]
+        },
+        {
+            "ref": "pkg:composer/symfony/uid@v8.2.0",
+            "dependsOn": []
+        },
+        {
+            "ref": "pkg:composer/symfony/var-exporter@v8.2.0",
+            "dependsOn": [
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/polyfill-deepclone@v1.44.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/twig/twig@v3.31.1",
+            "dependsOn": [
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/polyfill-ctype@v1.37.0",
+                "pkg:composer/symfony/polyfill-mbstring@v1.44.1"
+            ]
+        },
+        {
+            "ref": "pkg:composer/web-auth/cose-lib@4.9.0",
+            "dependsOn": [
+                "pkg:composer/brick/math@1.0.0",
+                "pkg:composer/spomky-labs/aes-key-wrap@v7.0.1",
+                "pkg:composer/spomky-labs/pki-framework@1.6.4"
+            ]
+        },
+        {
+            "ref": "pkg:composer/web-auth/webauthn-lib@5.3.18",
+            "dependsOn": [
+                "pkg:composer/paragonie/constant_time_encoding@v3.1.5",
+                "pkg:composer/phpdocumentor/reflection-docblock@6.0.3",
+                "pkg:composer/psr/clock@1.0.0",
+                "pkg:composer/psr/event-dispatcher@1.0.0",
+                "pkg:composer/psr/log@3.0.2",
+                "pkg:composer/spomky-labs/cbor-php@3.5.0",
+                "pkg:composer/spomky-labs/pki-framework@1.6.4",
+                "pkg:composer/symfony/clock@v8.2.0",
+                "pkg:composer/symfony/deprecation-contracts@v3.8.1",
+                "pkg:composer/symfony/property-access@v8.2.0",
+                "pkg:composer/symfony/property-info@v8.2.0",
+                "pkg:composer/symfony/serializer@v8.2.0",
+                "pkg:composer/symfony/uid@v8.2.0",
+                "pkg:composer/web-auth/cose-lib@4.9.0"
+            ]
+        },
+        {
+            "ref": "pkg:composer/webmozart/assert@2.5.1",
+            "dependsOn": []
+        }
+    ]
+}

@@ -344,10 +344,9 @@ final class NativeTlsImapClient implements ImapClientInterface
 
     private function writeRaw(string $data): void
     {
-        $this->assertConnected();
-        assert(is_resource($this->socket));
+        $socket = $this->requireSocket();
 
-        $written = @fwrite($this->socket, $data);
+        $written = @fwrite($socket, $data);
         if ($written === false || $written < strlen($data)) {
             throw new ImapClientException('Fehler beim Schreiben auf den IMAP-Socket.');
         }
@@ -355,14 +354,13 @@ final class NativeTlsImapClient implements ImapClientInterface
 
     private function readLine(): string
     {
-        $this->assertConnected();
+        $socket = $this->requireSocket();
         $this->assertWithinDeadline();
         $this->applyRemainingSocketTimeout();
-        assert(is_resource($this->socket));
 
-        $line = @fgets($this->socket, 8192);
+        $line = @fgets($socket, 8192);
         if ($line === false) {
-            $meta = stream_get_meta_data($this->socket);
+            $meta = stream_get_meta_data($socket);
             if ($meta['timed_out']) {
                 throw new ImapClientException('IMAP-Lese-Timeout erreicht.', isTimeout: true);
             }
@@ -375,8 +373,7 @@ final class NativeTlsImapClient implements ImapClientInterface
 
     private function readExactBytes(int $length): string
     {
-        $this->assertConnected();
-        assert(is_resource($this->socket));
+        $socket = $this->requireSocket();
 
         $buffer = '';
         while (strlen($buffer) < $length) {
@@ -386,9 +383,9 @@ final class NativeTlsImapClient implements ImapClientInterface
             if ($remaining < 1) {
                 break;
             }
-            $chunk = @fread($this->socket, $remaining);
+            $chunk = @fread($socket, $remaining);
             if ($chunk === false || $chunk === '') {
-                $meta = stream_get_meta_data($this->socket);
+                $meta = stream_get_meta_data($socket);
                 if ($meta['timed_out']) {
                     throw new ImapClientException('IMAP-Lese-Timeout beim Abrufen des Nachrichteninhalts.', isTimeout: true);
                 }
@@ -399,6 +396,18 @@ final class NativeTlsImapClient implements ImapClientInterface
         }
 
         return $buffer;
+    }
+
+    /**
+     * @return resource
+     */
+    private function requireSocket()
+    {
+        if (!is_resource($this->socket)) {
+            throw new ImapClientException('Keine aktive IMAP-Verbindung.');
+        }
+
+        return $this->socket;
     }
 
     private function assertConnected(): void

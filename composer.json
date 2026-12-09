@@ -49,6 +49,7 @@
     "scripts": {
         "test": "phpunit",
         "analyse": "phpstan analyse --memory-limit=512M",
+        "sbom": "php bin/generate-sbom",
         "check": [
             "@analyse",
             "@test"

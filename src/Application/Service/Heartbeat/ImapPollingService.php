@@ -89,7 +89,13 @@ final readonly class ImapPollingService
         }
 
         $config = $configResult['config'];
-        assert($config instanceof ImapConnectionConfig);
+        if (!$config instanceof ImapConnectionConfig) {
+            return new ImapPollResult(
+                status: ImapPollResult::STATUS_ERROR,
+                durationMs: $this->elapsedMs($startedAt),
+                errorMessage: 'IMAP-Konfiguration konnte nicht geladen werden.',
+            );
+        }
 
         $utcNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
             ->setTimezone(new DateTimeZone('UTC'));

@@ -1,0 +1,18 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+use App\Application\Service\System\SbomGenerator;
+
+require dirname(__DIR__) . '/vendor/autoload.php';
+
+$projectRoot = dirname(__DIR__);
+$outputPath = isset($argv[1]) && $argv[1] !== ''
+    ? $argv[1]
+    : $projectRoot . '/docs/sbom.cdx.json';
+
+$generator = new SbomGenerator();
+$generator->writeToFile($projectRoot, $outputPath);
+
+fwrite(STDOUT, "CycloneDX 1.5 SBOM erfolgreich erzeugt: {$outputPath}\n");
