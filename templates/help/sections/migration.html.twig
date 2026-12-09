@@ -1,0 +1,137 @@
+<section class="card stack stack--md">
+    <h2 class="card__title">1. Migration von healthchecks.io (Drop-in-kompatibel)</h2>
+    <p>
+        Der Healthchecks.io-Adapter bildet die etablierten Ping-Pfade, Signale, Exit-Codes, Laufzeitmessungen und Filter-Regeln
+        von <strong>healthchecks.io</strong> kompatibel ab. Bestehende Cronjobs, NAS-Skripte und Server-Wrapper müssen lediglich auf die
+        neue Ping-Subdomain umgestellt werden.
+    </p>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Signal / Funktion</th>
+                    <th>URL-Muster</th>
+                    <th>Verhalten</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>Erfolg (UUID)</td>
+                    <td class="text-mono">{{ section.urls.hc_uuid }}</td>
+                    <td>Markiert das Gerät als <code>UP</code> (GET, POST oder HEAD ohne Body).</td>
+                </tr>
+                <tr>
+                    <td>Erfolg (Standort-Slug)</td>
+                    <td class="text-mono">{{ section.urls.hc_slug }}</td>
+                    <td>Adressiert per 128-Bit-Standort-Ping-Key und eindeutigem Auto-Slug.</td>
+                </tr>
+                <tr>
+                    <td>Start-Signal</td>
+                    <td class="text-mono">{{ section.urls.hc_uuid_start }}</td>
+                    <td>Setzt Status auf <code>Läuft</code> und speichert den Startzeitpunkt für die Laufzeitmessung.</td>
+                </tr>
+                <tr>
+                    <td>Fehler-Signal</td>
+                    <td class="text-mono">{{ section.urls.hc_uuid_fail }}</td>
+                    <td>Meldet sofort einen Ausfall (<code>DOWN</code>) inklusive optionalem Log-Auszug im POST-Body.</td>
+                </tr>
+                <tr>
+                    <td>Log-Eintrag</td>
+                    <td class="text-mono">{{ section.urls.hc_uuid_log }}</td>
+                    <td>Protokolliert eine Diagnosemeldung ohne den aktuellen Gerätestatus zu verändern.</td>
+                </tr>
+                <tr>
+                    <td>Exit-Code (0–255)</td>
+                    <td class="text-mono">{{ section.urls.hc_uuid_exit }}</td>
+                    <td><code>0</code> wird als Erfolg (<code>UP</code>), jeder Wert <code>1..255</code> als Ausfall (<code>DOWN</code>) gewertet.</td>
+                </tr>
+                <tr>
+                    <td>Laufzeit (<code>?rid=</code>)</td>
+                    <td class="text-mono">?rid=&lt;RUN_ID&gt;</td>
+                    <td>Verknüpft <code>/start</code> und Abschluss-Ping zur genauen Dauer in Millisekunden.</td>
+                </tr>
+                <tr>
+                    <td>Optional: Bearer-Header</td>
+                    <td class="text-mono">{{ section.urls.hc_bearer }}</td>
+                    <td>Alternativ ohne Token in der URL: <code>Authorization: Bearer &lt;DEVICE_UUID&gt;</code> (ASVS V14.2.1).</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.hc_basic} %}
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.hc_wrapper} %}
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">2. Migration von Uptime Kuma (Push-Monitore)</h2>
+    <p>
+        Bestehende Uptime-Kuma-Push-Skripte können direkt weiterverwendet werden. Der Endpunkt akzeptiert <code>GET</code> und <code>POST</code>,
+        antwortet im Erfolgsfall exakt mit <code>{"ok":true}</code> und speichert einen übergebenen <code>ping</code>-Wert automatisch als
+        numerische Metrik <code>ping_ms</code> (inklusive Verlaufsdiagramm und optionaler Schwellwertregeln).
+    </p>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Parameter</th>
+                    <th>Werte</th>
+                    <th>Wirkung</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="text-mono">status</td>
+                    <td class="text-mono">up | down</td>
+                    <td><code>up</code> (Standard bei leerem Wert) meldet Erfolg, <code>down</code> meldet sofort einen Ausfall.</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">msg</td>
+                    <td>Freitext (optional)</td>
+                    <td>Wird als Log-Auszug in der Ping-Historie gespeichert (und gegen konfigurierte Keyword-Filter geprüft).</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">ping</td>
+                    <td>Zahl &ge; 0 in ms (oder leer)</td>
+                    <td>Wird als Metrik <code>ping_ms</code> und Laufzeit <code>duration_ms</code> gespeichert. Leeres <code>ping=</code> wird sauber akzeptiert.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.uptime_kuma} %}
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">3. Generischer Webhook (Synology, TrueNAS, Proxmox, Home Assistant)</h2>
+    <p>
+        Für Geräte mit festen Webhook-Vorlagen steht <code>{{ section.urls.webhook_url }}</code> (bzw. <code>{{ section.urls.webhook_bearer }}</code> mit Bearer-Header)
+        bereit. Akzeptiert werden ausschließlich <code>application/json</code>, <code>application/x-www-form-urlencoded</code> und <code>text/plain</code>
+        (XML wird aus Sicherheitsgründen mit <code>415</code> abgelehnt). Optionale Felder wie <code>status</code>, <code>subject</code>/<code>title</code> und
+        <code>metrics</code> werden automatisch ausgewertet und durch die Geräte-Filterregeln geprüft.
+    </p>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.webhook} %}
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">4. Empfohlener Migrationsablauf (2–4 Wochen Parallelbetrieb)</h2>
+    <ol class="help-steps">
+        <li>Standorte anlegen und Geräte mit identischen Zeitplänen, Karenzzeiten (Grace Time) und Filterregeln anlegen.</li>
+        <li>Im Konto persönliche Alarmierungskanäle (z. B. Pushover/ntfy + E-Mail-Fallback) einrichten und per <strong>Test senden</strong> prüfen.</li>
+        <li>Bestehende Backup-/Server-Skripte zunächst so erweitern, dass sie <strong>sowohl</strong> an den alten Dienst (z. B. healthchecks.io) als auch an die neue Instanz pingen.</li>
+        <li>2 bis 4 Wochen lang alle geplanten Läufe, Warnungen, Ruhezeiten und den Outbound-Watchdog beobachten.</li>
+        <li>Erst nach stabilem Parallelbetrieb die alten Ping-Ziele entfernen – alternativ einen einzelnen Watchdog-Check beim Altdienst behalten, der diese Instanz selbst überwacht.</li>
+    </ol>
+
+    {% if section.isAdmin %}
+        <div class="form-actions">
+            <a class="btn btn--secondary btn--sm" href="/admin/settings">
+                {{ svg_icon('settings', 'xs') }}
+                <span>Aktivierte Endpunkte in den Einstellungen prüfen</span>
+            </a>
+        </div>
+    {% endif %}
+</section>

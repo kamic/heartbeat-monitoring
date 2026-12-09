@@ -1,0 +1,42 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('help.not_found_title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-header__title cluster">
+            {{ svg_icon('help-circle', 'md') }}
+            <span>{{ t('help.not_found_heading') }}</span>
+        </h1>
+        <p class="page-header__subtitle">{{ t('help.not_found_hint') }}</p>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn btn--primary" href="/help">
+            {{ svg_icon('arrow-left', 'xs') }}
+            <span>{{ t('help.overview_link') }}</span>
+        </a>
+    </div>
+</div>
+
+<section class="section-block" aria-label="{{ t('help.topics_nav_label') }}">
+    <div class="card-grid">
+        {% for topic in overview.topics %}
+            <article class="card help-topic-card">
+                <div class="stack stack--sm">
+                    <div class="cluster">
+                        <span class="help-topic-card__icon">{{ svg_icon(topic.icon, 'sm') }}</span>
+                        <h2 class="card__title">{{ topic.title }}</h2>
+                    </div>
+                    <p class="text-muted">{{ topic.summary }}</p>
+                </div>
+                <div class="form-actions">
+                    <a class="btn btn--secondary btn--sm" href="/help/{{ topic.slug }}">
+                        <span>{{ t('help.open_guide') }}</span>
+                    </a>
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+</section>
+{% endblock %}

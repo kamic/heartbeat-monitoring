@@ -42,6 +42,7 @@ use App\Application\Service\Device\SlugGenerator;
 use App\Application\Service\Filter\PingFilterService;
 use App\Application\Service\Heartbeat\HeartbeatIngestionService;
 use App\Application\Service\Heartbeat\ImapPollingService;
+use App\Application\Service\Help\HelpDocumentationService;
 use App\Application\Service\Location\LocationService;
 use App\Application\Service\Metric\MetricRuleService;
 use App\Application\Service\Notification\NotificationChannelService;
@@ -69,6 +70,7 @@ use App\Http\Controller\CronController;
 use App\Http\Controller\DashboardController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
+use App\Http\Controller\HelpController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\MetricRuleController;
 use App\Http\Controller\NotificationChannelController;
@@ -518,6 +520,24 @@ final class ContainerFactory
                 TwigEnvironment $twig,
             ): DashboardController => new DashboardController(
                 $dashboardService,
+                $twig,
+            ),
+
+            HelpDocumentationService::class => static fn (
+                BootstrapConfig $cfg,
+                SettingsService $settingsService,
+                HeartbeatAdapterRegistry $adapterRegistry,
+            ): HelpDocumentationService => new HelpDocumentationService(
+                $cfg,
+                $settingsService,
+                $adapterRegistry,
+            ),
+
+            HelpController::class => static fn (
+                HelpDocumentationService $helpService,
+                TwigEnvironment $twig,
+            ): HelpController => new HelpController(
+                $helpService,
                 $twig,
             ),
 

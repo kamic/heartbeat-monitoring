@@ -1,0 +1,90 @@
+<section class="card stack stack--md">
+    <h2 class="card__title">Zwingende Multi-Faktor-Authentifizierung (OWASP ASVS 5.0.0 Level 2)</h2>
+    <p>
+        Dieses Dashboard ist strikt privat und erzwingt für jedes Benutzerkonto (<code>Administrator</code> und <code>Betrachter</code>)
+        mindestens einen starken zweiten Faktor. Neue Konten werden beim ersten Login automatisch zur MFA-Einrichtung geführt.
+    </p>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Anmelde-Verfahren</th>
+                    <th>Eigenschaften</th>
+                    <th>Empfehlung</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Passkey / WebAuthn (passwortlos)</strong></td>
+                    <td>FIDO2 Discoverable Credential mit verpflichtender Benutzerverifikation (Biometrie / Geräte-PIN, <code>userVerification = required</code>), phishingsicher an die UI-Domain gebunden.</td>
+                    <td><span class="badge badge--up">Primär empfohlen</span> (z. B. YubiKey, Touch ID, Face ID, Windows Hello, Bitwarden).</td>
+                </tr>
+                <tr>
+                    <td><strong>Passwort + Authenticator-App (TOTP)</strong></td>
+                    <td>Argon2id-Passwort (12–128 Zeichen) + 6-stelliger RFC-6238-Code alle 30 Sekunden. Jeder Code ist exakt einmal nutzbar (Replay-Schutz).</td>
+                    <td>Ideal als zweiter unabhängiger Backup-Faktor (z. B. Aegis, 2FAS, Bitwarden).</td>
+                </tr>
+                <tr>
+                    <td><strong>Passwort + Passkey (2. Faktor)</strong></td>
+                    <td>Klassischer Passwort-Login bestätigt durch einen registrierten FIDO2-Sicherheitsschlüssel.</td>
+                    <td>Nützlich auf Geräten ohne Autofill für Discoverable Passkeys.</td>
+                </tr>
+                <tr>
+                    <td><strong>Einmal-Recovery-Codes</strong></td>
+                    <td>10 zufällige Codes (<code>XXXXX-XXXXX</code>), ausschließlich mit Argon2id gehasht gespeichert. Jeder Code wird nach einmaliger Nutzung sofort entwertet.</td>
+                    <td>Nur für den Notfall bei Verlust der Authenticator-App oder des Passkeys.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Best Practices für Passkeys, TOTP &amp; Sitzungen</h2>
+    <ul class="help-list">
+        <li><strong>Mindestens zwei Faktoren hinterlegen:</strong> Registriere idealerweise zwei getrennte Passkeys (z. B. Laptop + Smartphone oder Hardware-Key) oder kombiniere Passkey und TOTP.</li>
+        <li><strong>Schutz vor Aussperrung:</strong> Das System verhindert automatisch das Löschen des letzten aktiven MFA-Faktors.</li>
+        <li><strong>Frische Re-Authentifizierung:</strong> Kritische Änderungen (Passwort, E-Mail, TOTP deaktivieren, Passkey löschen, Sitzungen widerrufen{% if section.isAdmin %}, Cron-Token rotieren, globales Session-Ende{% endif %}) erfordern eine maximal <strong>{{ section.limits.reauth_window_minutes }} Minuten</strong> alte Identitätsbestätigung.</li>
+        <li><strong>Gehärtete Sitzungen:</strong> Sessions laufen nach <strong>{{ section.limits.session_idle_minutes }} Minuten Inaktivität</strong> bzw. spätestens nach <strong>{{ section.limits.session_absolute_hours }} Stunden</strong> ab. Pro Konto sind maximal <strong>{{ section.limits.session_max_concurrent }} parallele Sitzungen</strong> aktiv (eine weitere beendet automatisch die älteste).</li>
+        <li><strong>Eigene Sitzungen verwalten:</strong> Unter <a href="/account">Konto &amp; Kanäle</a> siehst du alle angemeldeten Browser und kannst fremde oder alte Sitzungen sofort beenden.</li>
+    </ul>
+
+    <div class="form-actions">
+        <a class="btn btn--primary btn--sm" href="/account">
+            {{ svg_icon('shield', 'xs') }}
+            <span>Passkeys, TOTP &amp; aktive Sitzungen verwalten</span>
+        </a>
+    </div>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Notfall-Recovery bei Geräte- oder Authenticator-Verlust</h2>
+
+    <h3>Fall A: Smartphone / Passkey verloren, aber Recovery-Codes vorhanden</h3>
+    <ol class="help-steps">
+        <li>Öffne die Anmeldung unter <code>{{ section.urls.ui_login }}</code> und melde dich mit Benutzername/E-Mail und deinem Passwort an.</li>
+        <li>Gib im 2FA-Schritt einen unbenutzten <strong>Einmal-Recovery-Code</strong> (Format <code>XXXXX-XXXXX</code>) ein.</li>
+        <li>Wechsle sofort zu <a href="/account">Konto &amp; Kanäle</a>, beende unter <strong>Eigene aktive Sitzungen</strong> alle Sitzungen des verlorenen Geräts und entferne den verlorenen Passkey.</li>
+        <li>Registriere umgehend einen neuen Passkey oder richte TOTP neu ein und verwahre die neu erzeugten Recovery-Codes sicher offline (z. B. im Passwortmanager oder als Ausdruck im Tresor).</li>
+    </ol>
+
+    <h3>Fall B: Alle MFA-Faktoren und Recovery-Codes verloren</h3>
+    <ol class="help-steps">
+        <li>Kontaktiere einen Administrator dieser Instanz über einen unabhängigen, verifizierten Kanal.</li>
+        <li>Der Administrator widerruft zunächst alle aktiven Sitzungen des betroffenen Kontos, deaktiviert ggf. das alte Konto und legt ein neues Konto mit zwingendem MFA-Onboarding an.</li>
+        <li>Für den Totalverlust des einzigen Admin-Zugangs empfiehlt sich ein verschlüsseltes Komplett-Backup bzw. ein zweites, sicher verwahrtes Admin-Notfallkonto mit eigenem Hardware-Key.</li>
+    </ol>
+
+    {% if section.isAdmin %}
+        <div class="alert alert--warning" role="note">
+            <div class="alert__body">
+                <p>
+                    <strong>Admin-Notfallfunktion:</strong> Bei Verdacht auf Konto- oder Session-Kompromittierung kannst du unter
+                    <a href="/admin/users">Benutzerverwaltung</a> einzelne Benutzer sofort deaktivieren oder sämtliche aktiven Sitzungen
+                    aller Benutzer global widerrufen.
+                </p>
+            </div>
+        </div>
+    {% endif %}
+</section>

@@ -1,0 +1,21 @@
+<div class="help-code-block">
+    <div class="help-code-block__header">
+        <span class="help-code-block__title">
+            <span>{{ snippet.title }}</span>
+            <span class="badge badge--neutral">{{ snippet.language }}</span>
+        </span>
+        <button
+            type="button"
+            class="btn btn--secondary btn--sm"
+            data-copy-target="{{ snippet.id }}"
+            data-copied-label="{{ t('action.copied') }}"
+        >
+            {{ svg_icon('copy', 'xs') }}
+            <span data-copy-label>{{ t('action.copy') }}</span>
+        </button>
+    </div>
+    {% if snippet.description %}
+        <p class="help-code-block__desc">{{ snippet.description }}</p>
+    {% endif %}
+    <pre class="help-code-block__pre"><code id="{{ snippet.id }}">{{ snippet.code }}</code></pre>
+</div>

@@ -1,0 +1,83 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ section.topic.title }} – {{ t('help.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <nav class="breadcrumb" aria-label="Breadcrumb">
+            <a href="/help">{{ t('help.title') }}</a>
+            <span aria-hidden="true">/</span>
+            <span>{{ section.topic.shortTitle }}</span>
+        </nav>
+        <h1 class="page-header__title cluster">
+            {{ svg_icon(section.topic.icon, 'md') }}
+            <span>{{ section.topic.title }}</span>
+        </h1>
+        <p class="page-header__subtitle">{{ section.topic.summary }}</p>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn btn--secondary" href="/help">
+            {{ svg_icon('arrow-left', 'xs') }}
+            <span>{{ t('help.overview_link') }}</span>
+        </a>
+    </div>
+</div>
+
+<div class="help-layout">
+    <aside class="help-sidebar">
+        <nav class="card stack stack--sm" aria-label="{{ t('help.topics_nav_label') }}">
+            <h2 class="card__title">{{ t('help.topics_nav_label') }}</h2>
+            <ul class="help-nav__list">
+                {% for item in section.topics %}
+                    <li>
+                        <a
+                            class="help-nav__link"
+                            href="/help/{{ item.slug }}"
+                            {% if item.slug == section.topic.slug %}aria-current="page"{% endif %}
+                        >
+                            {{ svg_icon(item.icon, 'xs') }}
+                            <span>{{ item.shortTitle }}</span>
+                        </a>
+                    </li>
+                {% endfor %}
+            </ul>
+        </nav>
+    </aside>
+
+    <article class="help-article">
+        <div class="alert alert--info" role="note">
+            <div class="alert__body">
+                <p>{{ t('help.placeholder_notice') }}</p>
+            </div>
+        </div>
+
+        {% if section.topic.slug == 'cron-job' %}
+            {% include 'help/sections/cron_job.html.twig' %}
+        {% elseif section.topic.slug == 'migration' %}
+            {% include 'help/sections/migration.html.twig' %}
+        {% elseif section.topic.slug == 'custom-api' %}
+            {% include 'help/sections/custom_api.html.twig' %}
+        {% elseif section.topic.slug == 'email-heartbeats' %}
+            {% include 'help/sections/email_heartbeats.html.twig' %}
+        {% elseif section.topic.slug == 'security-mfa' %}
+            {% include 'help/sections/security_mfa.html.twig' %}
+        {% endif %}
+
+        <nav class="help-pagination" aria-label="{{ t('help.topics_nav_label') }}">
+            {% if section.previousTopic is not null %}
+                <a class="help-pagination__link" href="/help/{{ section.previousTopic.slug }}">
+                    <span class="help-pagination__eyebrow">{{ t('help.prev_topic') }}</span>
+                    <span class="help-pagination__title">{{ section.previousTopic.title }}</span>
+                </a>
+            {% endif %}
+            {% if section.nextTopic is not null %}
+                <a class="help-pagination__link help-pagination__link--next" href="/help/{{ section.nextTopic.slug }}">
+                    <span class="help-pagination__eyebrow">{{ t('help.next_topic') }}</span>
+                    <span class="help-pagination__title">{{ section.nextTopic.title }}</span>
+                </a>
+            {% endif %}
+        </nav>
+    </article>
+</div>
+{% endblock %}

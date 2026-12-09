@@ -12,6 +12,7 @@ use App\Http\Controller\CronController;
 use App\Http\Controller\DashboardController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
+use App\Http\Controller\HelpController;
 use App\Http\Controller\LocationController;
 use App\Http\Controller\MetricRuleController;
 use App\Http\Controller\NotificationChannelController;
@@ -171,6 +172,10 @@ return static function (App $app): void {
             // Zeitplan- & Cron-Vorschau / Cheatsheet (T3.2 / T6.4)
             $auth->get('/schedule/cheatsheet', [ScheduleController::class, 'cheatsheet']);
             $auth->post('/schedule/preview', [ScheduleController::class, 'previewCron']);
+
+            // Integrierte Hilfeseiten (T6.6, ASVS V1.2.1 / V13.4.5: ausschließlich eingeloggt auf UI-Subdomain)
+            $auth->get('/help', [HelpController::class, 'index']);
+            $auth->get('/help/{section:[a-z0-9-]+}', [HelpController::class, 'showSection']);
 
             // Administrative Benutzer- & Session-Verwaltung (T2.6)
             $auth->group('/admin', function (RouteCollectorProxy $admin): void {

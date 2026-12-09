@@ -1,0 +1,117 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('help.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <div>
+        <h1 class="page-header__title cluster">
+            {{ svg_icon('help-circle', 'md') }}
+            <span>{{ t('help.heading') }}</span>
+        </h1>
+        <p class="page-header__subtitle">{{ t('help.subtitle') }}</p>
+    </div>
+    <div class="page-header__actions">
+        <a class="btn btn--secondary" href="/account">
+            {{ svg_icon('shield', 'xs') }}
+            <span>{{ t('help.account_mfa_link') }}</span>
+        </a>
+        {% if overview.isAdmin %}
+            <a class="btn btn--primary" href="/admin/settings">
+                {{ svg_icon('settings', 'xs') }}
+                <span>{{ t('nav.admin_settings') }}</span>
+            </a>
+        {% endif %}
+    </div>
+</div>
+
+<div class="alert alert--info" role="note">
+    <div class="alert__body">
+        <p>{{ t('help.placeholder_notice') }}</p>
+    </div>
+</div>
+
+<section class="section-block" aria-label="{{ t('help.topics_nav_label') }}">
+    <div class="card-grid">
+        {% for topic in overview.topics %}
+            <article class="card help-topic-card">
+                <div class="stack stack--sm">
+                    <div class="cluster">
+                        <span class="help-topic-card__icon">{{ svg_icon(topic.icon, 'sm') }}</span>
+                        <h2 class="card__title">{{ topic.title }}</h2>
+                    </div>
+                    <p class="text-muted">{{ topic.summary }}</p>
+                </div>
+                <div class="form-actions">
+                    <a class="btn btn--secondary btn--sm" href="/help/{{ topic.slug }}">
+                        <span>{{ t('help.open_guide') }}</span>
+                    </a>
+                </div>
+            </article>
+        {% endfor %}
+    </div>
+</section>
+
+<section class="section-block" aria-label="{{ t('help.instance_info_heading') }}">
+    <div class="card stack stack--md">
+        <div class="card__header">
+            <h2 class="card__title cluster">
+                {{ svg_icon('server', 'sm') }}
+                <span>{{ t('help.instance_info_heading') }}</span>
+            </h2>
+        </div>
+
+        <dl class="meta-list">
+            <div>
+                <dt>{{ t('help.ping_base_label') }}</dt>
+                <dd class="secret-copy-row">
+                    <code id="help-overview-ping-base">{{ overview.pingBaseUrl }}</code>
+                    <button
+                        type="button"
+                        class="btn btn--secondary btn--sm"
+                        data-copy-target="help-overview-ping-base"
+                        data-copied-label="{{ t('action.copied') }}"
+                    >
+                        {{ svg_icon('copy', 'xs') }}
+                        <span data-copy-label>{{ t('action.copy') }}</span>
+                    </button>
+                </dd>
+            </div>
+            <div>
+                <dt>{{ t('help.ui_base_label') }}</dt>
+                <dd><code>{{ overview.uiBaseUrl }}</code></dd>
+            </div>
+            <div>
+                <dt>{{ t('help.host_mode_label') }}</dt>
+                <dd>
+                    {% if overview.singleHostMode %}
+                        <span class="badge badge--warning">{{ t('help.host_mode_single') }}</span>
+                    {% else %}
+                        <span class="badge badge--up">{{ t('help.host_mode_split') }}</span>
+                    {% endif %}
+                </dd>
+            </div>
+        </dl>
+
+        {% if overview.isAdmin and overview.endpointStatuses is not empty %}
+            <hr class="divider">
+            <div class="stack stack--sm">
+                <div class="card__header">
+                    <h3 class="card__title">{{ t('help.endpoints_status_heading') }}</h3>
+                    <a class="btn btn--ghost btn--sm" href="/admin/settings">
+                        {{ svg_icon('settings', 'xs') }}
+                        <span>{{ t('help.manage_endpoints_link') }}</span>
+                    </a>
+                </div>
+                <div class="cluster">
+                    {% for ep in overview.endpointStatuses %}
+                        <span class="badge {{ ep.enabled ? 'badge--up' : 'badge--paused' }}">
+                            {{ ep.label }}: {{ ep.enabled ? t('help.endpoint_enabled') : t('help.endpoint_disabled') }}
+                        </span>
+                    {% endfor %}
+                </div>
+            </div>
+        {% endif %}
+    </div>
+</section>
+{% endblock %}

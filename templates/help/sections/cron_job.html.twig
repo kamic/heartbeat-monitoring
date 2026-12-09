@@ -1,0 +1,136 @@
+<section class="card stack stack--md">
+    <h2 class="card__title">Warum ein externer Cron-Aufruf benötigt wird</h2>
+    <p>
+        Auf Shared-Webhosting (z. B. World4You) stehen keine dauerhaften Hintergrundprozesse und häufig keine internen System-Cronjobs bereit.
+        Daher steuert ein einziger externer HTTP-Trigger (z. B. über <strong>cron-job.org</strong>) sämtliche periodischen Aufgaben über den Endpunkt
+        <code>POST {{ section.urls.cron_endpoint }}</code>.
+    </p>
+
+    <div class="code-copy">
+        <code id="help-cron-endpoint-url" class="code-copy__value">{{ section.urls.cron_endpoint }}</code>
+        <button
+            type="button"
+            class="btn btn--secondary btn--sm"
+            data-copy-target="help-cron-endpoint-url"
+            data-copied-label="{{ t('action.copied') }}"
+        >
+            {{ svg_icon('copy', 'xs') }}
+            <span data-copy-label>{{ t('action.copy') }}</span>
+        </button>
+    </div>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Schritt-für-Schritt-Einrichtung bei cron-job.org</h2>
+    <ol class="help-steps">
+        <li>Melde dich bei <strong>cron-job.org</strong> an und klicke auf <strong>Cronjob erstellen</strong>.</li>
+        <li>Vergib einen eindeutigen Titel (z. B. <code>Heartbeat Monitoring – Evaluator</code>) und trage als Ziel-URL <code>{{ section.urls.cron_endpoint }}</code> ein.</li>
+        <li>Wähle als Ausführungsplan <strong>alle 1 Minute</strong> (oder alle 2 Minuten) aus.</li>
+        <li>Öffne den Reiter <strong>Erweitert</strong> und stelle die HTTP-Anfragemethode auf <strong>POST</strong>.</li>
+        <li>Füge unter <strong>Header</strong> einen neuen Header hinzu:
+            Schlüssel <code>Authorization</code>, Wert <code>Bearer &lt;CRON_BEARER_TOKEN&gt;</code>
+            (den 256-Bit-Token erhältst du einmalig beim Erst-Setup bzw. bei einer Token-Rotation).</li>
+        <li>Stelle den Timeout auf <strong>30 Sekunden</strong> (Standard) und aktiviere E-Mail-Benachrichtigungen bei fehlgeschlagenen Ausführungen.</li>
+        <li>Speichere den Job und führe einmalig <strong>Jetzt testen</strong> aus – erwartetes Ergebnis ist <code>HTTP 200 OK</code>.</li>
+    </ol>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Einstellung bei cron-job.org</th>
+                    <th>Empfohlener Wert</th>
+                    <th>Hinweis</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td>URL</td>
+                    <td class="text-mono">{{ section.urls.cron_endpoint }}</td>
+                    <td>Ausschließlich per HTTPS auf der Ping-/Cron-Subdomain (Plain-HTTP wird ohne Redirect mit <code>426</code> abgelehnt).</td>
+                </tr>
+                <tr>
+                    <td>HTTP-Methode</td>
+                    <td class="text-mono">POST</td>
+                    <td>GET-Aufrufe werden nicht akzeptiert.</td>
+                </tr>
+                <tr>
+                    <td>Custom Header</td>
+                    <td class="text-mono">Authorization: Bearer &lt;CRON_BEARER_TOKEN&gt;</td>
+                    <td>Konstante-Zeit-Hash-Prüfung (<code>hash_equals</code>), keine Session-Cookies, kein CSRF-Token nötig.</td>
+                </tr>
+                <tr>
+                    <td>Intervall</td>
+                    <td>Alle 1–2 Minuten</td>
+                    <td>Ein atomarer DB-Mutex (<code>cron_locks</code>, 60 s Crash-Recovery) verhindert Doppel-Läufe zuverlässig.</td>
+                </tr>
+                <tr>
+                    <td>Timeout</td>
+                    <td>30 Sekunden</td>
+                    <td>Internes Zeitbudget begrenzt jeden Durchlauf auf sicher &lt; 15 Sekunden; Antwortgröße ist stets &lt; 1 KB JSON.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.cron_curl} %}
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.cron_response} %}
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Ablauf innerhalb eines Cron-Durchlaufs (&lt; 15 s Zeitbudget)</h2>
+    <ol class="help-steps">
+        <li><strong>Atomarer DB-Mutex (<code>cron_locks</code>):</strong> Läuft bereits ein Durchlauf, beendet sich der parallele Aufruf sauber mit Status <code>locked</code> ohne Doppel-Alarme.</li>
+        <li><strong>E-Mail-IMAP-Abruf (falls aktiviert &amp; Intervall fällig):</strong> Ruft maximal {{ section.limits.imap_batch_limit }} ungelesene Mails mit hartem {{ section.limits.imap_timeout_seconds }}-Sekunden-Budget ab.</li>
+        <li><strong>Fälligkeitsprüfung (<code>CheckEvaluatorService</code>):</strong> Markiert überfällige Geräte (nach Ablauf der Grace Time) atomar als <code>DOWN</code>, berücksichtigt Geräte- &amp; Standort-Pausen und versendet Alarme sowie fällige Erinnerungen.</li>
+        <li><strong>Outbound-Watchdog (Dead-Man's-Switch):</strong> Sendet bei aktiviertem Watchdog ein Lebenszeichen an einen externen Überwachungsdienst (z. B. healthchecks.io), um Ausfälle des eigenen Hostings oder von cron-job.org zu erkennen.</li>
+        <li><strong>Tagesbericht &amp; Auto-Pruning (1× täglich):</strong> Versendet idempotent den täglichen Kurzbericht und bereinigt alte Pings, Metriken sowie Logs nach den konfigurierten Aufbewahrungsfristen.</li>
+        <li><strong>Komponenten-Update- &amp; CVE-Prüfung (1× täglich):</strong> Prüft direkte Composer-Pakete, transitive CVEs und die PHP-Version (Admin-exklusiv).</li>
+    </ol>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">HTTP-Statuscodes &amp; Fehlerbehebung</h2>
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Statuscode</th>
+                    <th>Bedeutung</th>
+                    <th>Maßnahme</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="badge badge--up">200 OK</span></td>
+                    <td>Durchlauf erfolgreich abgeschlossen (oder sauber übersprungen, falls Lock aktiv).</td>
+                    <td>Im Dashboard zeigt der Cron-Indikator „Cron aktiv“.</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--down">401 Unauthorized</span></td>
+                    <td>Fehlender oder falscher <code>Authorization: Bearer</code>-Header.</td>
+                    <td>Header-Syntax prüfen oder Token in den Systemeinstellungen neu erzeugen.</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--warning">426 Upgrade Required</span></td>
+                    <td>Aufruf erfolgte unverschlüsselt statt über HTTPS.</td>
+                    <td>URL bei cron-job.org zwingend auf HTTPS umstellen (kein automatischer Redirect nach ASVS V4.1.2).</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--warning">429 Too Many Requests</span></td>
+                    <td>Zu viele fehlgeschlagene Authentifizierungsversuche (Brute-Force-Schutz).</td>
+                    <td>Korrekten Bearer-Token hinterlegen und den im Header <code>Retry-After</code> genannten Zeitraum abwarten.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% if section.isAdmin %}
+        <div class="form-actions">
+            <a class="btn btn--primary btn--sm" href="/admin/settings">
+                {{ svg_icon('settings', 'xs') }}
+                <span>Cron-Token rotieren &amp; Watchdog in den Einstellungen konfigurieren</span>
+            </a>
+        </div>
+    {% endif %}
+</section>

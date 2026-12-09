@@ -1,0 +1,153 @@
+<section class="card stack stack--md">
+    <h2 class="card__title">Endpunkt &amp; Authentifizierung</h2>
+    <p>
+        Der eigene Custom-JSON-Metrik-Endpunkt überträgt Status, Laufzeit, Exit-Code, Log-Meldungen und bis zu
+        <strong>{{ section.limits.max_metrics_per_ping }} strukturierte Zusatzmetriken</strong> pro Ping – inklusive sofortiger
+        Schwellwert-Auswertung (<code>WARNING</code> / <code>DOWN</code>) und automatischer SVG-Verlaufsdiagramme.
+    </p>
+
+    <div class="form-group">
+        <span class="form-label">Empfohlen: POST mit Authorization-Bearer-Header (OWASP ASVS V14.2.1)</span>
+        <div class="code-copy">
+            <code id="help-custom-api-url" class="code-copy__value">{{ section.urls.api_bearer }}</code>
+            <button
+                type="button"
+                class="btn btn--secondary btn--sm"
+                data-copy-target="help-custom-api-url"
+                data-copied-label="{{ t('action.copied') }}"
+            >
+                {{ svg_icon('copy', 'xs') }}
+                <span data-copy-label>{{ t('action.copy') }}</span>
+            </button>
+        </div>
+        <p class="form-help">
+            Header: <code>Authorization: Bearer &lt;DEVICE_PING_TOKEN&gt;</code> und <code>Content-Type: application/json</code>.
+            Für einfache Clients ohne Custom-Header existiert als Fallback <code>POST {{ section.urls.api_path_token }}</code>.
+        </p>
+    </div>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Striktes JSON-Schema (Whitelist-Validierung)</h2>
+    <p>
+        Der Endpunkt prüft alle Felder streng gegen eine feste Whitelist. Unbekannte Felder, ungültige Datentypen oder
+        Überschreitungen der Limits werden mit <code>HTTP 400 Bad Request</code> und einer präzisen Fehlerliste abgewiesen.
+    </p>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Feld</th>
+                    <th>Typ</th>
+                    <th>Pflicht</th>
+                    <th>Gültige Werte &amp; Grenzen</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td class="text-mono">status</td>
+                    <td>String</td>
+                    <td>Optional</td>
+                    <td><code>up</code> / <code>ok</code> / <code>success</code>, <code>down</code> / <code>fail</code> / <code>error</code>, <code>start</code>, <code>log</code>. Standard: <code>up</code> (oder abgeleitet aus <code>exit_code</code>).</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">message</td>
+                    <td>String</td>
+                    <td>Optional</td>
+                    <td>Max. 4.000 Zeichen UTF-8, keine NUL-Bytes. Wird als Log-Auszug in der Historie gespeichert.</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">duration_ms</td>
+                    <td>Integer</td>
+                    <td>Optional</td>
+                    <td>Ganzzahl <code>0</code> bis <code>86400000</code> (24 Std.).</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">exit_code</td>
+                    <td>Integer</td>
+                    <td>Optional</td>
+                    <td>Ganzzahl <code>0</code> bis <code>255</code>. Ohne explizites <code>status</code>-Feld gilt <code>0</code> als Erfolg und <code>1..255</code> als Ausfall.</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">run_id</td>
+                    <td>String</td>
+                    <td>Optional</td>
+                    <td>1–64 Zeichen (<code>a-z</code>, <code>A-Z</code>, <code>0-9</code>, <code>.</code>, <code>_</code>, <code>-</code>) zur Laufzeit-Korrelation.</td>
+                </tr>
+                <tr>
+                    <td class="text-mono">metrics</td>
+                    <td>JSON-Objekt</td>
+                    <td>Optional</td>
+                    <td>
+                        Max. <strong>{{ section.limits.max_metrics_per_ping }} Einträge</strong>.
+                        Schlüssel: <code>a-zA-Z0-9._-</code> (1–64 Zeichen).
+                        Wert entweder als Objekt <code>{"value": Zahl|Text|Bool, "unit": "max. 32 Zeichen"}</code> oder direkt als Skalar (Zahl, Text max. 255 Zeichen, Boolean).
+                    </td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.request_json} %}
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.response_json} %}
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Limits, Schwellwertregeln &amp; HTTP-Statuscodes</h2>
+    <ul class="help-list">
+        <li><strong>Body-Limit:</strong> Standardmäßig maximal <code>{{ section.limits.max_body_bytes }} Bytes</code> (konfigurierbar bis 65.536 Bytes). Größere Payloads werden mit <code>413 Payload Too Large</code> abgelehnt.</li>
+        <li><strong>Rate-Limit:</strong> Maximal <code>{{ section.limits.ping_rate_limit }} Pings/Minute</code> pro Gerät (danach <code>429 Too Many Requests</code> mit <code>Retry-After</code>-Header).</li>
+        <li><strong>Metrik-Schwellwerte:</strong> Pro Gerät bis zu {{ section.limits.max_rules_per_device }} Regeln mit den Operatoren <code>&gt;</code>, <code>&gt;=</code>, <code>&lt;</code>, <code>&lt;=</code>, <code>==</code>, <code>!=</code>, <code>contains</code> und <code>not_contains</code> → Schweregrad <code>WARNING</code> oder <code>DOWN</code>.</li>
+    </ul>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>HTTP-Code</th>
+                    <th>Ursache</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><span class="badge badge--up">200 OK</span></td>
+                    <td>Ping und Metriken erfolgreich gespeichert und gegen Schwellwertregeln ausgewertet.</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--warning">400 Bad Request</span></td>
+                    <td>Ungültiges JSON, unbekanntes Feld, falscher Datentyp oder mehr als {{ section.limits.max_metrics_per_ping }} Metriken.</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--down">401 Unauthorized</span></td>
+                    <td>Fehlender oder ungültiger <code>Authorization: Bearer</code>-Header auf <code>/api/v1/heartbeat</code>.</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--paused">404 Not Found</span></td>
+                    <td>Endpunkt in den Einstellungen deaktiviert oder ungültiges Pfad-Token.</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--warning">413 / 415</span></td>
+                    <td><code>413</code>: Request-Body zu groß · <code>415</code>: falscher <code>Content-Type</code> (erwartet <code>application/json</code>).</td>
+                </tr>
+                <tr>
+                    <td><span class="badge badge--warning">429 Too Many Requests</span></td>
+                    <td>Geräte-Rate-Limit überschritten; bitte Intervall anpassen und <code>Retry-After</code> beachten.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Fertige Beispiel-Skripte (Copy &amp; Paste)</h2>
+    <p class="text-muted">
+        Ersetze <code>&lt;DEVICE_PING_TOKEN&gt;</code> durch den 128-Bit-Ping-Token aus der Geräte-Detailseite.
+        Alle Skripte übertragen das Token geschützt im <code>Authorization</code>-Header.
+    </p>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.bash} %}
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.powershell} %}
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.python} %}
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.home_assistant} %}
+</section>

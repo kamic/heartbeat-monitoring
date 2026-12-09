@@ -1,0 +1,71 @@
+<section class="card stack stack--md">
+    <h2 class="card__title">Funktionsweise (Pure-PHP TLS-IMAP ohne ext-imap)</h2>
+    <p>
+        Viele Geräte (z. B. Synology DSM, Proxmox VE, TrueNAS, Router oder Backup-Programme) können Statusberichte direkt per
+        E-Mail versenden. Der integrierte Pure-PHP-IMAP4rev1-Client ruft diese Mails während des Cron-Laufs vollautomatisch ab –
+        komplett ohne die PHP-Erweiterung <code>ext-imap</code>.
+    </p>
+    <ul class="help-list">
+        <li><strong>Erzwungene Verschlüsselung:</strong> Ausschließlich IMAPS (Port 993) oder STARTTLS (Port 143) mit TLS &ge; 1.2 und strikter Zertifikatsprüfung (ASVS V12.3.1 / V12.3.2).</li>
+        <li><strong>Schutz des Cron-Zeitbudgets:</strong> Hartes Zeitlimit von <strong>{{ section.limits.imap_timeout_seconds }} Sekunden</strong> und maximal <strong>{{ section.limits.imap_batch_limit }} ungelesene Mails</strong> pro Abruf (alle {{ section.limits.imap_poll_minutes }} Min.).</li>
+        <li><strong>Graceful Degradation:</strong> Bei temporären Mailserver-Störungen bleibt die reguläre Fälligkeitsprüfung aller übrigen Geräte unbeeinträchtigt.</li>
+    </ul>
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Zuordnung von E-Mails zum richtigen Gerät</h2>
+    <p>
+        Eingehende Mails werden eindeutig über eine von zwei Methoden erkannt (du kannst je nach Client die bequemere Variante nutzen):
+    </p>
+
+    <div class="table-wrap">
+        <table class="table table--compact">
+            <thead>
+                <tr>
+                    <th>Methode</th>
+                    <th>Format / Beispiel</th>
+                    <th>Einsatzbereich</th>
+                </tr>
+            </thead>
+            <tbody>
+                <tr>
+                    <td><strong>Plus-Adressierung</strong> (Empfänger-Header)</td>
+                    <td class="text-mono">{{ section.urls.plus_address }}</td>
+                    <td>Ideal, wenn der Mailprovider Sub-Adressierung (<code>+</code>) unterstützt. Alternativ auch mit Geräte-UUID: <code>{{ section.urls.plus_uuid_address }}</code>.</td>
+                </tr>
+                <tr>
+                    <td><strong>Betreff-Token</strong> (Subject)</td>
+                    <td class="text-mono">{{ section.urls.subject_token }}</td>
+                    <td>Funktioniert bei jedem Mailprovider ohne Plus-Adressierung. Unterstützt <code>[hb:&lt;TOKEN&gt;]</code>, <code>hb:&lt;TOKEN&gt;</code> sowie eine UUIDv4 im Betreff.</td>
+                </tr>
+            </tbody>
+        </table>
+    </div>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.mail_example} %}
+</section>
+
+<section class="card stack stack--md">
+    <h2 class="card__title">Absender-Allowlist &amp; Subject-/Body-Filterregeln</h2>
+    <p>
+        Gerade bei E-Mail-Heartbeats sorgen die pro Gerät konfigurierbaren Filterregeln für hohe Zuverlässigkeit und Schutz vor
+        unerwünschten E-Mails:
+    </p>
+    <ol class="help-steps">
+        <li><strong>Absender-Allowlist:</strong> Hinterlege pro Zeile entweder eine exakte Adresse (z. B. <code>backup@nas.example.local</code>) oder eine komplette Domain (z. B. <code>@proxmox.example.local</code>). Mails anderer Absender werden sicher als <code>Ignoriert</code> protokolliert.</li>
+        <li><strong>Feste Keyword-Priorität (Groß-/Kleinschreibung aktiv):</strong> Der Filter prüft Betreff und Textkörper strikt in der Reihenfolge <strong>Fail &rarr; Success &rarr; Start</strong>.</li>
+        <li><strong>Fallback „Ignoriert“:</strong> Sind Keywords konfiguriert und keines davon kommt im Betreff oder Text vor, wird die Mail sicher als <code>Ignoriert</code> eingestuft und verlängert den Timer <em>nicht</em>.</li>
+        <li><strong>ReDoS-Sicherheit:</strong> Der Abgleich erfolgt per exakter Teilzeichenketten-Suche (ohne komplexe Regex-Ausdrücke) auf maximal 16 KB Textkörper.</li>
+    </ol>
+
+    {% include 'help/_snippet.html.twig' with {'snippet': section.snippets.filter_example} %}
+
+    {% if section.isAdmin %}
+        <div class="form-actions">
+            <a class="btn btn--primary btn--sm" href="/admin/settings">
+                {{ svg_icon('settings', 'xs') }}
+                <span>IMAP-Zugang in den Einstellungen konfigurieren &amp; testen</span>
+            </a>
+        </div>
+    {% endif %}
+</section>
