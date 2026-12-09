@@ -1,0 +1,273 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('backup.title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="stack stack--lg">
+    <div class="page-header">
+        <div>
+            <h1>{{ t('backup.heading') }}</h1>
+            <p class="form-help">{{ t('backup.subtitle') }}</p>
+        </div>
+        <div class="cluster">
+            <a class="btn btn--secondary btn--sm" href="/admin/settings">
+                {{ svg_icon('settings', 'xs') }}
+                <span>{{ t('nav.admin_settings') }}</span>
+            </a>
+        </div>
+    </div>
+
+    {% if not is_recently_authenticated %}
+        <div class="alert alert--info" role="note">
+            <div class="alert__body stack stack--sm">
+                <p><strong>{{ t('backup.reauth_required_title') }}</strong> {{ t('backup.reauth_required_body') }}</p>
+                <div>
+                    <a class="btn btn--secondary btn--sm" href="/reauth?return=/admin/backup">
+                        {{ svg_icon('lock', 'xs') }}
+                        <span>{{ t('auth.reauth_title') }}</span>
+                    </a>
+                </div>
+            </div>
+        </div>
+    {% endif %}
+
+    {# Übersicht / Format-Dokumentation (ASVS V5.1.1) #}
+    <section class="card stack stack--md" aria-labelledby="backup-overview-heading">
+        <h2 id="backup-overview-heading" class="card__title cluster">
+            {{ svg_icon('database', 'sm') }}
+            <span>{{ t('backup.overview_heading') }}</span>
+        </h2>
+
+        <div class="kpi-grid">
+            <div class="kpi-card">
+                <span class="kpi-card__label">{{ t('backup.stat_schema') }}</span>
+                <strong class="kpi-card__value">{{ stats.schema_version }}</strong>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-card__label">{{ t('backup.stat_rows') }}</span>
+                <strong class="kpi-card__value">{{ stats.total_rows }}</strong>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-card__label">{{ t('backup.stat_format') }}</span>
+                <strong class="kpi-card__value">{{ stats.backup_extension }}</strong>
+            </div>
+            <div class="kpi-card">
+                <span class="kpi-card__label">{{ t('backup.stat_limits') }}</span>
+                <strong class="kpi-card__value">{{ stats.max_upload_mb }} / {{ stats.max_uncompressed_mb }} MiB</strong>
+            </div>
+        </div>
+
+        <p class="form-help">{{ t('backup.security_spec_note') }}</p>
+    </section>
+
+    <div class="form-grid form-grid--2">
+        {# 1. Verschlüsseltes Komplett-Backup (.hbbak) #}
+        <section class="card stack stack--md" aria-labelledby="backup-export-heading">
+            <h2 id="backup-export-heading" class="card__title cluster">
+                {{ svg_icon('shield', 'sm') }}
+                <span>{{ t('backup.export_heading') }}</span>
+            </h2>
+            <p class="form-help">{{ t('backup.export_intro') }}</p>
+
+            {% if export_errors is not empty %}
+                <div class="alert alert--danger" role="alert">
+                    <div class="alert__body">
+                        <ul>
+                            {% for error in export_errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endif %}
+
+            <form method="post" action="/admin/backup/export" class="form-stack">
+                {{ csrf_input(csrf_token) }}
+
+                <div class="form-group">
+                    <label class="form-label" for="backup-password">{{ t('backup.password_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="backup-password"
+                        name="backup_password"
+                        type="password"
+                        minlength="12"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        required
+                    >
+                    <p class="form-help">{{ t('backup.password_help') }}</p>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="backup-password-confirm">{{ t('backup.password_confirm_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="backup-password-confirm"
+                        name="backup_password_confirm"
+                        type="password"
+                        minlength="12"
+                        maxlength="128"
+                        autocomplete="new-password"
+                        required
+                    >
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--primary">
+                        {{ svg_icon('download', 'xs') }}
+                        <span>{{ t('backup.export_submit') }}</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        {# 2. Backup wiederherstellen (.hbbak) #}
+        <section class="card stack stack--md" aria-labelledby="backup-restore-heading">
+            <h2 id="backup-restore-heading" class="card__title cluster">
+                {{ svg_icon('upload', 'sm') }}
+                <span>{{ t('backup.restore_heading') }}</span>
+            </h2>
+            <p class="form-help">{{ t('backup.restore_intro') }}</p>
+
+            <div class="alert alert--warning" role="note">
+                <div class="alert__body">
+                    <p>{{ t('backup.restore_warning') }}</p>
+                </div>
+            </div>
+
+            {% if restore_errors is not empty %}
+                <div class="alert alert--danger" role="alert">
+                    <div class="alert__body">
+                        <ul>
+                            {% for error in restore_errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endif %}
+
+            <form
+                method="post"
+                action="/admin/backup/restore"
+                enctype="multipart/form-data"
+                class="form-stack"
+                data-confirm="{{ t('backup.restore_confirm_dialog') }}"
+            >
+                {{ csrf_input(csrf_token) }}
+
+                <div class="form-group">
+                    <label class="form-label" for="restore-file">{{ t('backup.restore_file_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="restore-file"
+                        name="backup_file"
+                        type="file"
+                        accept=".hbbak"
+                        required
+                    >
+                    <p class="form-help">{{ t('backup.restore_file_help') }}</p>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="restore-password">{{ t('backup.restore_password_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="restore-password"
+                        name="restore_password"
+                        type="password"
+                        maxlength="128"
+                        autocomplete="current-password"
+                        required
+                    >
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-field" for="confirm-overwrite">
+                        <input id="confirm-overwrite" name="confirm_overwrite" type="checkbox" value="1" required>
+                        <span>{{ t('backup.restore_confirm_checkbox') }}</span>
+                    </label>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--danger">
+                        {{ svg_icon('upload', 'xs') }}
+                        <span>{{ t('backup.restore_submit') }}</span>
+                    </button>
+                </div>
+            </form>
+        </section>
+    </div>
+
+    {# 3. Optionaler SQL-Export mit Sicherheitswarnung #}
+    <section class="card stack stack--md" aria-labelledby="backup-sql-heading">
+        <h2 id="backup-sql-heading" class="card__title cluster">
+            {{ svg_icon('alert-triangle', 'sm') }}
+            <span>{{ t('backup.sql_heading') }}</span>
+        </h2>
+
+        <div class="alert alert--warning" role="note">
+            <div class="alert__body">
+                <p><strong>{{ t('backup.sql_warning_title') }}</strong> {{ t('backup.sql_warning_body') }}</p>
+            </div>
+        </div>
+
+        {% if sql_errors is not empty %}
+            <div class="alert alert--danger" role="alert">
+                <div class="alert__body">
+                    <ul>
+                        {% for error in sql_errors %}
+                            <li>{{ error }}</li>
+                        {% endfor %}
+                    </ul>
+                </div>
+            </div>
+        {% endif %}
+
+        <form method="post" action="/admin/backup/export-sql" class="form-stack">
+            {{ csrf_input(csrf_token) }}
+
+            <div class="form-group">
+                <label class="checkbox-field" for="confirm-unencrypted-sql">
+                    <input id="confirm-unencrypted-sql" name="confirm_unencrypted_sql" type="checkbox" value="1" required>
+                    <span>{{ t('backup.sql_confirm_checkbox') }}</span>
+                </label>
+            </div>
+
+            <div class="form-actions">
+                <button type="submit" class="btn btn--secondary">
+                    {{ svg_icon('download', 'xs') }}
+                    <span>{{ t('backup.sql_submit') }}</span>
+                </button>
+            </div>
+        </form>
+    </section>
+
+    {# 4. Tabellenübersicht #}
+    <section class="card stack stack--md" aria-labelledby="backup-tables-heading">
+        <h2 id="backup-tables-heading" class="card__title cluster">
+            {{ svg_icon('layers', 'sm') }}
+            <span>{{ t('backup.tables_heading') }}</span>
+        </h2>
+        <div class="table-wrap">
+            <table class="table">
+                <thead>
+                    <tr>
+                        <th>{{ t('backup.table_col_name') }}</th>
+                        <th>{{ t('backup.table_col_rows') }}</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for table_name, row_count in stats.table_counts %}
+                        <tr>
+                            <td><code class="code-inline">{{ table_name }}</code></td>
+                            <td>{{ row_count }}</td>
+                        </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </section>
+</div>
+{% endblock %}

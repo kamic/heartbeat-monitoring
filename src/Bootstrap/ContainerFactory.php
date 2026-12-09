@@ -32,6 +32,8 @@ use App\Application\Service\Background\DailyDigestService;
 use App\Application\Service\Background\DigestUpdateSectionProviderInterface;
 use App\Application\Service\Background\RetentionService;
 use App\Application\Service\Background\WatchdogService;
+use App\Application\Service\Backup\BackupService;
+use App\Application\Service\Backup\RestoreService;
 use App\Application\Service\Cron\CronLockService;
 use App\Application\Service\Cron\CronRunnerService;
 use App\Application\Service\Cron\CronUpdateCheckRunnerInterface;
@@ -62,6 +64,7 @@ use App\Application\Service\System\InstalledComponentsProviderInterface;
 use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminAuditLogController;
+use App\Http\Controller\AdminBackupController;
 use App\Http\Controller\AdminSettingsController;
 use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
@@ -233,8 +236,37 @@ final class ContainerFactory
                 $auditLogger,
             ),
 
+            BackupService::class => static fn (
+                EntityManagerInterface $em,
+                CryptoService $crypto,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): BackupService => new BackupService(
+                $em,
+                $crypto,
+                $authorizationService,
+                $auditLogger,
+            ),
+
+            RestoreService::class => static fn (
+                BootstrapConfig $cfg,
+                EntityManagerInterface $em,
+                SettingsService $settingsService,
+                CryptoService $crypto,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): RestoreService => new RestoreService(
+                $cfg,
+                $em,
+                $settingsService,
+                $crypto,
+                $authorizationService,
+                $auditLogger,
+            ),
+
             SetupController::class => static fn (
                 SetupService $setupService,
+                RestoreService $restoreService,
                 AuthorizationService $authorizationService,
                 SessionService $sessionService,
                 CookieHelper $cookieHelper,
@@ -242,6 +274,7 @@ final class ContainerFactory
                 TwigEnvironment $twig,
             ): SetupController => new SetupController(
                 $setupService,
+                $restoreService,
                 $authorizationService,
                 $sessionService,
                 $cookieHelper,
@@ -484,6 +517,24 @@ final class ContainerFactory
             ): AdminAuditLogController => new AdminAuditLogController(
                 $auditLogQueryService,
                 $settingsService,
+                $twig,
+            ),
+
+            AdminBackupController::class => static fn (
+                BackupService $backupService,
+                RestoreService $restoreService,
+                SettingsService $settingsService,
+                SessionService $sessionService,
+                AuthorizationService $authorizationService,
+                CookieHelper $cookieHelper,
+                TwigEnvironment $twig,
+            ): AdminBackupController => new AdminBackupController(
+                $backupService,
+                $restoreService,
+                $settingsService,
+                $sessionService,
+                $authorizationService,
+                $cookieHelper,
                 $twig,
             ),
 

@@ -1,0 +1,57 @@
+{% extends 'layout/base.html.twig' %}
+
+{% set show_nav = false %}
+
+{% block title %}{{ t('backup.restored_title') }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell auth-shell--wide">
+    <div class="card stack stack--lg">
+        <div>
+            <h1>{{ t('backup.restored_heading') }}</h1>
+            <div class="alert alert--success">
+                <div class="alert__body">
+                    <p>{{ t('backup.restored_success_body') }}</p>
+                </div>
+            </div>
+        </div>
+
+        <dl class="dl-list">
+            <div>
+                <dt>{{ t('backup.stat_schema') }}</dt>
+                <dd><code class="code-inline">{{ result.schemaVersion }}</code></dd>
+            </div>
+            <div>
+                <dt>{{ t('backup.restored_backup_time') }}</dt>
+                <dd>{{ result.backupCreatedAt }}</dd>
+            </div>
+            <div>
+                <dt>{{ t('backup.restored_entities') }}</dt>
+                <dd>
+                    {{ result.restoredUserCount }} {{ t('backup.unit_users') }},
+                    {{ result.restoredLocationCount }} {{ t('backup.unit_locations') }},
+                    {{ result.restoredDeviceCount }} {{ t('backup.unit_devices') }}
+                </dd>
+            </div>
+            <div>
+                <dt>{{ t('backup.restored_reencrypted') }}</dt>
+                <dd>
+                    {{ result.reEncryptedSettingsCount }} {{ t('backup.unit_settings') }},
+                    {{ result.reEncryptedTotpCount }} {{ t('backup.unit_totp') }},
+                    {{ result.reEncryptedChannelsCount }} {{ t('backup.unit_channels') }}
+                </dd>
+            </div>
+        </dl>
+
+        <div class="alert alert--info" role="note">
+            <div class="alert__body">
+                <p>{{ t('backup.restored_relogin_note') }}</p>
+            </div>
+        </div>
+
+        <div class="form-actions">
+            <a class="btn btn--primary" href="/login">{{ t('auth.back_to_login') }}</a>
+        </div>
+    </div>
+</div>
+{% endblock %}

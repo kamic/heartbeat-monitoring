@@ -62,6 +62,10 @@
                     {{ svg_icon('layers', 'sm') }}
                     <span>{{ t('nav.admin_audit') }}</span>
                 </a>
+                <a class="nav-link" href="/admin/backup" {% if is_active_nav(_current_path, '/admin/backup') %}aria-current="page"{% endif %}>
+                    {{ svg_icon('database', 'sm') }}
+                    <span>{{ t('nav.admin_backup') }}</span>
+                </a>
             {% endif %}
         </nav>
 
@@ -156,6 +160,12 @@
                     <a class="nav-link" href="/admin/audit-log" {% if is_active_nav(_current_path, '/admin/audit-log') %}aria-current="page"{% endif %}>
                         {{ svg_icon('layers', 'sm') }}
                         <span>{{ t('nav.admin_audit') }}</span>
+                    </a>
+                </li>
+                <li>
+                    <a class="nav-link" href="/admin/backup" {% if is_active_nav(_current_path, '/admin/backup') %}aria-current="page"{% endif %}>
+                        {{ svg_icon('database', 'sm') }}
+                        <span>{{ t('nav.admin_backup') }}</span>
                     </a>
                 </li>
             {% endif %}

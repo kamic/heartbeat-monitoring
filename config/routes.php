@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminAuditLogController;
+use App\Http\Controller\AdminBackupController;
 use App\Http\Controller\AdminSettingsController;
 use App\Http\Controller\AdminSystemUpdateController;
 use App\Http\Controller\AdminUserController;
@@ -62,9 +63,10 @@ return static function (App $app): void {
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.
     $app->group('', function (RouteCollectorProxy $ui): void {
-        // Erst-Setup-Assistent (T2.3) – sperrt sich nach Anlage des ersten Admins dauerhaft mit 404.
+        // Erst-Setup-Assistent (T2.3) & Host-Umzugs-Restore (T6.7) – sperrt sich nach Abschluss dauerhaft mit 404.
         $ui->get('/setup', [SetupController::class, 'show']);
         $ui->post('/setup', [SetupController::class, 'submit']);
+        $ui->post('/setup/restore', [SetupController::class, 'restore']);
 
         // Öffentliche Login- & 2FA-Verifikationsrouten (T2.4 + T2.5 Passkeys)
         $ui->get('/login', [AuthController::class, 'showLogin']);
@@ -205,6 +207,15 @@ return static function (App $app): void {
 
                 // Admin-exklusives schreibgeschütztes Sicherheits-Audit-Log (T6.5)
                 $admin->get('/audit-log', [AdminAuditLogController::class, 'index']);
+
+                // Admin-exklusives Pure-PHP-Backup & -Restore (T6.7, ASVS V5.1.1–V5.4.2 / V7.5.1 / V11.3.2–V11.4.4)
+                $admin->get('/backup', [AdminBackupController::class, 'show']);
+                $admin->post('/backup/export', [AdminBackupController::class, 'exportEncrypted'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/export-sql', [AdminBackupController::class, 'exportSql'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/restore', [AdminBackupController::class, 'restore'])
+                    ->add(RequireRecentAuthMiddleware::class);
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })

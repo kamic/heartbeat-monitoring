@@ -100,6 +100,74 @@
                 </div>
             </form>
         </section>
+
+        <hr class="divider">
+
+        <section aria-labelledby="setup-restore-heading" class="stack stack--md">
+            <div>
+                <h2 id="setup-restore-heading">{{ t('setup.restore_heading') }}</h2>
+                <p class="form-help">{{ t('setup.restore_intro') }}</p>
+            </div>
+
+            {% if restore_errors is defined and restore_errors is not empty %}
+                <section class="alert alert--danger" role="alert" aria-labelledby="restore-error-heading">
+                    <div class="alert__body">
+                        <h3 id="restore-error-heading">{{ t('setup.restore_error_heading') }}</h3>
+                        <ul>
+                            {% for error in restore_errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </section>
+            {% endif %}
+
+            <form method="post" action="/setup/restore" enctype="multipart/form-data" class="form-stack">
+                {{ csrf_input(csrf_token) }}
+
+                <div class="form-group">
+                    <label class="form-label" for="setup-backup-file">{{ t('setup.restore_file_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="setup-backup-file"
+                        name="backup_file"
+                        type="file"
+                        accept="{{ backup_extension is defined ? backup_extension : '.hbbak' }}"
+                        required
+                    >
+                    <small class="form-help">{{ t('setup.restore_file_help') }}</small>
+                </div>
+
+                <div class="form-group">
+                    <label class="form-label" for="setup-backup-password">{{ t('setup.restore_password_label') }}</label>
+                    <input
+                        class="form-input"
+                        id="setup-backup-password"
+                        name="backup_password"
+                        type="password"
+                        maxlength="128"
+                        autocomplete="current-password"
+                        required
+                    >
+                    <small class="form-help">{{ t('setup.restore_password_help') }}</small>
+                </div>
+
+                <div class="form-group">
+                    <label class="checkbox-field" for="setup-generate-master-key">
+                        <input id="setup-generate-master-key" name="generate_new_master_key" type="checkbox" value="1">
+                        <span>{{ t('setup.restore_generate_key_label') }}</span>
+                    </label>
+                    <small class="form-help">{{ t('setup.restore_generate_key_help') }}</small>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--secondary">
+                        {{ svg_icon('upload', 'xs') }}
+                        <span>{{ t('setup.restore_submit') }}</span>
+                    </button>
+                </div>
+            </form>
+        </section>
     </div>
 </div>
 {% endblock %}

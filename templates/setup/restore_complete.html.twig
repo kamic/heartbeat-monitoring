@@ -1,0 +1,81 @@
+{% extends 'layout/base.html.twig' %}
+
+{% set show_nav = false %}
+
+{% block title %}{{ t('setup.restore_complete_title') }} – {{ default_app_name() }}{% endblock %}
+
+{% block content %}
+<div class="auth-shell auth-shell--wide">
+    <div class="card stack stack--lg">
+        <div>
+            <h1>{{ t('setup.restore_complete_heading') }}</h1>
+            <div class="alert alert--success">
+                <div class="alert__body">
+                    <p>{{ t('setup.restore_complete_success') }}</p>
+                </div>
+            </div>
+        </div>
+
+        <dl class="dl-list">
+            <div>
+                <dt>{{ t('backup.stat_schema') }}</dt>
+                <dd><code class="code-inline">{{ result.schemaVersion }}</code></dd>
+            </div>
+            <div>
+                <dt>{{ t('backup.restored_backup_time') }}</dt>
+                <dd>{{ result.backupCreatedAt }}</dd>
+            </div>
+            <div>
+                <dt>{{ t('backup.restored_entities') }}</dt>
+                <dd>
+                    {{ result.restoredUserCount }} {{ t('backup.unit_users') }},
+                    {{ result.restoredLocationCount }} {{ t('backup.unit_locations') }},
+                    {{ result.restoredDeviceCount }} {{ t('backup.unit_devices') }}
+                </dd>
+            </div>
+            <div>
+                <dt>{{ t('backup.restored_reencrypted') }}</dt>
+                <dd>
+                    {{ result.reEncryptedSettingsCount }} {{ t('backup.unit_settings') }},
+                    {{ result.reEncryptedTotpCount }} {{ t('backup.unit_totp') }},
+                    {{ result.reEncryptedChannelsCount }} {{ t('backup.unit_channels') }}
+                </dd>
+            </div>
+        </dl>
+
+        {% if result.generatedMasterKeyHex is not null %}
+            <section class="alert alert--warning stack stack--sm" role="alert" aria-labelledby="new-master-key-heading">
+                <div class="alert__body stack stack--sm">
+                    <h2 id="new-master-key-heading">{{ t('setup.restore_new_key_heading') }}</h2>
+                    <p>{{ t('setup.restore_new_key_body') }}</p>
+                    <div class="code-copy">
+                        <code id="setup-generated-master-key" class="code-copy__value">{{ result.generatedMasterKeyHex }}</code>
+                        <button
+                            type="button"
+                            class="btn btn--secondary btn--sm"
+                            data-copy-target="setup-generated-master-key"
+                            data-copied-label="{{ t('action.copied') }}"
+                        >
+                            {{ svg_icon('copy', 'xs') }}
+                            <span data-copy-label>{{ t('action.copy') }}</span>
+                        </button>
+                    </div>
+                </div>
+            </section>
+        {% endif %}
+
+        <section class="stack stack--sm" aria-labelledby="migration-notes-heading">
+            <h2 id="migration-notes-heading">{{ t('setup.restore_next_steps_heading') }}</h2>
+            <ul>
+                <li>{{ t('setup.restore_next_step_login') }}</li>
+                <li>{{ t('setup.restore_next_step_passkeys') }}</li>
+                <li>{{ t('setup.restore_next_step_cron') }} <code class="code-inline">POST {{ cron_endpoint }}</code></li>
+            </ul>
+        </section>
+
+        <div class="form-actions">
+            <a class="btn btn--primary" href="/login">{{ t('setup.restore_go_login') }}</a>
+        </div>
+    </div>
+</div>
+{% endblock %}
