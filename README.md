@@ -129,16 +129,82 @@ heartbeat-monitoring/
 
 ## Lokale Entwicklung & Tests (WSL2 / Ubuntu 26.04 LTS)
 
-Voraussetzungen in WSL2 (Ubuntu 26.04 LTS):
+### 1. Voraussetzungen in WSL2 (einmalig auf einem neuen Rechner)
 
 ```bash
 sudo apt update && sudo apt install -y \
+  git unzip composer \
   php8.5-cli php8.5-mysql php8.5-sqlite3 php8.5-curl \
   php8.5-mbstring php8.5-xml php8.5-zip php8.5-intl \
-  php8.5-bcmath php8.5-gmp composer unzip
+  php8.5-bcmath php8.5-gmp
 ```
 
-### Einrichtung & Bootstrap
+### 2. Repository von GitHub holen (manuell)
+
+> **Hinweis:** Das Startskript [`scripts/dev-up.sh`](scripts/dev-up.sh) lädt das GitHub-Repository **nicht** selbst herunter (`git clone` / `git pull` führst du selbst aus). Sobald das Repository lokal vorhanden ist, übernimmt das Skript jedoch automatisch `composer install`, die Dev-Konfiguration, SQLite-Datenbank, alle 17 Doctrine-Migrationen und den lokalen Webserver.
+
+- **Neu einrichten (frischer Rechner / frisches WSL2):**
+  ```bash
+  git clone https://github.com/kamic/heartbeat-monitoring.git
+  cd heartbeat-monitoring
+  ```
+  *(Tipp: Ein Klon direkt im WSL-Linux-Dateisystem, z. B. `~/heartbeat-monitoring`, ist spürbar schneller als unter `/mnt/c/...`.)*
+- **Bestehende lokale Kopie aktualisieren:**
+  ```bash
+  git pull origin master
+  ```
+
+### 3. Lokale Testumgebung mit einem Befehl starten
+
+```bash
+# Direkt in WSL2 (im Projektordner):
+./scripts/dev-up.sh
+
+# Oder direkt aus Windows PowerShell (im Projektordner):
+wsl ./scripts/dev-up.sh
+```
+
+Das Skript [`scripts/dev-up.sh`](scripts/dev-up.sh) erledigt automatisch alle Schritte:
+1. Prüft PHP `>= 8.5` und alle benötigten Erweiterungen (`pdo_sqlite`, `sodium`, `openssl`, `curl`, `mbstring`, `intl`, `bcmath`, `gmp`, `fileinfo`, `zlib`).
+2. Installiert bei Bedarf automatisch alle Composer-Abhängigkeiten (`vendor/`) via `composer install`.
+3. Erzeugt (falls noch nicht vorhanden) eine lokale Dev-`config/bootstrap.php` (`chmod 600`, Single-Host-Modus für `localhost`, zufälliger 256-Bit-Master-Key, SQLite-Datenbank `var/dev.sqlite`). Eine manuell angelegte eigene `config/bootstrap.php` wird **niemals** überschrieben.
+4. Führt automatisch alle Doctrine-Migrationen (`17` Tabellen) aus.
+5. Startet den PHP-8.5-Entwicklungsserver inkl. [`tools/dev-router.php`](tools/dev-router.php) (liefert lokale CSS-/JS-/SVG-Assets korrekt aus und blockiert Dotfiles wie `/.htaccess`) auf `http://127.0.0.1:8080`.
+
+Danach im Windows-Browser öffnen:
+- **Beim allerersten Start:** **`http://localhost:8080/setup`** → ersten Administrator anlegen (mind. 12 Zeichen Passwort), sofort TOTP-Authenticator einrichten und Recovery-Codes notieren.
+- **Bei jedem weiteren Start:** **`http://localhost:8080/login`** (angelegte Daten bleiben in `var/dev.sqlite` erhalten).
+- **Beenden:** **`Strg + C`** im Terminal.
+
+#### Wichtige Befehle im Alltag
+
+| Ziel | Befehl |
+|---|---|
+| Normal starten (Daten bleiben erhalten) | `wsl ./scripts/dev-up.sh` |
+| Auf anderem Port starten (falls 8080 belegt ist) | `wsl ./scripts/dev-up.sh --port 8081` |
+| **Komplett zurücksetzen** (leere DB, `/setup` frisch testen) | `wsl ./scripts/dev-up.sh --reset` |
+| Mit ausführlichen PHP-Fehlermeldungen starten | `wsl ./scripts/dev-up.sh --debug --fresh-config` |
+| Nur Umgebung & Migrationen vorbereiten (ohne Server) | `wsl ./scripts/dev-up.sh --no-server` |
+| Neuesten Stand von GitHub holen | `git pull origin master` |
+
+#### Lokal Pings & `/cron/run` testen (während `dev-up.sh` läuft)
+
+In einem zweiten Terminal lassen sich Heartbeats und der Cron-Evaluator direkt gegen `localhost:8080` ausprobieren:
+
+```bash
+# Beispiel-Heartbeat-Ping (UUID aus der Geräte-Detailseite kopieren)
+curl -i "http://localhost:8080/ping/<UUID>"
+
+# Manueller Cron-Durchlauf (Bearer-Token unter http://localhost:8080/admin/settings)
+curl -i -X POST "http://localhost:8080/cron/run" \
+  -H "Authorization: Bearer <DEIN_CRON_TOKEN>"
+```
+
+> **Sicherheitshinweis:** Die automatisch erzeugte `config/bootstrap.php` und `var/dev.sqlite` sind über `.gitignore` gesperrt und werden durch [`scripts/build-release.ps1`](scripts/build-release.ps1) automatisch aus jedem Produktionspaket ausgeschlossen.
+
+### Manuelle Einrichtung & Bootstrap (z. B. für lokale MySQL-DB)
+
+Falls du lokal lieber gegen eine eigene MySQL-/MariaDB-Instanz statt SQLite testen möchtest:
 
 ```bash
 # Abhängigkeiten installieren
@@ -153,32 +219,6 @@ php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
 ```
 
 Für den 2-Subdomain-Produktivbetrieb (UI-Subdomain inkl. optionaler `.htpasswd` vs. isolierte Ping-/Cron-Subdomain ohne Redirect) liegen fertige Apache-Vorlagen unter [`config/htaccess/`](config/htaccess/README.md).
-
-### Lokal im Browser testen (Ein-Befehl-Start in WSL2)
-
-Vor dem Upload auf World4You lässt sich die komplette Anwendung in WSL2 mit **einem einzigen Befehl** hochfahren und im Windows-Browser testen:
-
-```bash
-# Direkt in WSL2:
-./scripts/dev-up.sh
-
-# Oder direkt aus Windows PowerShell:
-wsl ./scripts/dev-up.sh
-```
-
-Das Skript [`scripts/dev-up.sh`](scripts/dev-up.sh) erledigt automatisch alle Schritte:
-- prüft PHP `>= 8.5` und alle benötigten Erweiterungen (`pdo_sqlite`, `sodium`, `openssl`, `curl`, `intl`, `bcmath`, `gmp`, `zlib`, …),
-- installiert bei Bedarf `vendor/` via `composer install`,
-- erzeugt eine lokale Dev-`config/bootstrap.php` mit zufälligem 256-Bit-Master-Key und SQLite-Datenbank (`var/dev.sqlite`, überschreibt niemals eine eigene bestehende Konfiguration),
-- führt automatisch alle Doctrine-Migrationen (`17` Tabellen) aus,
-- startet den PHP-8.5-Entwicklungsserver mit [`tools/dev-router.php`](tools/dev-router.php) (liefert lokale CSS-/JS-/SVG-Assets korrekt aus und blockiert Dotfiles) unter **`http://localhost:8080/setup`** (bzw. `/login`, sobald ein Admin angelegt wurde).
-
-Nützliche Optionen:
-```bash
-./scripts/dev-up.sh --port 8081      # Anderen Port verwenden
-./scripts/dev-up.sh --reset          # Lokale SQLite-DB & Cache komplett zurücksetzen (frischer /setup-Start)
-./scripts/dev-up.sh --no-server      # Nur Einrichtung & Migrationen ausführen
-```
 
 ### Tests, Statische Analyse & Doctrine CLI
 
