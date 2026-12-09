@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 336 Tests / 5313 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
+> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 337 Tests / 5326 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
 
 ---
 
@@ -98,7 +98,8 @@ heartbeat-monitoring/
 │   ├── data/                       # Lokale Passwort-Blocklist (ASVS V6.2.4)
 │   └── lang/de.php                 # Deutsche Sprachdatei (i18n-fähig)
 ├── scripts/
-│   └── build-release.ps1           # Gehärtetes SFTP-Release-Build-Skript (--no-dev + Post-Build-Audit)
+│   ├── build-release.ps1           # Gehärtetes SFTP-Release-Build-Skript (--no-dev + Post-Build-Audit)
+│   └── dev-up.sh                   # Ein-Befehl-Startskript für lokale WSL-Testumgebung (SQLite + Migrationen + PHP-Server)
 ├── src/
 │   ├── Adapter/
 │   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry
@@ -112,6 +113,7 @@ heartbeat-monitoring/
 ├── templates/                      # CSP-konforme Twig-Templates (layout, auth, setup, dashboard, locations, devices, admin, account, help)
 ├── tests/                          # PHPUnit Unit-, Integrations- & OWASP-ASVS-5.0.0-L2-Security-Tests (`tests/Security/AsvsComplianceTest.php`)
 └── tools/
+    ├── dev-router.php              # Lokaler PHP-Built-in-Server-Router für statische Assets (nicht im Release-Paket)
     └── preflight/index.php         # Eigenständiger Webspace-Pre-Flight-Check (Single-File, nicht im Release-Paket)
 ```
 
@@ -152,21 +154,31 @@ php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
 
 Für den 2-Subdomain-Produktivbetrieb (UI-Subdomain inkl. optionaler `.htpasswd` vs. isolierte Ping-/Cron-Subdomain ohne Redirect) liegen fertige Apache-Vorlagen unter [`config/htaccess/`](config/htaccess/README.md).
 
-### Lokal im Browser testen (Dev-Modus in WSL2)
+### Lokal im Browser testen (Ein-Befehl-Start in WSL2)
 
-Vor dem Upload auf World4You lässt sich die komplette Anwendung lokal im Browser testen (z. B. mit einer lokalen SQLite-Datei oder einer lokalen MySQL/MariaDB-Datenbank):
-
-1. In `config/bootstrap.php` für den lokalen Testbetrieb setzen:
-   - `'single_host_mode' => true` und `'require_https' => false`
-   - `'ui_host' => '127.0.0.1:8080'` und `'ping_host' => '127.0.0.1:8080'`
-   - Für einen schnellen Start ohne MySQL-Server kann der Doctrine-Treiber `'driver' => 'pdo_sqlite'` mit `'path' => __DIR__ . '/../var/dev.sqlite'` verwendet werden (anschließend `php bin/doctrine migrations:migrate`).
-2. Lokalen PHP-Entwicklungsserver in WSL2 starten:
+Vor dem Upload auf World4You lässt sich die komplette Anwendung in WSL2 mit **einem einzigen Befehl** hochfahren und im Windows-Browser testen:
 
 ```bash
-php -S 127.0.0.1:8080 -t public public/index.php
+# Direkt in WSL2:
+./scripts/dev-up.sh
+
+# Oder direkt aus Windows PowerShell:
+wsl ./scripts/dev-up.sh
 ```
 
-3. Im Browser `http://127.0.0.1:8080/setup` aufrufen, den ersten Administrator anlegen, TOTP einrichten und Dashboard, Geräte, Formulare, Einstellungen und Heartbeat-Pings lokal durchtesten.
+Das Skript [`scripts/dev-up.sh`](scripts/dev-up.sh) erledigt automatisch alle Schritte:
+- prüft PHP `>= 8.5` und alle benötigten Erweiterungen (`pdo_sqlite`, `sodium`, `openssl`, `curl`, `intl`, `bcmath`, `gmp`, `zlib`, …),
+- installiert bei Bedarf `vendor/` via `composer install`,
+- erzeugt eine lokale Dev-`config/bootstrap.php` mit zufälligem 256-Bit-Master-Key und SQLite-Datenbank (`var/dev.sqlite`, überschreibt niemals eine eigene bestehende Konfiguration),
+- führt automatisch alle Doctrine-Migrationen (`17` Tabellen) aus,
+- startet den PHP-8.5-Entwicklungsserver mit [`tools/dev-router.php`](tools/dev-router.php) (liefert lokale CSS-/JS-/SVG-Assets korrekt aus und blockiert Dotfiles) unter **`http://localhost:8080/setup`** (bzw. `/login`, sobald ein Admin angelegt wurde).
+
+Nützliche Optionen:
+```bash
+./scripts/dev-up.sh --port 8081      # Anderen Port verwenden
+./scripts/dev-up.sh --reset          # Lokale SQLite-DB & Cache komplett zurücksetzen (frischer /setup-Start)
+./scripts/dev-up.sh --no-server      # Nur Einrichtung & Migrationen ausführen
+```
 
 ### Tests, Statische Analyse & Doctrine CLI
 

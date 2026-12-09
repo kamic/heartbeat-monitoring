@@ -203,4 +203,27 @@ final class ReleaseBuildTest extends TestCase
         self::assertStringContainsString('PASSWORD_ARGON2ID', $html);
         self::assertStringNotContainsString('<script', strtolower($html));
     }
+
+    public function testWslDevScriptAndRouterAreHardenedAndLfFormatted(): void
+    {
+        $devScriptPath = $this->rootDir . '/scripts/dev-up.sh';
+        $routerPath = $this->rootDir . '/tools/dev-router.php';
+
+        self::assertFileExists($devScriptPath);
+        self::assertFileExists($routerPath);
+
+        $script = file_get_contents($devScriptPath);
+        self::assertIsString($script);
+        self::assertStringStartsWith("#!/usr/bin/env bash\n", $script);
+        self::assertStringNotContainsString("\r", $script, 'scripts/dev-up.sh muss reine LF-Zeilenenden für WSL haben.');
+        self::assertStringContainsString('set -euo pipefail', $script);
+        self::assertStringContainsString('migrations:migrate', $script);
+        self::assertStringContainsString('tools/dev-router.php', $script);
+
+        $router = file_get_contents($routerPath);
+        self::assertIsString($router);
+        self::assertMatchesRegularExpression('/declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;/', $router);
+        self::assertStringContainsString("PHP_SAPI !== 'cli-server'", $router);
+        self::assertStringContainsString('realpath(', $router);
+    }
 }
