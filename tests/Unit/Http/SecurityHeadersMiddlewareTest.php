@@ -70,7 +70,7 @@ final class SecurityHeadersMiddlewareTest extends TestCase
 
         // V3.4.4, V3.4.5, V3.4.6, V14.3.2
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        self::assertSame('no-referrer', $response->getHeaderLine('Referrer-Policy'));
+        self::assertSame('same-origin', $response->getHeaderLine('Referrer-Policy'));
         self::assertSame('DENY', $response->getHeaderLine('X-Frame-Options'));
         self::assertSame('same-origin', $response->getHeaderLine('Cross-Origin-Opener-Policy'));
         self::assertSame('same-origin', $response->getHeaderLine('Cross-Origin-Resource-Policy'));
@@ -171,46 +171,48 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         $uiOk = $app->handle($factory->createServerRequest('GET', 'https://ops.example.test/dashboard'));
         self::assertSame(200, $uiOk->getStatusCode());
         self::assertSame('text/html; charset=UTF-8', $uiOk->getHeaderLine('Content-Type'));
-        $this->assertBaselineSecurityHeaders($uiOk);
+        $this->assertBaselineSecurityHeaders($uiOk, 'same-origin');
 
         // 2. Reguläre Ping-/Cron-Antwort
         $pingOk = $app->handle($factory->createServerRequest('GET', 'https://hb.example.test/cron/security-headers-probe'));
         self::assertSame(200, $pingOk->getStatusCode());
-        $this->assertBaselineSecurityHeaders($pingOk);
+        $this->assertBaselineSecurityHeaders($pingOk, 'no-referrer');
 
         // 3. Ping-/Cron-Route auf UI-Host -> 404 inkl. Security-Header
         $pingOnUi = $app->handle($factory->createServerRequest('GET', 'https://ops.example.test/cron/security-headers-probe'));
         self::assertSame(404, $pingOnUi->getStatusCode());
-        $this->assertBaselineSecurityHeaders($pingOnUi);
+        $this->assertBaselineSecurityHeaders($pingOnUi, 'same-origin');
 
         // 4. UI-Route auf Ping-Host -> 404 inkl. Security-Header
         $uiOnPing = $app->handle($factory->createServerRequest('GET', 'https://hb.example.test/dashboard'));
         self::assertSame(404, $uiOnPing->getStatusCode());
-        $this->assertBaselineSecurityHeaders($uiOnPing);
+        $this->assertBaselineSecurityHeaders($uiOnPing, 'no-referrer');
 
         // 5. Plain-HTTP auf Ping-Host -> 426 inkl. Security-Header
         $plainHttpPing = $app->handle($factory->createServerRequest('GET', 'http://hb.example.test/cron/security-headers-probe'));
         self::assertSame(426, $plainHttpPing->getStatusCode());
         self::assertSame('', $plainHttpPing->getHeaderLine('Location'));
-        $this->assertBaselineSecurityHeaders($plainHttpPing);
+        $this->assertBaselineSecurityHeaders($plainHttpPing, 'no-referrer');
 
         // 6. Unbekannte Route über ErrorMiddleware -> 404 inkl. Security-Header & UTF-8-Charset
         $notFound = $app->handle($factory->createServerRequest('GET', 'https://ops.example.test/gibt-es-nicht'));
         self::assertSame(404, $notFound->getStatusCode());
         self::assertStringContainsString('charset=UTF-8', $notFound->getHeaderLine('Content-Type'));
-        $this->assertBaselineSecurityHeaders($notFound);
+        $this->assertBaselineSecurityHeaders($notFound, 'same-origin');
 
         // 7. TRACE-Methode -> 405 inkl. Security-Header
         $trace = $app->handle($factory->createServerRequest('TRACE', 'https://ops.example.test/dashboard'));
         self::assertSame(405, $trace->getStatusCode());
-        $this->assertBaselineSecurityHeaders($trace);
+        $this->assertBaselineSecurityHeaders($trace, 'same-origin');
     }
 
-    private function assertBaselineSecurityHeaders(ResponseInterface $response): void
-    {
+    private function assertBaselineSecurityHeaders(
+        ResponseInterface $response,
+        string $expectedReferrerPolicy,
+    ): void {
         self::assertSame('max-age=31536000; includeSubDomains', $response->getHeaderLine('Strict-Transport-Security'));
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        self::assertSame('no-referrer', $response->getHeaderLine('Referrer-Policy'));
+        self::assertSame($expectedReferrerPolicy, $response->getHeaderLine('Referrer-Policy'));
         self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
 
         $csp = $response->getHeaderLine('Content-Security-Policy');

@@ -393,7 +393,7 @@ final class AsvsComplianceTest extends TestCase
         self::assertSame('max-age=31536000; includeSubDomains', $uiResponse->getHeaderLine('Strict-Transport-Security'));
         self::assertSame('', $uiResponse->getHeaderLine('Access-Control-Allow-Origin'));
         self::assertSame('nosniff', $uiResponse->getHeaderLine('X-Content-Type-Options'));
-        self::assertSame('no-referrer', $uiResponse->getHeaderLine('Referrer-Policy'));
+        self::assertSame('same-origin', $uiResponse->getHeaderLine('Referrer-Policy'));
         self::assertSame('DENY', $uiResponse->getHeaderLine('X-Frame-Options'));
         self::assertSame('same-origin', $uiResponse->getHeaderLine('Cross-Origin-Opener-Policy'));
         self::assertSame('same-origin', $uiResponse->getHeaderLine('Cross-Origin-Resource-Policy'));

@@ -36,7 +36,7 @@ final class HtaccessHardeningTest extends TestCase
         // Security-Header-Basis
         self::assertStringContainsString('Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS', $content);
         self::assertStringContainsString('X-Content-Type-Options "nosniff"', $content);
-        self::assertStringContainsString('Referrer-Policy "no-referrer"', $content);
+        self::assertStringContainsString('Referrer-Policy "same-origin"', $content);
         self::assertStringContainsString("object-src 'none'", $content);
         self::assertStringContainsString("base-uri 'none'", $content);
         self::assertStringContainsString("frame-ancestors 'none'", $content);

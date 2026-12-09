@@ -63,7 +63,7 @@ AddDefaultCharset UTF-8
     # stets maßgeblich bleibt.
     Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
     Header always setifempty X-Content-Type-Options "nosniff"
-    Header always setifempty Referrer-Policy "no-referrer"
+    Header always setifempty Referrer-Policy "same-origin"
     Header always setifempty X-Frame-Options "DENY"
     Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
     Header always setifempty Cross-Origin-Opener-Policy "same-origin"

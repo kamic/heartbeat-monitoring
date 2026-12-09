@@ -20,7 +20,9 @@ use Psr\Http\Server\RequestHandlerInterface;
  * - V3.4.2: Keine offenen oder reflektierten CORS-Header (`Access-Control-Allow-Origin`)
  * - V3.4.3: Strikte Content-Security-Policy ohne `unsafe-inline`/`unsafe-eval`, mit `object-src 'none'` & `base-uri 'none'`
  * - V3.4.4: `X-Content-Type-Options: nosniff`
- * - V3.4.5: `Referrer-Policy: no-referrer`
+ * - V3.4.5: `Referrer-Policy: same-origin` auf der UI-Zone (null Leak inkl. Hostname an Drittparteien,
+ *           erhält aber den echten `Origin`-Header bei HTML-`<form method="post">`-Submits statt `Origin: null`)
+ *           sowie `no-referrer` auf der Ping-/Cron-Zone
  * - V3.4.6: Clickjacking-Schutz über CSP `frame-ancestors 'none'` (+ `X-Frame-Options: DENY` als Defense-in-Depth)
  * - V4.1.1: Expliziter `Content-Type` inkl. `charset=UTF-8` für Text-/XML-/HTML-Antworten mit Body
  * - V14.3.2: Anti-Caching über `Cache-Control: no-store`
@@ -30,6 +32,10 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
     public const string HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
 
     public const string PERMISSIONS_POLICY_VALUE = 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()';
+
+    public const string UI_REFERRER_POLICY_VALUE = 'same-origin';
+
+    public const string PING_REFERRER_POLICY_VALUE = 'no-referrer';
 
     public const string PING_CSP_VALUE = "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -52,7 +58,7 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             ->withoutHeader('X-Powered-By')
             ->withHeader('Content-Security-Policy', $this->buildCsp($zone))
             ->withHeader('X-Content-Type-Options', 'nosniff')
-            ->withHeader('Referrer-Policy', 'no-referrer')
+            ->withHeader('Referrer-Policy', $this->buildReferrerPolicy($zone))
             ->withHeader('X-Frame-Options', 'DENY')
             ->withHeader('Permissions-Policy', self::PERMISSIONS_POLICY_VALUE)
             ->withHeader('Cross-Origin-Opener-Policy', 'same-origin')
@@ -78,6 +84,19 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
         }
 
         return self::UI_CSP_BASE_VALUE;
+    }
+
+    /**
+     * OWASP ASVS V3.4.5 + WHATWG Fetch Spec:
+     * `same-origin` verhindert jedes Referrer-Leak (inkl. Hostname) an Drittparteien,
+     * stellt aber sicher, dass Browser bei Same-Origin-`<form method="post">`-Submits
+     * den echten `Origin`-Header statt `Origin: null` senden.
+     */
+    private function buildReferrerPolicy(HostZone $zone): string
+    {
+        return $zone === HostZone::Ui
+            ? self::UI_REFERRER_POLICY_VALUE
+            : self::PING_REFERRER_POLICY_VALUE;
     }
 
     /**

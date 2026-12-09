@@ -182,7 +182,7 @@ Alle folgenden Prüfungen direkt gegen die produktive World4You-Instanz ausführ
   - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
   - `Content-Security-Policy` ohne `unsafe-inline`/`unsafe-eval` und mit `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`
   - `X-Content-Type-Options: nosniff`
-  - `Referrer-Policy: no-referrer`
+  - `Referrer-Policy: same-origin` *(auf der UI-Subdomain; `no-referrer` auf der Ping-/Cron-Subdomain)*
   - `X-Frame-Options: DENY`
   - `Cross-Origin-Opener-Policy: same-origin`
   - `Cross-Origin-Resource-Policy: same-origin`
