@@ -258,6 +258,7 @@ function Assert-ReleaseTreeClean {
     $forbiddenTopLevel = @(
         'tests',
         'scripts',
+        'tools',
         'dist',
         '.gitignore',
         '.phpunit.result.cache',

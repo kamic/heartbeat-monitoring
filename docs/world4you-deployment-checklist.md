@@ -26,10 +26,19 @@ Diese Checkliste begleitet das gehärtete Erst-Deployment, die Sicherheitsabnahm
 
 ---
 
-## 2. World4You Kundenbereich: PHP 8.5 & Datenbank
+## 2. World4You Kundenbereich: PHP 8.5, Pre-Flight-Check & Datenbank
 
 - [ ] **PHP-Version prüfen/setzen:** Im World4You Kundenbereich → *Webspace* → *PHP-Einstellungen* auf **PHP 8.5** umstellen.
-- [ ] **Erforderliche PHP-Erweiterungen verifizieren:** `pdo_mysql`, `sodium`, `openssl`, `curl`, `mbstring`, `intl`, `bcmath`, `gmp`, `fileinfo` (alle Standard auf PHP 8.5). `display_errors` in den Hosting-Einstellungen auf **Aus** belassen (`V13.4.2`).
+- [ ] **Webspace-Pre-Flight-Check durchführen (`tools/preflight/index.php`):**
+  - Die eigenständige Single-File-Diagnose [`tools/preflight/index.php`](../tools/preflight/index.php) (benötigt kein `vendor/`) per SFTP vorübergehend in das Ziel-Webroot hochladen und im Browser per HTTPS aufrufen.
+  - Die strukturierte Auswertung prüft live:
+    1. **PHP-Laufzeit:** PHP `>= 8.5.0`, 64-Bit, SAPI & UTC-Zeit
+    2. **Erforderliche Erweiterungen:** `pdo`, `pdo_mysql`, `sodium`, `openssl`, `curl`, `mbstring`, `intl`, `bcmath`, `gmp`, `fileinfo`, `zlib`, `json`, `hash`, `dom`, `xml`, `ctype`, `filter` sowie optional `Zend OPcache`
+    3. **Kryptografie- & Funktions-Selbsttests:** `random_bytes`, `PASSWORD_ARGON2ID`, `libsodium` XChaCha20-Poly1305 AEAD, `zlib`-Streaming-Inflate, TLS-Sockets (`tls`/`ssl`), cURL-HTTPS und `disable_functions`
+    4. **`php.ini`-Härtung & Limits:** `display_errors = Off` (`V13.4.2`), `allow_url_include = Off`, `memory_limit >= 128M`, `max_execution_time >= 30 s`, `upload_max_filesize`/`post_max_size >= 50M`
+    5. **Webserver & HTTPS:** Aktive HTTPS-Verbindung, Apache-Hinweise & Schreibrechte
+  - Erst fortfahren, wenn **0 Fehler** gemeldet werden (eventuelle Hinweise wie `memory_limit`/`display_errors` im World4You-Panel nachschärfen).
+  - **Wichtig (OWASP ASVS `V13.4.2` / `V13.4.5`):** Die temporäre `tools/preflight/index.php` nach erfolgreichem Check **unbedingt wieder vom Webspace löschen** (bzw. beim SFTP-Upload durch `public/index.php` ersetzen)!
 - [ ] **MySQL/MariaDB-Datenbank anlegen:**
   - Neue dedizierte Datenbank (Charset `utf8mb4`, Collation `utf8mb4_unicode_ci`) erstellen.
   - Dedizierten Datenbank-Benutzer mit zufälligem Passwort (mind. 24 Zeichen) anlegen und sicher im Passwortmanager speichern.
@@ -54,7 +63,7 @@ Die Anwendung trennt Browser-UI/Admin strikt von den maschinellen Heartbeat-/Cro
 
 ## 4. SFTP-Upload, Apache `.htaccess` & Dateiberechtigungen
 
-- [ ] **Upload außerhalb des Webroots:** Gesamten Inhalt von `dist/heartbeat-monitoring-<version>/` per SFTP in das Anwendungsverzeichnis hochladen (z. B. `/home/.sites/DEINE_SITE/heartbeat-monitoring/`), sodass **nur** `/home/.sites/DEINE_SITE/heartbeat-monitoring/public/` über HTTP(S) erreichbar ist.
+- [ ] **Upload außerhalb des Webroots:** Gesamten Inhalt von `dist/heartbeat-monitoring-<version>/` per SFTP in das Anwendungsverzeichnis hochladen (z. B. `/home/.sites/DEINE_SITE/heartbeat-monitoring/`), sodass **nur** `/home/.sites/DEINE_SITE/heartbeat-monitoring/public/` über HTTP(S) erreichbar ist. Sicherstellen, dass eine zuvor hochgeladene Pre-Flight-`index.php` vollständig entfernt bzw. durch das produktive `public/index.php` ersetzt wurde.
 - [ ] **2-Subdomain-`.htaccess` aktivieren:**
   - Vorlage [`config/htaccess/two-subdomain-shared-docroot.htaccess.example`](../config/htaccess/two-subdomain-shared-docroot.htaccess.example) (bei gemeinsamem `public/`-DocumentRoot) bzw. [`ui-subdomain.htaccess.example`](../config/htaccess/ui-subdomain.htaccess.example) + [`ping-subdomain.htaccess.example`](../config/htaccess/ping-subdomain.htaccess.example) (bei getrennten DocumentRoots) kopieren.
   - Die Platzhalter-Hostnamen (`ops-example.deinedomain.at` und `hb.deinedomain.at`) exakt durch die eigenen beiden Subdomains ersetzen.

@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 335 Tests / 5020 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
+> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 336 Tests / 5313 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
 
 ---
 
@@ -110,7 +110,9 @@ heartbeat-monitoring/
 │   ├── Infrastructure/             # Crypto, SafeHttpClient, Pure-PHP-TLS-IMAP, SMTP-TLS-Mailer, Logging, Persistence
 │   └── View/                       # AppTwigExtension, Translator, SvgIconRegistry & SvgMetricChartBuilder
 ├── templates/                      # CSP-konforme Twig-Templates (layout, auth, setup, dashboard, locations, devices, admin, account, help)
-└── tests/                          # PHPUnit Unit-, Integrations- & OWASP-ASVS-5.0.0-L2-Security-Tests (`tests/Security/AsvsComplianceTest.php`)
+├── tests/                          # PHPUnit Unit-, Integrations- & OWASP-ASVS-5.0.0-L2-Security-Tests (`tests/Security/AsvsComplianceTest.php`)
+└── tools/
+    └── preflight/index.php         # Eigenständiger Webspace-Pre-Flight-Check (Single-File, nicht im Release-Paket)
 ```
 
 ---
@@ -190,6 +192,16 @@ php bin/doctrine migrations:migrate
 ---
 
 ## World4You Release-Build & Go-Live
+
+### Webspace-Vorabprüfung (Pre-Flight-Check)
+
+Vor dem ersten Deployment steht unter [`tools/preflight/index.php`](tools/preflight/index.php) eine vollständig eigenständige Single-File-Diagnose (ohne `vendor/`-Abhängigkeiten) bereit:
+
+1. `tools/preflight/index.php` per SFTP vorübergehend in den Ziel-Webspace hochladen und im Browser per HTTPS aufrufen.
+2. Die strukturierte Auswertung prüft PHP `>= 8.5.0`, alle benötigten Erweiterungen (`pdo_mysql`, `sodium`, `openssl`, `curl`, `mbstring`, `intl`, `bcmath`, `gmp`, `fileinfo`, `zlib` usw.), Live-Kryptografie-Selbsttests (Argon2id, `libsodium` AEAD, `zlib`-Streaming-Inflate, TLS-Sockets, cURL-HTTPS) sowie sicherheitsrelevante `php.ini`-Einstellungen (`display_errors`, `memory_limit`, `max_execution_time`, `upload_max_filesize`, `disable_functions`).
+3. **Wichtig:** Nach dem Test die Pre-Flight-`index.php` unbedingt wieder vom Webspace löschen bzw. durch das produktive Release ersetzen (`scripts/build-release.ps1` schließt `tools/` automatisch vom Produktivpaket aus).
+
+### Produktions-Release-Paket bauen
 
 Für den produktiven SFTP-Upload auf World4You erzeugt das PowerShell-Skript [`scripts/build-release.ps1`](scripts/build-release.ps1) ein strikt auf Produktionsdateien reduziertes Release-Paket unter `dist/` (ohne das lokale Entwickler-`vendor/` zu verändern):
 

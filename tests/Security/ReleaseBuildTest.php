@@ -42,6 +42,7 @@ final class ReleaseBuildTest extends TestCase
                 "'.git'",
                 "'.agent-workspace'",
                 "'tests'",
+                "'tools'",
                 "'config/bootstrap.php'",
                 "'.env'",
                 "'.htpasswd'",
@@ -110,6 +111,7 @@ final class ReleaseBuildTest extends TestCase
 
         foreach (
             [
+                'tools/preflight/index.php',
                 'scripts\build-release.ps1',
                 '2-Subdomain',
                 "Let's Encrypt",
@@ -131,5 +133,74 @@ final class ReleaseBuildTest extends TestCase
                 sprintf('Go-Live-Checkliste muss Thema "%s" abdecken.', $expectedTopic),
             );
         }
+    }
+
+    public function testPreflightDiagnosticsScriptIsStandaloneHardenedAndRendersCleanHtml(): void
+    {
+        $preflightPath = $this->rootDir . '/tools/preflight/index.php';
+        self::assertFileExists($preflightPath);
+
+        $source = file_get_contents($preflightPath);
+        self::assertIsString($source);
+
+        // Strenge Typisierung & keine gefährlichen Sinks / kein phpinfo()-Aufruf / keine Benutzereingaben
+        self::assertMatchesRegularExpression('/declare\s*\(\s*strict_types\s*=\s*1\s*\)\s*;/', $source);
+        self::assertStringNotContainsString('vendor/autoload.php', $source);
+        foreach (token_get_all($source) as $token) {
+            if (is_array($token) && $token[0] === T_STRING) {
+                self::assertNotSame(
+                    'phpinfo',
+                    strtolower($token[1]),
+                    'Pre-Flight-Skript darf phpinfo() niemals aufrufen.',
+                );
+            }
+        }
+        foreach (['$_GET', '$_POST', '$_REQUEST', '$_COOKIE', '$_SESSION', '$_ENV'] as $superglobal) {
+            self::assertStringNotContainsString($superglobal, $source);
+        }
+
+        // Sicherheitsheader & Suchmaschinen-Sperre
+        foreach (
+            [
+                'Content-Type: text/html; charset=UTF-8',
+                'X-Content-Type-Options: nosniff',
+                'Referrer-Policy: no-referrer',
+                'X-Frame-Options: DENY',
+                'X-Robots-Tag: noindex, nofollow, noarchive',
+                'Cache-Control: no-store',
+                'Content-Security-Policy:',
+            ] as $headerLine
+        ) {
+            self::assertStringContainsString($headerLine, $source);
+        }
+
+        // Alle Pflicht-Extensions aus composer.json + MySQL & zlib müssen geprüft werden
+        foreach (
+            ['pdo', 'pdo_mysql', 'sodium', 'openssl', 'curl', 'mbstring', 'intl', 'bcmath', 'gmp', 'fileinfo', 'zlib'] as $ext
+        ) {
+            self::assertStringContainsString("'" . $ext . "'", $source);
+        }
+
+        // README muss ebenfalls auf das Pre-Flight-Skript verweisen
+        $readme = file_get_contents($this->rootDir . '/README.md');
+        self::assertIsString($readme);
+        self::assertStringContainsString('tools/preflight/index.php', $readme);
+
+        // Reales Ausführen im Output-Buffer und Prüfung der strukturierten HTML-Ausgabe
+        ob_start();
+        require $preflightPath;
+        $html = ob_get_clean();
+
+        self::assertIsString($html);
+        self::assertStringContainsString('<!DOCTYPE html>', $html);
+        self::assertStringContainsString('Heartbeat Monitoring – Webspace Pre-Flight-Check', $html);
+        self::assertStringContainsString('1. PHP-Laufzeit &amp; Systembasis', $html);
+        self::assertStringContainsString('2. PHP-Erweiterungen', $html);
+        self::assertStringContainsString('3. Kryptografie- &amp; Laufzeit-Selbsttests', $html);
+        self::assertStringContainsString('4. PHP-Konfiguration (php.ini) &amp; ASVS-Härtung', $html);
+        self::assertStringContainsString('5. Webserver, HTTPS &amp; Berechtigungen', $html);
+        self::assertStringContainsString('ext-sodium', $html);
+        self::assertStringContainsString('PASSWORD_ARGON2ID', $html);
+        self::assertStringNotContainsString('<script', strtolower($html));
     }
 }
