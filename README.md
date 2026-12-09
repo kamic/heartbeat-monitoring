@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** In aktiver Entwicklung – **Phasen 0 bis 6 sowie T7.1 (`T0.1`–`T7.1`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 295/295, 0 Fehler`, `PHPUnit: 332 Tests / 4967 Assertions`, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in `docs/sbom.cdx.json`). Letzte offene Aufgabe: `T7.2` (World4You-Release-Build & Go-Live-Doku).
+> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 335 Tests / 5020 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
 
 ---
 
@@ -17,7 +17,7 @@ Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und 
 | **Phase 4** | Zentrale `HeartbeatIngestionService`-Pipeline (10-KB-Body-Limit, 30/Min-Rate-Limit, atomare Status-/Recovery-Events) & **alle 5 Heartbeat-Eingangsadapter** (Healthchecks.io, Uptime Kuma Push, Custom-JSON-Metrik-API, Generischer Webhook, Pure-PHP-TLS-IMAP) | ✅ Erledigt |
 | **Phase 5** | Alarmierungs-Engine (`NotificationDispatcher`, Quiet Hours inkl. Mitternacht-Übergang, Wiederholungen, automatischer E-Mail-Fallback), **alle 8 Benachrichtigungs-Adapter** (E-Mail SMTP/TLS, Pushover, ntfy, Telegram, Gotify, Discord, Slack, Webhook), Hintergrund-Services (`CheckEvaluatorService`, `DailyDigestService`, `WatchdogService`, `RetentionService`), externer Cron-Endpunkt `POST /cron/run` (Bearer-Auth, DB-Mutex `cron_locks`, < 15 s Budget, < 1 KB JSON) sowie Admin-exklusive In-App-Update- & CVE-Prüfung (`ComponentUpdateCheckService`, 17. Tabelle `component_updates`) | ✅ Erledigt |
 | **Phase 6** | Responsives Twig-/CSS-/Vanilla-JS-Design-System (Light/Dark, 38 lokale SVG-Icons, i18n `de.php`, strikte CSP), Übersichts-Dashboard (`/`) inkl. Cron-Indikator & Admin-Update-Banner, Standort-Detail (`/locations/{id}`), Geräte-Detail (`/devices/{id}`) mit serverseitigen SVG-Metrik-Charts (24h/7d/30d), Standort- & Geräte-Formulare inkl. Live-Auto-Slug, deutschem Cron-Übersetzer/Cheatsheet & Filter-Editor, Admin-Seiten (`/admin/settings`, `/admin/system-updates`, `/admin/users`, `/admin/audit-log`, `/admin/backup`), Konto- & Alarmkanal-Verwaltung (`/account`, alle 8 Adapter mit Secret-Maskierung, Ruhezeiten, Passkeys & Sessions), integrierte Hilfeseiten (`/help`) sowie Pure-PHP verschlüsseltes Backup & Host-Umzugs-Restore (`.hbbak`, SQL-Export & `/setup/restore`) | ✅ Erledigt |
-| **Phase 7** | `T7.1` Dedizierte OWASP-ASVS-5.0.0-L2-Testsuite (`tests/Security/AsvsComplianceTest.php`), CycloneDX-1.5-SBOM (`docs/sbom.cdx.json`) & `composer audit` (✅); `T7.2` World4You-Release-Skript (`scripts/build-release.ps1`) & Go-Live-Checkliste (⬜) | 🔄 In Arbeit |
+| **Phase 7** | Dedizierte OWASP-ASVS-5.0.0-L2-Testsuite (`tests/Security/AsvsComplianceTest.php`), CycloneDX-1.5-SBOM (`docs/sbom.cdx.json`), `composer audit`, World4You-Release-Build-Skript (`scripts/build-release.ps1`) & Go-Live-/Parallelbetriebs-Checkliste (`docs/world4you-deployment-checklist.md`) | ✅ Erledigt |
 
 ---
 
@@ -90,12 +90,15 @@ heartbeat-monitoring/
 │   ├── htaccess/                   # Apache-Vorlagen für 2-Subdomain-Betrieb (+ optional .htpasswd)
 │   └── routes.php                  # Stateless Ping-Routen & gehärtete UI-Routen
 ├── docs/
-│   └── sbom.cdx.json               # CycloneDX 1.5 Software Bill of Materials (ASVS V15.1.2)
+│   ├── sbom.cdx.json               # CycloneDX 1.5 Software Bill of Materials (ASVS V15.1.2)
+│   └── world4you-deployment-checklist.md  # World4You Go-Live-, Security- & Parallelbetriebs-Checkliste
 ├── migrations/                     # Versionierte Doctrine-DB-Migrationen (17 Tabellen)
 ├── public/                         # Apache DocumentRoot (Front-Controller, .htaccess & lokale Assets: CSS, JS, SVG-Sprite)
 ├── resources/
 │   ├── data/                       # Lokale Passwort-Blocklist (ASVS V6.2.4)
 │   └── lang/de.php                 # Deutsche Sprachdatei (i18n-fähig)
+├── scripts/
+│   └── build-release.ps1           # Gehärtetes SFTP-Release-Build-Skript (--no-dev + Post-Build-Audit)
 ├── src/
 │   ├── Adapter/
 │   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry
@@ -184,4 +187,25 @@ DOCTRINE_MEMORY_SQLITE=1 DOCTRINE_AUTO_MIGRATE=1 php bin/doctrine orm:validate-s
 php bin/doctrine migrations:migrate
 ```
 
-*(Die Anleitung für das World4You-SFTP-Release-Paket inkl. `scripts/build-release.ps1` und Go-Live-Checkliste wird in Phase 7 / T7.2 ergänzt.)*
+---
+
+## World4You Release-Build & Go-Live
+
+Für den produktiven SFTP-Upload auf World4You erzeugt das PowerShell-Skript [`scripts/build-release.ps1`](scripts/build-release.ps1) ein strikt auf Produktionsdateien reduziertes Release-Paket unter `dist/` (ohne das lokale Entwickler-`vendor/` zu verändern):
+
+```powershell
+# Standard-Release mit Zeitstempel & Git-SHA erzeugen (inkl. composer audit --no-dev)
+.\scripts\build-release.ps1
+
+# Release mit expliziter Versionsbezeichnung erzeugen
+.\scripts\build-release.ps1 -Version v1.0.0
+```
+
+Das Skript prüft vorab `composer audit --no-dev --abandoned=report`, kopiert ausschließlich freigegebene Produktionsdateien (Allowlist), installiert Abhängigkeiten mit `--no-dev --optimize-autoloader --classmap-authoritative`, verifiziert die Abwesenheit von `.git`, `tests/`, `.agent-workspace/`, `config/bootstrap.php`, `.env`, `.htpasswd` sowie Dev-Paketen und erzeugt unter `dist/`:
+
+- `dist/heartbeat-monitoring-<version>/` *(entpackter SFTP-Upload-Ordner)*
+- `dist/heartbeat-monitoring-<version>.zip` *(POSIX-kompatibles ZIP-Archiv mit Forward-Slashes)*
+- `dist/heartbeat-monitoring-<version>.zip.sha256` *(SHA-256-Prüfsumme)*
+- `dist/heartbeat-monitoring-<version>.manifest.json` *(Build-Manifest)*
+
+Die vollständige Schritt-für-Schritt-Anleitung für 2-Subdomain-Setup, Let's Encrypt, optionale `.htpasswd`, `config/bootstrap.php`, `cron-job.org`, Qualys SSL Labs und den **2–4-wöchigen Parallelbetrieb neben `healthchecks.io`** befindet sich in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md).

@@ -1,0 +1,232 @@
+# World4You Deployment-, Go-Live- & Parallelbetriebs-Checkliste
+
+Diese Checkliste begleitet das gehärtete Erst-Deployment, die Sicherheitsabnahme nach **OWASP ASVS 5.0.0 Level 2** sowie den **2–4-wöchigen Parallelbetrieb** neben `healthchecks.io` auf einem **World4You Linux Shared-Webhosting** (Apache, PHP 8.5, MySQL/MariaDB).
+
+---
+
+## 1. Lokale Release-Vorbereitung & Paketbau
+
+- [ ] **Qualitäts- & Sicherheitsprüfung lokal erfolgreich:**
+  ```bash
+  wsl composer check
+  wsl composer audit --no-dev --abandoned=report
+  wsl composer sbom
+  ```
+  Erwartung: PHPStan Level 8 (`0 Fehler`), PHPUnit (`100 % grün`), `composer audit` (`0 Schwachstellen`, `0 verwaiste Pakete`), aktuelle `docs/sbom.cdx.json`.
+- [ ] **SFTP-Release-Paket erstellen:**
+  ```powershell
+  .\scripts\build-release.ps1 -Version v1.0.0
+  ```
+  Ergebnis unter `dist/` (durch `.gitignore` vom Repository ausgeschlossen):
+  - `dist/heartbeat-monitoring-v1.0.0/` (entpackter SFTP-Upload-Ordner)
+  - `dist/heartbeat-monitoring-v1.0.0.zip` (POSIX-ZIP mit Forward-Slashes)
+  - `dist/heartbeat-monitoring-v1.0.0.zip.sha256` (SHA-256-Prüfsumme)
+  - `dist/heartbeat-monitoring-v1.0.0.manifest.json` (Build-Protokoll)
+- [ ] **Paket-Integrität bestätigt:** Das Build-Skript hat das Post-Build-Audit mit **0 Verstößen** bestanden (kein `.git`, keine `tests/`, kein `.agent-workspace/`, kein `config/bootstrap.php`, keine `.env`/`.htpasswd`, keine Dev-Pakete wie `phpunit`/`phpstan`, keine lokalen Caches/Logs).
+
+---
+
+## 2. World4You Kundenbereich: PHP 8.5 & Datenbank
+
+- [ ] **PHP-Version prüfen/setzen:** Im World4You Kundenbereich → *Webspace* → *PHP-Einstellungen* auf **PHP 8.5** umstellen.
+- [ ] **Erforderliche PHP-Erweiterungen verifizieren:** `pdo_mysql`, `sodium`, `openssl`, `curl`, `mbstring`, `intl`, `bcmath`, `gmp`, `fileinfo` (alle Standard auf PHP 8.5). `display_errors` in den Hosting-Einstellungen auf **Aus** belassen (`V13.4.2`).
+- [ ] **MySQL/MariaDB-Datenbank anlegen:**
+  - Neue dedizierte Datenbank (Charset `utf8mb4`, Collation `utf8mb4_unicode_ci`) erstellen.
+  - Dedizierten Datenbank-Benutzer mit zufälligem Passwort (mind. 24 Zeichen) anlegen und sicher im Passwortmanager speichern.
+  - Hostnamen (z. B. `mysqlsvrXX.world4you.com`), DB-Name und Benutzername notieren.
+
+---
+
+## 3. 2-Subdomain-Architektur & Let's Encrypt (ADR-03 / ASVS `V3.5.4`, `V4.1.2`)
+
+Die Anwendung trennt Browser-UI/Admin strikt von den maschinellen Heartbeat-/Cron-Endpunkten:
+
+| Rolle | Beispiel-Hostname | Zielverzeichnis (DocumentRoot) | HTTP-Verhalten | `.htpasswd` |
+|---|---|---|---|---|
+| **UI-/Admin-Subdomain** | `ops-<zufall>.deinedomain.at` *(nicht erratbar!)* | `/.../heartbeat-monitoring/public` | Automatischer `301`-Redirect HTTP → HTTPS | Optional **ja** |
+| **Ping-/Cron-Subdomain** | `hb.deinedomain.at` | `/.../heartbeat-monitoring/public` *(oder getrenntes DocRoot)* | **Kein** Redirect → hartes **HTTP `426 Upgrade Required`** bei Klartext | **Niemals!** |
+
+- [ ] **Beide Subdomains im World4You Kundenbereich anlegen** und das DocumentRoot jeweils auf das Unterverzeichnis `public/` der Anwendung zeigen lassen (niemals auf das Projekt-Hauptverzeichnis!).
+- [ ] **Let's Encrypt TLS** für **beide** Subdomains aktivieren und warten, bis gültige Zertifikate ausgestellt sind.
+- [ ] **Wichtig bei World4You-HTTPS-Weiterleitung:** Falls im World4You-Panel eine globale „HTTPS erzwingen“-Option existiert, diese für die **Ping-/Cron-Subdomain deaktiviert lassen**, damit Apache + `HostIsolationMiddleware` Klartext-Pings gezielt mit **HTTP `426`** statt einem stillen `301`-Redirect ablehnen können (`V4.1.2`). Die UI-Subdomain leitet über `public/.htaccess` automatisch auf HTTPS um.
+
+---
+
+## 4. SFTP-Upload, Apache `.htaccess` & Dateiberechtigungen
+
+- [ ] **Upload außerhalb des Webroots:** Gesamten Inhalt von `dist/heartbeat-monitoring-<version>/` per SFTP in das Anwendungsverzeichnis hochladen (z. B. `/home/.sites/DEINE_SITE/heartbeat-monitoring/`), sodass **nur** `/home/.sites/DEINE_SITE/heartbeat-monitoring/public/` über HTTP(S) erreichbar ist.
+- [ ] **2-Subdomain-`.htaccess` aktivieren:**
+  - Vorlage [`config/htaccess/two-subdomain-shared-docroot.htaccess.example`](../config/htaccess/two-subdomain-shared-docroot.htaccess.example) (bei gemeinsamem `public/`-DocumentRoot) bzw. [`ui-subdomain.htaccess.example`](../config/htaccess/ui-subdomain.htaccess.example) + [`ping-subdomain.htaccess.example`](../config/htaccess/ping-subdomain.htaccess.example) (bei getrennten DocumentRoots) kopieren.
+  - Die Platzhalter-Hostnamen (`ops-example.deinedomain.at` und `hb.deinedomain.at`) exakt durch die eigenen beiden Subdomains ersetzen.
+  - Als `public/.htaccess` auf dem Server speichern.
+- [ ] **Schutzdateien verifizieren:**
+  - `config/.htaccess` (`Require all denied`) vorhanden
+  - `var/.htaccess` (`Require all denied`) vorhanden
+- [ ] **Dateirechte (SFTP/SSH):**
+  - Verzeichnisse `var/cache/` und `var/log/` für PHP beschreibbar (`chmod 750` bzw. `770`, je nach World4You-Benutzer/Gruppe).
+  - Übrige Quellcode-Dateien nur lesbar (`644` Dateien / `755` Ordner, `bin/doctrine` optional `750`).
+
+---
+
+## 5. `config/bootstrap.php` & optionale `.htpasswd` (ASVS `V13.3.1`, `V13.4.2`)
+
+- [ ] **256-Bit-Master-Key erzeugen** (64 Hex-Zeichen, kryptografisch zufällig):
+  ```bash
+  php -r "echo bin2hex(random_bytes(32)) . PHP_EOL;"
+  ```
+  Schlüssel sofort im Passwortmanager sichern!
+- [ ] **`config/bootstrap.php` anlegen** (basierend auf [`config/bootstrap.example.php`](../config/bootstrap.example.php)):
+  - `'environment' => 'production'`
+  - `'debug' => false` *(zwingend! Anwendung bricht sonst fail-closed ab)*
+  - `'app_master_key' => '<64-Hex-Zeichen>'`
+  - `'hosts'`:
+    - `'ui_host' => 'ops-<zufall>.deinedomain.at'`
+    - `'ping_host' => 'hb.deinedomain.at'`
+    - `'single_host_mode' => false`
+    - `'require_https' => true`
+  - `'database'`: World4You-MySQL-Host, Port `3306`, `dbname`, `user`, `password`, `charset => 'utf8mb4'`
+- [ ] **Dateirechte härten:** `chmod 600 config/bootstrap.php` (niemals in `public/` ablegen, niemals in Git einchecken!).
+- [ ] **Optional – vorgelagerte `.htpasswd`-Schicht nur auf UI-Subdomain (ADR-03):**
+  - Passwortdatei außerhalb von `public/` anlegen (`chmod 640`):
+    ```bash
+    htpasswd -cB /home/.sites/DEINE_SITE/heartbeat-monitoring/config/.htpasswd admin
+    ```
+  - Den auskommentierten `<If "%{HTTP_HOST} =~ /^ops-...` Block in `public/.htaccess` aktivieren und den absoluten Pfad zu `config/.htpasswd` eintragen.
+  - Verifizieren: `/.well-known/acme-challenge/` und die Ping-/Cron-Subdomain bleiben zwingend **ohne** `.htpasswd`.
+
+---
+
+## 6. Erst-Einrichtung (`/setup`) oder Host-Umzug (`/setup/restore`)
+
+- [ ] **Datenbank-Migrationen:**
+  - *Variante A (mit SSH):* Im Projektverzeichnis `php bin/doctrine migrations:migrate --no-interaction` ausführen.
+  - *Variante B (reines SFTP ohne SSH):* Erfolgt beim Aufruf von `/setup` (bzw. `/setup/restore`) automatisch gegen die leere MySQL-Datenbank.
+- [ ] **Erst-Setup abschließen:**
+  - Im Browser `https://ops-<zufall>.deinedomain.at/setup` aufrufen (oder `/setup/restore`, falls ein bestehendes `.hbbak`-Archiv eingespielt wird).
+  - Ersten Administrator mit starkem Passwort (mind. 12 Zeichen, Passwortmanager) anlegen.
+  - **MFA sofort abschließen:** TOTP-Authenticator-App einrichten, zusätzlich **Passkey (WebAuthn/FIDO2)** unter `/account` registrieren und die **10 Einmal-Recovery-Codes** sicher offline / im Passwortmanager hinterlegen.
+- [ ] **Setup-Sperre prüfen:** Nach Abschluss des Setups muss `https://ops-<zufall>.deinedomain.at/setup` (und `/setup/restore`) dauerhaft **HTTP `404`** zurückgeben.
+
+---
+
+## 7. System-Konfiguration & Endpunkte (`/admin/settings`)
+
+- [ ] **Minimalprinzip bei Endpunkten (`V13.4.5`):** Nur die tatsächlich genutzten Heartbeat-Adapter aktivieren (z. B. Healthchecks.io, Custom JSON Metric API, ggf. Uptime Kuma / Webhook / E-Mail-IMAP). Deaktivierte Endpunkte liefern strikt `404`.
+- [ ] **SMTP (TLS) einrichten & testen:** SMTP-Server, Port (`587` STARTTLS oder `465` SMTPS), Zugangsdaten und Absenderadresse eintragen → **„Test-E-Mail senden“** prüfen (Zustellung + SPF/DKIM-Sauberkeit).
+- [ ] **Optional – E-Mail-Heartbeats (TLS-IMAP):** Dediziertes Postfach mit TLS >= 1.2 konfigurieren → **„IMAP-Verbindung testen“** erfolgreich.
+- [ ] **Outbound-Watchdog konfigurieren:** Eigenen externen Dead-Man's-Switch (z. B. einen einzelnen verbleibenden Check auf `healthchecks.io`, Intervall 10–15 Min) als Watchdog-URL eintragen und **„Watchdog testen“** ausführen. So fällt sofort auf, falls der eigene World4You-Webspace oder `cron-job.org` jemals ausfallen sollte.
+- [ ] **Tagesbericht & Retention prüfen:** Zeitzone (z. B. `Europe/Vienna`), Versandzeit für den täglichen Kurzbericht und Aufbewahrungsfristen (Pings, Metriken, Logs; Audit-Log mind. 30 Tage) konfigurieren.
+- [ ] **In-App-Update- & CVE-Prüfung (ADR-14):** Unter `/admin/system-updates` die Benachrichtigungsfilter (Minor/Major/CVE-Wiederholung) prüfen und einmal **„Jetzt prüfen“** ausführen.
+- [ ] **Persönliche Alarmkanäle (`/account`):** Mindestens einen Push-Kanal (z. B. Pushover, ntfy, Telegram, Discord, Slack) plus E-Mail-Fallback einrichten, Ruhezeiten (Quiet Hours) konfigurieren und jeweils **Test-Benachrichtigung** auslösen.
+
+---
+
+## 8. `cron-job.org` einrichten (`POST /cron/run`)
+
+- [ ] Unter `/admin/settings` den aktuellen **Cron-Bearer-Token** kopieren (bei Bedarf vorher neu rotieren).
+- [ ] Bei [cron-job.org](https://cron-job.org/) einen neuen Cronjob anlegen:
+  - **Titel:** `Heartbeat Monitoring Evaluator`
+  - **URL:** `https://hb.deinedomain.at/cron/run` *(zwingend die Ping-/Cron-Subdomain über HTTPS!)*
+  - **Ausführungsplan:** alle **1 Minute** (oder alle 2–5 Minuten, je nach gewünschter Reaktionszeit)
+  - **Request-Methode:** `POST`
+  - **Erweitert → Header:** `Authorization` = `Bearer <CRON_BEARER_TOKEN>`
+  - **Timeout:** `15 Sekunden`
+  - **Benachrichtigung bei Fehlschlag:** Aktivieren (zusätzliche Sicherheitsebene neben dem Outbound-Watchdog!)
+- [ ] **Ersten Lauf verifizieren:**
+  - `cron-job.org` meldet **HTTP `200 OK`** und eine Antwortgröße **< 1 KB** (JSON mit `"ok": true`).
+  - Im Dashboard (`/`) wechselt der **Cron-Status-Indikator** auf **Aktiv (Grün)**.
+
+---
+
+## 9. Sicherheits- & Go-Live-Abnahme (OWASP ASVS 5.0.0 L2)
+
+Alle folgenden Prüfungen direkt gegen die produktive World4You-Instanz ausführen:
+
+- [ ] **Qualys SSL Labs Test (`V12.1.2`):**
+  - `https://www.ssllabs.com/ssltest/` für **beide** Subdomains (`ops-<zufall>.deinedomain.at` und `hb.deinedomain.at`) ausführen → Ziel: **Grade A oder A+** (TLS 1.2/1.3, kein TLS 1.0/1.1, gültige Zertifikatskette, HSTS aktiv).
+- [ ] **Host-Isolation & HTTP-426-Prüfung (`V3.5.4`, `V4.1.2`):**
+  ```bash
+  # 1. Klartext-HTTP auf Ping-/Cron-Subdomain muss 426 (KEIN 301/302-Redirect!) liefern:
+  curl -i "http://hb.deinedomain.at/cron/run"
+
+  # 2. UI-Routen auf Ping-/Cron-Subdomain müssen 404 liefern:
+  curl -i "https://hb.deinedomain.at/login"
+
+  # 3. Ping-/Cron-Routen auf UI-Subdomain müssen 404 liefern:
+  curl -i "https://ops-<zufall>.deinedomain.at/ping/test"
+
+  # 4. Ungültiger/fehlender Cron-Bearer-Token muss 401 liefern:
+  curl -i -X POST "https://hb.deinedomain.at/cron/run"
+
+  # 5. TRACE-Methode muss 405 liefern (V13.4.4):
+  curl -i -X TRACE "https://ops-<zufall>.deinedomain.at/"
+
+  # 6. Direkter Zugriff auf geschützte Pfade/Dotfiles muss 403/404 liefern (V13.4.1):
+  curl -i "https://ops-<zufall>.deinedomain.at/.htaccess"
+  curl -i "https://ops-<zufall>.deinedomain.at/config/bootstrap.php"
+  ```
+- [ ] **Security-Header verifizieren (`V3.4.1`–`V3.4.6`):**
+  ```bash
+  curl -sI "https://ops-<zufall>.deinedomain.at/login"
+  ```
+  Pflicht-Header in der Antwort:
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+  - `Content-Security-Policy` ohne `unsafe-inline`/`unsafe-eval` und mit `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`
+  - `X-Content-Type-Options: nosniff`
+  - `Referrer-Policy: no-referrer`
+  - `X-Frame-Options: DENY`
+  - `Cross-Origin-Opener-Policy: same-origin`
+  - `Cross-Origin-Resource-Policy: same-origin`
+  - `Cache-Control: no-store` (auf dynamischen Antworten)
+  - **Kein** `X-Powered-By`
+- [ ] **Session-Cookie prüfen (`V3.3.1`–`V3.3.4`):** Nach dem Login im Browser-DevTools kontrollieren, dass das Session-Cookie `__Host-hb_session` die Flags `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` und **kein** `Domain`-Attribut trägt.
+- [ ] **Erstes verschlüsseltes Komplett-Backup erzeugen:** Unter `/admin/backup` ein `.hbbak`-Archiv herunterladen und das gewählte Backup-Passwort im Passwortmanager sichern.
+
+---
+
+## 10. 2–4 Wochen Parallelbetrieb zu `healthchecks.io` & Cutover-Plan
+
+Um Fehlkonfigurationen, Hosting-Eigenheiten oder verpasste Alarme sicher auszuschließen, läuft die neue Instanz **2 bis 4 Wochen parallel** zu `healthchecks.io`:
+
+### Woche 1 – Grundbetrieb & Doppel-Pings aufbauen
+- [ ] Alle Standorte und Geräte im neuen Dashboard anlegen (bei identischen Intervallen/Grace Times wie auf `healthchecks.io`).
+- [ ] Clients (Home Assistant, NAS, Proxmox, Backup-Jobs, Server) so erweitern, dass sie **sowohl** an `healthchecks.io` **als auch** an `https://hb.deinedomain.at/...` senden (bei Healthchecks-kompatiblen Clients genügt eine zweite `curl`-Zeile bzw. ein paralleler Aufruf; bei neuen Metrik-Jobs direkt `/api/v1/heartbeat` nutzen).
+- [ ] Optional: Bestehende E-Mail-Benachrichtigungen per Weiterleitung/BCC an das IMAP-Postfach spiegeln.
+- [ ] Prüfen: Alle Geräte wechseln auf **UP**, Metrik-Charts füllen sich, der tägliche Kurzbericht trifft zuverlässig ein.
+
+### Woche 2 – Alarmierungs- & Ausfall-Parität testen
+- [ ] Mindestens einen kontrollierten Test-Ausfall (z. B. Test-Gerät oder pausierten Job) auf beiden Systemen provozieren und vergleichen:
+  - Auslösezeitpunkt (`DOWN`) inkl. Grace Time
+  - Push-Zustellung & Ruhezeiten (Quiet Hours inkl. Mitternacht-Übergang)
+  - Automatischer E-Mail-Fallback (kurzzeitig ungültiges Ziel bei einem Test-Push-Kanal prüfen)
+  - Recovery-Meldung (`DOWN → UP`)
+- [ ] `cron-job.org`-Verlauf kontrollieren: Keine unerwarteten Timeouts (> 15 s) oder `5xx`-Antworten.
+- [ ] Outbound-Watchdog kontrollieren: Externe Watchdog-Instanz empfängt regelmäßige Lebenszeichen.
+
+### Woche 3 – Disaster-Recovery-Drill (Host-Umzugs-Probe)
+- [ ] Aktuelles produktives `.hbbak`-Backup unter `/admin/backup` herunterladen.
+- [ ] Lokal (z. B. in WSL2 gegen eine frische SQLite-/MySQL-Testdatenbank mit **neuem** `app_master_key`) über `/setup/restore` wiederherstellen.
+- [ ] Verifizieren: Login inkl. 2FA funktioniert, alle Standorte/Geräte/Metrik-Regeln/Alarmkanäle/Einstellungen sind vollständig vorhanden und alle umgeschlüsselten Secrets (SMTP/IMAP/Alarmkanäle) sind intakt.
+
+### Woche 4 – Abnahme & Cutover
+- [ ] **Abnahmekriterien für den Cutover erfüllt:**
+  - Mindestens **14 aufeinanderfolgende Tage** ohne ungeklärten Ausfall von `/cron/run` oder des Outbound-Watchdogs
+  - **100 % Alarm-Parität** gegenüber `healthchecks.io` bei echten und provozierten Ereignissen
+  - Erfolgreicher `.hbbak`-Restore-Drill durchgeführt
+  - `/admin/audit-log` ohne unerklärte Anomalien oder wiederkehrende Fehler
+- [ ] **Cutover durchführen:**
+  - Alte `healthchecks.io`-URLs schrittweise aus den produktiven Clients entfernen.
+  - **Empfehlung:** Einen einzigen externen `healthchecks.io`-Check dauerhaft als **Outbound-Watchdog** behalten, der von der eigenen World4You-Instanz alle 10–15 Minuten angepingt wird.
+
+---
+
+## 11. Laufender Wartungs- & Update-Betrieb (ASVS `V15.1.1`, `V15.2.3`)
+
+- [ ] **Reaktion auf In-App-CVE-Alarme:** Kritische/hohe Schwachstellen innerhalb von **48 Stunden**, mittlere innerhalb von **14 Tagen** beheben (`composer update`, `composer check`, `composer audit`, `composer sbom`, neues Release via `.\scripts\build-release.ps1` bauen).
+- [ ] **Monatliches Wartungsfenster:** Reguläre Minor-/Patch-Updates sowie PHP-Version im World4You-Panel prüfen.
+- [ ] **SFTP-Update-Ablauf:**
+  1. Vorab ein `.hbbak`-Backup über `/admin/backup` herunterladen.
+  2. Neues Release-Paket via `.\scripts\build-release.ps1 -Version vX.Y.Z` bauen.
+  3. Dateien per SFTP einspielen — dabei **`config/bootstrap.php`**, **`config/.htpasswd`** und die angepasste **`public/.htaccess`** auf dem Server **nicht überschreiben**!
+  4. Falls neue Migrationen enthalten sind: `php bin/doctrine migrations:migrate --no-interaction` (via SSH) ausführen.
+  5. Funktion von UI, `/cron/run` und Watchdog kurz verifizieren.
