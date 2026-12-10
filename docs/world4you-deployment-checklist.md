@@ -13,15 +13,20 @@ Diese Checkliste begleitet das gehärtete Erst-Deployment, die Sicherheitsabnahm
   wsl composer sbom
   ```
   Erwartung: PHPStan Level 8 (`0 Fehler`), PHPUnit (`100 % grün`), `composer audit` (`0 Schwachstellen`, `0 verwaiste Pakete`), aktuelle `docs/sbom.cdx.json`.
-- [ ] **SFTP-Release-Paket erstellen:**
+- [ ] **SFTP-Release-Paket erstellen** (Version wird automatisch aus dem lokalen Git-Tag übernommen und ist per `--version` / `-Version` überschreibbar):
+  ```bash
+  # In WSL2 (empfohlen; --output akzeptiert auch Windows-Pfade, z. B. für SFTP-Upload unter Windows):
+  ./scripts/build-release.sh --with-checks --output /mnt/c/Users/<DEIN_USER>/Desktop/Releases
+  ```
   ```powershell
+  # Alternative in Windows PowerShell:
   .\scripts\build-release.ps1 -Version v1.0.0
   ```
-  Ergebnis unter `dist/` (durch `.gitignore` vom Repository ausgeschlossen):
-  - `dist/heartbeat-monitoring-v1.0.0/` (entpackter SFTP-Upload-Ordner)
-  - `dist/heartbeat-monitoring-v1.0.0.zip` (POSIX-ZIP mit Forward-Slashes)
-  - `dist/heartbeat-monitoring-v1.0.0.zip.sha256` (SHA-256-Prüfsumme)
-  - `dist/heartbeat-monitoring-v1.0.0.manifest.json` (Build-Protokoll)
+  Ergebnis im Zielordner (Standard `dist/`, durch `.gitignore` vom Repository ausgeschlossen):
+  - `heartbeat-monitoring-<version>/` (entpackter SFTP-Upload-Ordner; entfällt bei `--zip-only`)
+  - `heartbeat-monitoring-<version>.zip` (POSIX-ZIP mit Forward-Slashes)
+  - `heartbeat-monitoring-<version>.zip.sha256` (SHA-256-Prüfsumme)
+  - `heartbeat-monitoring-<version>.manifest.json` (Build-Protokoll)
 - [ ] **Paket-Integrität bestätigt:** Das Build-Skript hat das Post-Build-Audit mit **0 Verstößen** bestanden (kein `.git`, keine `tests/`, kein `.agent-workspace/`, kein `config/bootstrap.php`, keine `.env`/`.htpasswd`, keine Dev-Pakete wie `phpunit`/`phpstan`, keine lokalen Caches/Logs).
 
 ---
@@ -231,11 +236,11 @@ Um Fehlkonfigurationen, Hosting-Eigenheiten oder verpasste Alarme sicher auszusc
 
 ## 11. Laufender Wartungs- & Update-Betrieb (ASVS `V15.1.1`, `V15.2.3`)
 
-- [ ] **Reaktion auf In-App-CVE-Alarme:** Kritische/hohe Schwachstellen innerhalb von **48 Stunden**, mittlere innerhalb von **14 Tagen** beheben (`composer update`, `composer check`, `composer audit`, `composer sbom`, neues Release via `.\scripts\build-release.ps1` bauen).
+- [ ] **Reaktion auf In-App-CVE-Alarme:** Kritische/hohe Schwachstellen innerhalb von **48 Stunden**, mittlere innerhalb von **14 Tagen** beheben (`composer update`, `composer check`, `composer audit`, `composer sbom`, neues Release via `./scripts/build-release.sh` oder `.\scripts\build-release.ps1` bauen).
 - [ ] **Monatliches Wartungsfenster:** Reguläre Minor-/Patch-Updates sowie PHP-Version im World4You-Panel prüfen.
 - [ ] **SFTP-Update-Ablauf:**
   1. Vorab ein `.hbbak`-Backup über `/admin/backup` herunterladen.
-  2. Neues Release-Paket via `.\scripts\build-release.ps1 -Version vX.Y.Z` bauen.
+  2. Neues Release-Paket via `./scripts/build-release.sh --output /mnt/c/...` (oder `.\scripts\build-release.ps1 -Version vX.Y.Z`) bauen.
   3. Dateien per SFTP einspielen — dabei **`config/bootstrap.php`**, **`config/.htpasswd`** und die angepasste **`public/.htaccess`** auf dem Server **nicht überschreiben**!
   4. Falls neue Migrationen enthalten sind: `php bin/doctrine migrations:migrate --no-interaction` (via SSH) ausführen.
   5. Funktion von UI, `/cron/run` und Watchdog kurz verifizieren.

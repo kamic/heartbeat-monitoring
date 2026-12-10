@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 337 Tests / 5333 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
+> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 338 Tests / 5369 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
 
 ---
 
@@ -255,21 +255,31 @@ Vor dem ersten Deployment steht unter [`tools/preflight/index.php`](tools/prefli
 
 ### Produktions-Release-Paket bauen
 
-Für den produktiven SFTP-Upload auf World4You erzeugt das PowerShell-Skript [`scripts/build-release.ps1`](scripts/build-release.ps1) ein strikt auf Produktionsdateien reduziertes Release-Paket unter `dist/` (ohne das lokale Entwickler-`vendor/` zu verändern):
+Für den produktiven SFTP-Upload auf World4You stehen zwei funktionsgleiche Release-Skripte bereit – nativ für **WSL / Linux** ([`scripts/build-release.sh`](scripts/build-release.sh)) sowie für **Windows PowerShell** ([`scripts/build-release.ps1`](scripts/build-release.ps1)). Beide erzeugen ein strikt auf Produktionsdateien reduziertes Release-Paket (ohne das lokale Entwickler-`vendor/` zu verändern) und verwenden automatisch den aktuellen lokalen Git-Tag als Version (`git describe --tags --exact-match` → `git describe --tags` → Fallback `YYYYMMDD-HHMMSS-<sha>`):
 
-```powershell
-# Standard-Release mit Zeitstempel & Git-SHA erzeugen (inkl. composer audit --no-dev)
-.\scripts\build-release.ps1
+```bash
+# In WSL2 (empfohlen, besonders wenn das Repo direkt im WSL-Dateisystem liegt):
+./scripts/build-release.sh
 
-# Release mit expliziter Versionsbezeichnung erzeugen
-.\scripts\build-release.ps1 -Version v1.0.0
+# Direkt in einen beliebigen Windows-Host-Ordner exportieren (WSL- oder Windows-Pfad möglich):
+./scripts/build-release.sh --output /mnt/c/Users/<DEIN_USER>/Desktop/Releases
+./scripts/build-release.sh --output 'C:\Users\<DEIN_USER>\Desktop\Releases' --zip-only
+
+# Version explizit überschreiben & vorab PHPStan + PHPUnit (`composer check`) ausführen:
+./scripts/build-release.sh --version v1.0.0 --with-checks
 ```
 
-Das Skript prüft vorab `composer audit --no-dev --abandoned=report`, kopiert ausschließlich freigegebene Produktionsdateien (Allowlist), installiert Abhängigkeiten mit `--no-dev --optimize-autoloader --classmap-authoritative`, verifiziert die Abwesenheit von `.git`, `tests/`, `.agent-workspace/`, `config/bootstrap.php`, `.env`, `.htpasswd` sowie Dev-Paketen und erzeugt unter `dist/`:
+```powershell
+# Alternative unter Windows PowerShell:
+.\scripts\build-release.ps1
+.\scripts\build-release.ps1 -Version v1.0.0 -OutputRoot C:\Temp\Releases
+```
 
-- `dist/heartbeat-monitoring-<version>/` *(entpackter SFTP-Upload-Ordner)*
-- `dist/heartbeat-monitoring-<version>.zip` *(POSIX-kompatibles ZIP-Archiv mit Forward-Slashes)*
-- `dist/heartbeat-monitoring-<version>.zip.sha256` *(SHA-256-Prüfsumme)*
-- `dist/heartbeat-monitoring-<version>.manifest.json` *(Build-Manifest)*
+Beide Skripte prüfen vorab `composer audit --no-dev --abandoned=report`, kopieren ausschließlich freigegebene Produktionsdateien (Allowlist), installieren Abhängigkeiten mit `--no-dev --optimize-autoloader --classmap-authoritative` (in WSL schnell im isolierten Linux-`/tmp`), verifizieren die Abwesenheit von `.git`, `tests/`, `tools/`, `.agent-workspace/`, `config/bootstrap.php`, `.env`, `.htpasswd` sowie Dev-Paketen und erzeugen im Zielordner (Standard `dist/`):
+
+- `heartbeat-monitoring-<version>/` *(entpackter SFTP-Upload-Ordner; entfällt bei `--zip-only`)*
+- `heartbeat-monitoring-<version>.zip` *(POSIX-kompatibles ZIP-Archiv mit Forward-Slashes)*
+- `heartbeat-monitoring-<version>.zip.sha256` *(SHA-256-Prüfsumme)*
+- `heartbeat-monitoring-<version>.manifest.json` *(Build-Manifest)*
 
 Die vollständige Schritt-für-Schritt-Anleitung für 2-Subdomain-Setup, Let's Encrypt, optionale `.htpasswd`, `config/bootstrap.php`, `cron-job.org`, Qualys SSL Labs und den **2–4-wöchigen Parallelbetrieb neben `healthchecks.io`** befindet sich in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md).

@@ -76,6 +76,79 @@ final class ReleaseBuildTest extends TestCase
                 sprintf('build-release.ps1 muss Pflichtdatei %s prüfen.', $requiredMarker),
             );
         }
+        // Automatische Git-Tag-Erkennung in build-release.ps1
+        self::assertStringContainsString('describe', $content);
+        self::assertStringContainsString('--exact-match', $content);
+    }
+
+    public function testWslReleaseBuildScriptEnforcesHardeningAutoTagAndOutputOptions(): void
+    {
+        $scriptPath = $this->rootDir . '/scripts/build-release.sh';
+        self::assertFileExists($scriptPath);
+
+        $content = file_get_contents($scriptPath);
+        self::assertIsString($content);
+
+        // LF-Zeilenenden & strikter Bash-Modus
+        self::assertStringStartsWith("#!/usr/bin/env bash\n", $content);
+        self::assertStringNotContainsString("\r", $content, 'scripts/build-release.sh muss reine LF-Zeilenenden für WSL haben.');
+        self::assertStringContainsString('set -euo pipefail', $content);
+
+        // Produktions-Composer-Flags (ASVS V15.2.3)
+        self::assertStringContainsString('--no-dev', $content);
+        self::assertStringContainsString('--optimize-autoloader', $content);
+        self::assertStringContainsString('--classmap-authoritative', $content);
+        self::assertStringContainsString('audit --no-dev --abandoned=report', $content);
+
+        // Automatische Git-Tag-Auflösung, --version-Override, --output (inkl. wslpath), --zip-only, --with-checks
+        self::assertStringContainsString('describe --tags --exact-match HEAD', $content);
+        self::assertStringContainsString('describe --tags', $content);
+        self::assertStringContainsString('--version', $content);
+        self::assertStringContainsString('--output', $content);
+        self::assertStringContainsString('wslpath -u', $content);
+        self::assertStringContainsString('--zip-only', $content);
+        self::assertStringContainsString('--with-checks', $content);
+
+        // Verbotene Entwicklungs-, VCS- und Secret-Dateien (ASVS V13.4.1 / V13.4.2)
+        foreach (
+            [
+                '".git"',
+                '".agent-workspace"',
+                '"tests"',
+                '"tools"',
+                '"config/bootstrap.php"',
+                '".env"',
+                '".htpasswd"',
+                '"phpstan.neon"',
+                '"phpunit.xml"',
+                '"vendor/phpunit"',
+                '"vendor/phpstan/phpstan"',
+                '"vendor/phpstan/phpstan-strict-rules"',
+            ] as $forbiddenMarker
+        ) {
+            self::assertStringContainsString(
+                $forbiddenMarker,
+                $content,
+                sprintf('build-release.sh muss %s explizit blockieren.', $forbiddenMarker),
+            );
+        }
+
+        // Pflicht-Schutzdateien im Release-Audit
+        foreach (
+            [
+                '"config/.htaccess"',
+                '"var/.htaccess"',
+                '"public/.htaccess"',
+                '"docs/sbom.cdx.json"',
+                '"vendor/composer/installed.json"',
+            ] as $requiredMarker
+        ) {
+            self::assertStringContainsString(
+                $requiredMarker,
+                $content,
+                sprintf('build-release.sh muss Pflichtdatei %s prüfen.', $requiredMarker),
+            );
+        }
     }
 
     public function testProtectedDirectoriesCarryApacheDenyRules(): void

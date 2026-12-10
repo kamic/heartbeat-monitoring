@@ -16,7 +16,9 @@
       JSON-Build-Manifest.
 
 .PARAMETER Version
-    Optionale Versions-/Release-Bezeichnung (z. B. `v1.0.0`). Standard: `YYYYMMDD-HHMMSS-<git-sha>`.
+    Optionale Versions-/Release-Bezeichnung (z. B. `v1.0.0`).
+    Standard: aktueller lokaler Git-Tag auf `HEAD` (`git describe --tags --exact-match`),
+    sonst `git describe --tags`, sonst `YYYYMMDD-HHMMSS-<git-sha>`.
 
 .PARAMETER OutputRoot
     Zielverzeichnis für die erzeugten Build-Artefakte. Standard: `<RepoRoot>\dist`.
@@ -175,6 +177,40 @@ function Get-GitShortSha {
     }
 
     return 'nogit'
+}
+
+function Get-DefaultReleaseVersion {
+    param(
+        [string]$RepoRoot,
+        [string]$GitSha,
+        [string]$TimestampUtc
+    )
+
+    $gitCmd = Get-Command git -ErrorAction SilentlyContinue
+    if ($null -ne $gitCmd) {
+        try {
+            $exactTag = & git -C $RepoRoot describe --tags --exact-match HEAD 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($exactTag)) {
+                $candidate = $exactTag.Trim()
+                if ($candidate -match '^[A-Za-z0-9._-]{1,64}$') {
+                    return $candidate
+                }
+            }
+
+            $described = & git -C $RepoRoot describe --tags 2>$null
+            if ($LASTEXITCODE -eq 0 -and -not [string]::IsNullOrWhiteSpace($described)) {
+                $candidate = $described.Trim()
+                if ($candidate -match '^[A-Za-z0-9._-]{1,64}$') {
+                    return $candidate
+                }
+            }
+        }
+        catch {
+            # Fallback auf Zeitstempel + Git-SHA
+        }
+    }
+
+    return "$TimestampUtc-$GitSha"
 }
 
 function Copy-AllowedFile {
@@ -528,7 +564,7 @@ if ([string]::IsNullOrWhiteSpace($OutputRoot)) {
 $gitSha = Get-GitShortSha -RepoRoot $repoRoot
 $timestampUtc = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
 if ([string]::IsNullOrWhiteSpace($Version)) {
-    $Version = "$timestampUtc-$gitSha"
+    $Version = Get-DefaultReleaseVersion -RepoRoot $repoRoot -GitSha $gitSha -TimestampUtc $timestampUtc
 }
 
 $releaseName = "heartbeat-monitoring-$Version"
