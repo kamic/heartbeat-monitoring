@@ -449,7 +449,7 @@ EOF
 
     write_step "Führe DB-Aktion '${action}' über HTTPS aus: POST ${endpoint_url}"
     local http_code="000"
-    if curl --http1.1 -sS -X POST \
+    if curl --http1.1 -sS -X POST -d "" \
         -H "Authorization: Bearer ${raw_token}" \
         -H "Accept: application/json" \
         --max-time 60 \

@@ -416,7 +416,8 @@ final class ReleaseBuildTest extends TestCase
         self::assertStringNotContainsString('cd ${REMOTE_DIR}/', $sh);
         self::assertStringNotContainsString('cd $RemoteDir/', $ps1);
 
-        // B-004 Regression: curl nutzt explizit --http1.1 (vermeidet curl-Exit-16 gegen HTTP/2-inkompatible Shared-Hosting-Proxies)
-        self::assertStringContainsString('curl --http1.1', $sh);
+        // B-004 / B-005 Regression: curl nutzt explizit --http1.1 und -d "" (vermeidet curl-Exit-16 & POST->GET-Umwandlung)
+        self::assertStringContainsString('curl --http1.1 -sS -X POST -d ""', $sh);
+        self::assertStringContainsString("-Method Post -Body ''", $ps1);
     }
 }

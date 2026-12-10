@@ -361,7 +361,7 @@ function Invoke-RemoteDbTask {
     $statusCode = 0
     $bodyText = ''
     try {
-        $resp = Invoke-WebRequest -Uri $endpointUrl -Method Post -Headers @{
+        $resp = Invoke-WebRequest -Uri $endpointUrl -Method Post -Body '' -Headers @{
             Authorization = "Bearer $rawToken"
             Accept        = 'application/json'
         } -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0
