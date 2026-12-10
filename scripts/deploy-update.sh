@@ -449,7 +449,7 @@ EOF
 
     write_step "Führe DB-Aktion '${action}' über HTTPS aus: POST ${endpoint_url}"
     local http_code="000"
-    if curl -sS -X POST \
+    if curl --http1.1 -sS -X POST \
         -H "Authorization: Bearer ${raw_token}" \
         -H "Accept: application/json" \
         --max-time 60 \
@@ -1078,7 +1078,7 @@ fi
 if [[ -n "$HEALTH_URL" ]]; then
     if command -v curl >/dev/null 2>&1; then
         write_step "Prüfe Live-Erreichbarkeit: ${HEALTH_URL}"
-        HTTP_CODE="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo "000")"
+        HTTP_CODE="$(curl --http1.1 -sS -o /dev/null -w '%{http_code}' --max-time 15 "$HEALTH_URL" || echo "000")"
         if [[ "$HTTP_CODE" == "200" || "$HTTP_CODE" == "302" || "$HTTP_CODE" == "401" ]]; then
             write_pass "Health-Check erfolgreich (HTTP ${HTTP_CODE})."
         else

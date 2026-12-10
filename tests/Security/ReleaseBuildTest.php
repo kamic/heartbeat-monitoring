@@ -415,5 +415,8 @@ final class ReleaseBuildTest extends TestCase
         // B-002 Regression: nach `cd <remote-dir>` keine erneuten `cd <remote-dir>/...` (sonst Pfad-Dopplung bei relativem --remote-dir)
         self::assertStringNotContainsString('cd ${REMOTE_DIR}/', $sh);
         self::assertStringNotContainsString('cd $RemoteDir/', $ps1);
+
+        // B-004 Regression: curl nutzt explizit --http1.1 (vermeidet curl-Exit-16 gegen HTTP/2-inkompatible Shared-Hosting-Proxies)
+        self::assertStringContainsString('curl --http1.1', $sh);
     }
 }
