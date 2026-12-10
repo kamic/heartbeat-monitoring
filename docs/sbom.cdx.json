@@ -2090,12 +2090,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/cache@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/cache@v8.2.1",
             "group": "symfony",
             "name": "cache",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/cache@v8.2.0",
+            "purl": "pkg:composer/symfony/cache@v8.2.1",
             "description": "Provides extended PSR-6, PSR-16 (and tags) implementations",
             "licenses": [
                 {
@@ -2111,7 +2111,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/cache/zipball/b11f6d367bf69cd717f7a9ad276ce732820d24a6"
+                    "url": "https://api.github.com/repos/symfony/cache/zipball/cee89046c0d467179c0fac3dc262d24ba72adfc2"
                 },
                 {
                     "type": "website",
@@ -2129,7 +2129,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "b11f6d367bf69cd717f7a9ad276ce732820d24a6"
+                    "value": "cee89046c0d467179c0fac3dc262d24ba72adfc2"
                 },
                 {
                     "name": "composer:repository",
@@ -2188,12 +2188,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/console@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/console@v8.2.1",
             "group": "symfony",
             "name": "console",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/console@v8.2.0",
+            "purl": "pkg:composer/symfony/console@v8.2.1",
             "description": "Eases the creation of beautiful and testable command line interfaces",
             "licenses": [
                 {
@@ -2209,7 +2209,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/console/zipball/ea1860277087a43c75a02591d71a5a217682f494"
+                    "url": "https://api.github.com/repos/symfony/console/zipball/5388b16641eb82281608d24f1f00f91db9522f89"
                 },
                 {
                     "type": "website",
@@ -2227,7 +2227,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "ea1860277087a43c75a02591d71a5a217682f494"
+                    "value": "5388b16641eb82281608d24f1f00f91db9522f89"
                 },
                 {
                     "name": "composer:repository",
@@ -2335,12 +2335,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/event-dispatcher@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/event-dispatcher@v8.2.1",
             "group": "symfony",
             "name": "event-dispatcher",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/event-dispatcher@v8.2.0",
+            "purl": "pkg:composer/symfony/event-dispatcher@v8.2.1",
             "description": "Provides tools that allow your application components to communicate with each other by dispatching events and listening to them",
             "licenses": [
                 {
@@ -2356,7 +2356,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/event-dispatcher/zipball/b18c4241475a44e262ceee9066eac8927324a64c"
+                    "url": "https://api.github.com/repos/symfony/event-dispatcher/zipball/9ccf0f4703ad971e669055ef23312cce6800f830"
                 },
                 {
                     "type": "website",
@@ -2374,7 +2374,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "b18c4241475a44e262ceee9066eac8927324a64c"
+                    "value": "9ccf0f4703ad971e669055ef23312cce6800f830"
                 },
                 {
                     "name": "composer:repository",
@@ -2384,12 +2384,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/mailer@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/mailer@v8.2.1",
             "group": "symfony",
             "name": "mailer",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/mailer@v8.2.0",
+            "purl": "pkg:composer/symfony/mailer@v8.2.1",
             "description": "Helps sending emails",
             "licenses": [
                 {
@@ -2405,7 +2405,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/mailer/zipball/b328a1749e4842ff2ded121aee5dcc45e5df80b7"
+                    "url": "https://api.github.com/repos/symfony/mailer/zipball/e83b89acfc4caf113920f7df11fbef7c80b921ae"
                 },
                 {
                     "type": "website",
@@ -2423,7 +2423,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "b328a1749e4842ff2ded121aee5dcc45e5df80b7"
+                    "value": "e83b89acfc4caf113920f7df11fbef7c80b921ae"
                 },
                 {
                     "name": "composer:repository",
@@ -2433,12 +2433,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/mime@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/mime@v8.2.1",
             "group": "symfony",
             "name": "mime",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/mime@v8.2.0",
+            "purl": "pkg:composer/symfony/mime@v8.2.1",
             "description": "Allows manipulating MIME messages",
             "licenses": [
                 {
@@ -2454,7 +2454,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/mime/zipball/e25af849162db5d5a8cfc54f26c9294546ddef50"
+                    "url": "https://api.github.com/repos/symfony/mime/zipball/aac301a6dec12979b3165fa7586059c6e664d2a0"
                 },
                 {
                     "type": "website",
@@ -2472,7 +2472,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "e25af849162db5d5a8cfc54f26c9294546ddef50"
+                    "value": "aac301a6dec12979b3165fa7586059c6e664d2a0"
                 },
                 {
                     "name": "composer:repository",
@@ -2923,12 +2923,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/property-access@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/property-access@v8.2.1",
             "group": "symfony",
             "name": "property-access",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/property-access@v8.2.0",
+            "purl": "pkg:composer/symfony/property-access@v8.2.1",
             "description": "Provides functions to read and write from/to an object or array using a simple string notation",
             "licenses": [
                 {
@@ -2944,7 +2944,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/property-access/zipball/ef39edef17b04c451ef16d3c384b055a540c544d"
+                    "url": "https://api.github.com/repos/symfony/property-access/zipball/b1cbd97efb2e685134caf66bee0fef4558ec75eb"
                 },
                 {
                     "type": "website",
@@ -2962,7 +2962,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "ef39edef17b04c451ef16d3c384b055a540c544d"
+                    "value": "b1cbd97efb2e685134caf66bee0fef4558ec75eb"
                 },
                 {
                     "name": "composer:repository",
@@ -2972,12 +2972,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/property-info@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/property-info@v8.2.1",
             "group": "symfony",
             "name": "property-info",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/property-info@v8.2.0",
+            "purl": "pkg:composer/symfony/property-info@v8.2.1",
             "description": "Extracts information about PHP class' properties using metadata of popular sources",
             "licenses": [
                 {
@@ -2993,7 +2993,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/property-info/zipball/b9383c59655b11ce74c656580470a386ffb36a8f"
+                    "url": "https://api.github.com/repos/symfony/property-info/zipball/27e4a42d39e97bf29957e9a0ec11c3200cc6472a"
                 },
                 {
                     "type": "website",
@@ -3011,7 +3011,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "b9383c59655b11ce74c656580470a386ffb36a8f"
+                    "value": "27e4a42d39e97bf29957e9a0ec11c3200cc6472a"
                 },
                 {
                     "name": "composer:repository",
@@ -3021,12 +3021,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/serializer@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/serializer@v8.2.1",
             "group": "symfony",
             "name": "serializer",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/serializer@v8.2.0",
+            "purl": "pkg:composer/symfony/serializer@v8.2.1",
             "description": "Handles serializing and deserializing data structures, including object graphs, into array structures or other formats like XML and JSON.",
             "licenses": [
                 {
@@ -3042,7 +3042,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/serializer/zipball/1f4e3b5cde126e0c542bbead01fcfe4611a693cb"
+                    "url": "https://api.github.com/repos/symfony/serializer/zipball/1bb21cc9cb80ea6bb51496d37ae32bd61c0d289e"
                 },
                 {
                     "type": "website",
@@ -3060,7 +3060,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "1f4e3b5cde126e0c542bbead01fcfe4611a693cb"
+                    "value": "1bb21cc9cb80ea6bb51496d37ae32bd61c0d289e"
                 },
                 {
                     "name": "composer:repository",
@@ -3168,12 +3168,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/string@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/string@v8.2.1",
             "group": "symfony",
             "name": "string",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/string@v8.2.0",
+            "purl": "pkg:composer/symfony/string@v8.2.1",
             "description": "Provides an object-oriented API to strings and deals with bytes, UTF-8 code points and grapheme clusters in a unified way",
             "licenses": [
                 {
@@ -3189,7 +3189,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/string/zipball/24a5a339853a0742edfc8a456d55e3314d489555"
+                    "url": "https://api.github.com/repos/symfony/string/zipball/ff35e30c29ec3bccb8acf58e8b31f196596f0475"
                 },
                 {
                     "type": "website",
@@ -3207,7 +3207,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "24a5a339853a0742edfc8a456d55e3314d489555"
+                    "value": "ff35e30c29ec3bccb8acf58e8b31f196596f0475"
                 },
                 {
                     "name": "composer:repository",
@@ -3217,12 +3217,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/type-info@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/type-info@v8.2.1",
             "group": "symfony",
             "name": "type-info",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/type-info@v8.2.0",
+            "purl": "pkg:composer/symfony/type-info@v8.2.1",
             "description": "Extracts PHP types information.",
             "licenses": [
                 {
@@ -3238,7 +3238,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/type-info/zipball/5c580dedcbcd312b8544af28f0a6bb7cf375d4fc"
+                    "url": "https://api.github.com/repos/symfony/type-info/zipball/4fa285725e6920c2e86600018b34f78770759839"
                 },
                 {
                     "type": "website",
@@ -3256,7 +3256,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "5c580dedcbcd312b8544af28f0a6bb7cf375d4fc"
+                    "value": "4fa285725e6920c2e86600018b34f78770759839"
                 },
                 {
                     "name": "composer:repository",
@@ -3266,12 +3266,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/symfony/uid@v8.2.0",
+            "bom-ref": "pkg:composer/symfony/uid@v8.2.1",
             "group": "symfony",
             "name": "uid",
-            "version": "v8.2.0",
+            "version": "v8.2.1",
             "scope": "required",
-            "purl": "pkg:composer/symfony/uid@v8.2.0",
+            "purl": "pkg:composer/symfony/uid@v8.2.1",
             "description": "Provides an object-oriented API to generate and represent UIDs",
             "licenses": [
                 {
@@ -3287,7 +3287,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/symfony/uid/zipball/99e23541e3c9f3ef266be02ff7556671bbdd4544"
+                    "url": "https://api.github.com/repos/symfony/uid/zipball/980a866e9a9c5259235525251f1a427d102e4359"
                 },
                 {
                     "type": "website",
@@ -3305,7 +3305,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "99e23541e3c9f3ef266be02ff7556671bbdd4544"
+                    "value": "980a866e9a9c5259235525251f1a427d102e4359"
                 },
                 {
                     "name": "composer:repository",
@@ -3511,12 +3511,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/webmozart/assert@2.5.1",
+            "bom-ref": "pkg:composer/webmozart/assert@2.6.0",
             "group": "webmozart",
             "name": "assert",
-            "version": "2.5.1",
+            "version": "2.6.0",
             "scope": "required",
-            "purl": "pkg:composer/webmozart/assert@2.5.1",
+            "purl": "pkg:composer/webmozart/assert@2.6.0",
             "description": "Assertions to validate method input/output with nice error messages.",
             "licenses": [
                 {
@@ -3532,7 +3532,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/webmozarts/assert/zipball/e578132c01bd0c64108386ab20d8217cd175ddec"
+                    "url": "https://api.github.com/repos/webmozarts/assert/zipball/b0d359fa709f74e89a1bd1e83c502aed6209f4eb"
                 }
             ],
             "properties": [
@@ -3546,7 +3546,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "e578132c01bd0c64108386ab20d8217cd175ddec"
+                    "value": "b0d359fa709f74e89a1bd1e83c502aed6209f4eb"
                 },
                 {
                     "name": "composer:repository",
@@ -3569,8 +3569,8 @@
                 "pkg:composer/slim/psr7@1.8.2",
                 "pkg:composer/slim/slim@4.16.1",
                 "pkg:composer/spomky-labs/otphp@11.6.0",
-                "pkg:composer/symfony/cache@v8.2.0",
-                "pkg:composer/symfony/mailer@v8.2.0",
+                "pkg:composer/symfony/cache@v8.2.1",
+                "pkg:composer/symfony/mailer@v8.2.1",
                 "pkg:composer/twig/twig@v3.31.1",
                 "pkg:composer/web-auth/webauthn-lib@5.3.18"
             ]
@@ -3631,7 +3631,7 @@
                 "pkg:composer/doctrine/deprecations@1.2.0",
                 "pkg:composer/doctrine/event-manager@2.1.1",
                 "pkg:composer/psr/log@3.0.2",
-                "pkg:composer/symfony/console@v8.2.0",
+                "pkg:composer/symfony/console@v8.2.1",
                 "pkg:composer/symfony/stopwatch@v8.2.0",
                 "pkg:composer/symfony/var-exporter@v8.2.0"
             ]
@@ -3648,7 +3648,7 @@
                 "pkg:composer/doctrine/lexer@3.0.3",
                 "pkg:composer/doctrine/persistence@4.2.1",
                 "pkg:composer/psr/cache@3.0.0",
-                "pkg:composer/symfony/console@v8.2.0",
+                "pkg:composer/symfony/console@v8.2.1",
                 "pkg:composer/symfony/polyfill-php86@v1.44.1",
                 "pkg:composer/symfony/var-exporter@v8.2.0"
             ]
@@ -3719,7 +3719,7 @@
                 "pkg:composer/phpdocumentor/reflection-common@2.2.1",
                 "pkg:composer/phpdocumentor/type-resolver@2.1.0",
                 "pkg:composer/phpstan/phpdoc-parser@2.6.1",
-                "pkg:composer/webmozart/assert@2.5.1"
+                "pkg:composer/webmozart/assert@2.6.0"
             ]
         },
         {
@@ -3828,7 +3828,7 @@
             ]
         },
         {
-            "ref": "pkg:composer/symfony/cache@v8.2.0",
+            "ref": "pkg:composer/symfony/cache@v8.2.1",
             "dependsOn": [
                 "pkg:composer/psr/cache@3.0.0",
                 "pkg:composer/psr/log@3.0.2",
@@ -3850,13 +3850,13 @@
             ]
         },
         {
-            "ref": "pkg:composer/symfony/console@v8.2.0",
+            "ref": "pkg:composer/symfony/console@v8.2.1",
             "dependsOn": [
                 "pkg:composer/symfony/deprecation-contracts@v3.8.1",
                 "pkg:composer/symfony/polyfill-mbstring@v1.44.1",
                 "pkg:composer/symfony/polyfill-php85@v1.44.0",
                 "pkg:composer/symfony/service-contracts@v3.8.1",
-                "pkg:composer/symfony/string@v8.2.0"
+                "pkg:composer/symfony/string@v8.2.1"
             ]
         },
         {
@@ -3864,7 +3864,7 @@
             "dependsOn": []
         },
         {
-            "ref": "pkg:composer/symfony/event-dispatcher@v8.2.0",
+            "ref": "pkg:composer/symfony/event-dispatcher@v8.2.1",
             "dependsOn": [
                 "pkg:composer/symfony/deprecation-contracts@v3.8.1",
                 "pkg:composer/symfony/event-dispatcher-contracts@v3.8.1"
@@ -3877,19 +3877,19 @@
             ]
         },
         {
-            "ref": "pkg:composer/symfony/mailer@v8.2.0",
+            "ref": "pkg:composer/symfony/mailer@v8.2.1",
             "dependsOn": [
                 "pkg:composer/egulias/email-validator@4.0.5",
                 "pkg:composer/psr/event-dispatcher@1.0.0",
                 "pkg:composer/psr/log@3.0.2",
                 "pkg:composer/symfony/deprecation-contracts@v3.8.1",
-                "pkg:composer/symfony/event-dispatcher@v8.2.0",
-                "pkg:composer/symfony/mime@v8.2.0",
+                "pkg:composer/symfony/event-dispatcher@v8.2.1",
+                "pkg:composer/symfony/mime@v8.2.1",
                 "pkg:composer/symfony/service-contracts@v3.8.1"
             ]
         },
         {
-            "ref": "pkg:composer/symfony/mime@v8.2.0",
+            "ref": "pkg:composer/symfony/mime@v8.2.1",
             "dependsOn": [
                 "pkg:composer/symfony/polyfill-intl-idn@v1.43.0",
                 "pkg:composer/symfony/polyfill-mbstring@v1.44.1"
@@ -3934,20 +3934,20 @@
             "dependsOn": []
         },
         {
-            "ref": "pkg:composer/symfony/property-access@v8.2.0",
+            "ref": "pkg:composer/symfony/property-access@v8.2.1",
             "dependsOn": [
-                "pkg:composer/symfony/property-info@v8.2.0"
+                "pkg:composer/symfony/property-info@v8.2.1"
             ]
         },
         {
-            "ref": "pkg:composer/symfony/property-info@v8.2.0",
+            "ref": "pkg:composer/symfony/property-info@v8.2.1",
             "dependsOn": [
-                "pkg:composer/symfony/string@v8.2.0",
-                "pkg:composer/symfony/type-info@v8.2.0"
+                "pkg:composer/symfony/string@v8.2.1",
+                "pkg:composer/symfony/type-info@v8.2.1"
             ]
         },
         {
-            "ref": "pkg:composer/symfony/serializer@v8.2.0",
+            "ref": "pkg:composer/symfony/serializer@v8.2.1",
             "dependsOn": [
                 "pkg:composer/symfony/deprecation-contracts@v3.8.1",
                 "pkg:composer/symfony/polyfill-ctype@v1.37.0"
@@ -3967,7 +3967,7 @@
             ]
         },
         {
-            "ref": "pkg:composer/symfony/string@v8.2.0",
+            "ref": "pkg:composer/symfony/string@v8.2.1",
             "dependsOn": [
                 "pkg:composer/symfony/polyfill-ctype@v1.37.0",
                 "pkg:composer/symfony/polyfill-intl-grapheme@v1.44.1",
@@ -3976,13 +3976,13 @@
             ]
         },
         {
-            "ref": "pkg:composer/symfony/type-info@v8.2.0",
+            "ref": "pkg:composer/symfony/type-info@v8.2.1",
             "dependsOn": [
                 "pkg:composer/psr/container@2.0.2"
             ]
         },
         {
-            "ref": "pkg:composer/symfony/uid@v8.2.0",
+            "ref": "pkg:composer/symfony/uid@v8.2.1",
             "dependsOn": []
         },
         {
@@ -4020,15 +4020,15 @@
                 "pkg:composer/spomky-labs/pki-framework@1.6.4",
                 "pkg:composer/symfony/clock@v8.2.0",
                 "pkg:composer/symfony/deprecation-contracts@v3.8.1",
-                "pkg:composer/symfony/property-access@v8.2.0",
-                "pkg:composer/symfony/property-info@v8.2.0",
-                "pkg:composer/symfony/serializer@v8.2.0",
-                "pkg:composer/symfony/uid@v8.2.0",
+                "pkg:composer/symfony/property-access@v8.2.1",
+                "pkg:composer/symfony/property-info@v8.2.1",
+                "pkg:composer/symfony/serializer@v8.2.1",
+                "pkg:composer/symfony/uid@v8.2.1",
                 "pkg:composer/web-auth/cose-lib@4.9.0"
             ]
         },
         {
-            "ref": "pkg:composer/webmozart/assert@2.5.1",
+            "ref": "pkg:composer/webmozart/assert@2.6.0",
             "dependsOn": []
         }
     ]
