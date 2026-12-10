@@ -306,6 +306,19 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
   -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \
   --health-url https://ops-example.deinedomain.at/login
 
+# 2b. Live-Update MIT neuen DB-Migrationen (führt Migrationen nach Swap automatisch via HTTPS-Einmal-Token aus):
+./scripts/deploy-update.sh --host sftp.world4you.com --user ftp12345 \
+  -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \
+  --allow-migrations --ping-host hb.deinedomain.at
+
+# 2c. Eigenständige DB-Wartung ohne SSH / phpMyAdmin (SFTP-Einmal-Token + HTTPS):
+./scripts/deploy-update.sh --db-status --host sftp.world4you.com --user ftp12345 \
+  --remote-dir /home/.sites/123/site456/heartbeat-monitoring --ping-host hb.deinedomain.at
+./scripts/deploy-update.sh --db-migrate --host sftp.world4you.com --user ftp12345 \
+  --remote-dir /home/.sites/123/site456/heartbeat-monitoring --ping-host hb.deinedomain.at
+./scripts/deploy-update.sh --db-reset --host sftp.world4you.com --user ftp12345 \
+  --remote-dir /home/.sites/123/site456/heartbeat-monitoring --ping-host hb.deinedomain.at
+
 # 3. Im Notfall sofortiges Rollback auf den vorherigen Stand (liegt in var/deploy-backups/):
 ./scripts/deploy-update.sh --host sftp.world4you.com --user ftp12345 \
   -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \

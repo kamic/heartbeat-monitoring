@@ -120,9 +120,13 @@ Die Anwendung trennt Browser-UI/Admin strikt von den maschinellen Heartbeat-/Cro
 
 ## 6. Erst-Einrichtung (`/setup`) oder Host-Umzug (`/setup/restore`)
 
-- [ ] **Datenbank-Migrationen:**
-  - *Variante A (mit SSH):* Im Projektverzeichnis `php bin/doctrine migrations:migrate --no-interaction` ausführen.
-  - *Variante B (reines SFTP ohne SSH):* Erfolgt beim Aufruf von `/setup` (bzw. `/setup/restore`) automatisch gegen die leere MySQL-Datenbank.
+- [ ] **Datenbank-Migrationen (ohne SSH / ohne phpMyAdmin):**
+  - *Variante A (automatisch beim Erst-Setup):* Erfolgt beim Aufruf von `/setup` (bzw. `/setup/restore`) automatisch gegen die leere MySQL-Datenbank.
+  - *Variante B (reines SFTP + HTTPS über `deploy-update.sh`/`.ps1`, `E-006`):*
+    - DB- & Migrationsstatus prüfen: `./scripts/deploy-update.sh --db-status --host ... --user ... --remote-dir ... --ping-host hb.deinedomain.at`
+    - Ausstehende Migrationen ausführen: `./scripts/deploy-update.sh --db-migrate --host ... --user ... --remote-dir ... --ping-host hb.deinedomain.at` (läuft bei Updates mit `--allow-migrations --ping-host ...` auch automatisch direkt nach dem Swap)
+    - Abgebrochenes/unvollständiges Erst-Setup sauber zurücksetzen: `./scripts/deploy-update.sh --db-reset --host ... --user ... --remote-dir ... --ping-host hb.deinedomain.at` *(bei bereits abgeschlossenem Setup blockiert der Server automatisch mit HTTP 409; Voll-Reset erfordert explizites `--force-reset-db` + Eingabe von `RESET`)*
+  - *Variante C (mit SSH):* Im Projektverzeichnis `php bin/doctrine migrations:migrate --no-interaction` ausführen.
 - [ ] **Erst-Setup abschließen:**
   - Im Browser `https://ops-<zufall>.deinedomain.at/setup` aufrufen (oder `/setup/restore`, falls ein bestehendes `.hbbak`-Archiv eingespielt wird).
   - Ersten Administrator mit starkem Passwort (mind. 12 Zeichen, Passwortmanager) anlegen.

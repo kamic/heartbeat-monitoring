@@ -60,6 +60,7 @@ use App\Application\Service\System\AdminSettingsService;
 use App\Application\Service\System\AuditLogQueryService;
 use App\Application\Service\System\ComponentUpdateCheckService;
 use App\Application\Service\System\ComposerInstalledComponentsProvider;
+use App\Application\Service\System\DeployDatabaseService;
 use App\Application\Service\System\InstalledComponentsProviderInterface;
 use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
@@ -71,6 +72,7 @@ use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\CronController;
 use App\Http\Controller\DashboardController;
+use App\Http\Controller\DeployMaintenanceController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\HelpController;
@@ -941,6 +943,24 @@ final class ContainerFactory
                 $cronRunnerService,
                 $rateLimiter,
                 $auditLogger,
+            ),
+
+            DeployDatabaseService::class => static fn (
+                BootstrapConfig $cfg,
+                EntityManagerInterface $em,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+            ): DeployDatabaseService => new DeployDatabaseService(
+                $cfg,
+                $em,
+                $auditLogger,
+                $logger,
+            ),
+
+            DeployMaintenanceController::class => static fn (
+                DeployDatabaseService $deployDatabaseService,
+            ): DeployMaintenanceController => new DeployMaintenanceController(
+                $deployDatabaseService,
             ),
 
             HeartbeatIngestionService::class => static fn (

@@ -64,6 +64,9 @@ PING_HOST=""
 ROLLBACK_NAME=""
 HEALTH_URL=""
 SIMULATE_DEPLOYED_JSON=""
+DB_ACTION=""
+FORCE_RESET_DB=0
+YES_FORCE_RESET_DB=0
 
 COLOR_CYAN='\033[0;36m'
 COLOR_GREEN='\033[0;32m'
@@ -116,13 +119,23 @@ Steuerung & Sicherheit:
                               falls config/bootstrap.php, var/.deployed-release.json oder
                               public/index.php bereits existiert; config/bootstrap.php bleibt manuell)
   --ui-host <HOST>            (Nur mit --initial & --ping-host) Erzeugt 2-Subdomain public/.htaccess
-  --ping-host <HOST>          (Nur mit --initial & --ui-host) Ping-/Cron-Subdomain für public/.htaccess
+  --ping-host <HOST>          Ping-/Cron-Subdomain (für --initial .htaccess, --db-* und automatische
+                              Migrationen nach Update mit --allow-migrations)
   --dry-run                   Zeigt den kompletten SFTP-Plan ohne Server-Zugriff
   --allow-migrations          Erlaubt Update trotz neuer/geänderter `migrations/*.php`
+                              (mit --ping-host werden Migrationen nach dem Swap direkt ausgeführt)
   --rollback <PREV-NAME>      Stellt `var/deploy-backups/<PREV-NAME>` per SFTP-rename wieder her
   --health-url <URL>          Prüft nach dem Swap per HTTPS (curl), ob die UI HTTP 200 liefert
   --simulate-remote-json <F>  Nur für lokale --dry-run-Tests: lokale JSON-Datei als simuliertes
                               `var/.deployed-release.json` gegen das neue Release prüfen
+
+Datenbank-Wartung per SFTP-Einmal-Token + HTTPS (E-006, benötigt --ping-host):
+  --db-status                 Zeigt Migrations-, Tabellen- und Setup-Status der Live-Datenbank
+  --db-migrate                Führt alle ausstehenden Doctrine-Migrationen auf der Live-DB aus
+  --db-reset                  Setzt eine UNVOLLSTÄNDIGE Erst-Setup-DB (ohne setup.completed_at) zurück
+  --force-reset-db            Vollständiger DB-Reset auch bei abgeschlossener Instanz (erfordert
+                              interaktive Bestätigung 'RESET' oder --yes-force-reset-db)
+  --yes-force-reset-db        Bestätigt --force-reset-db ohne interaktive Rückfrage
   -h, --help                  Zeigt diese Hilfe an
 EOF
 }
@@ -209,6 +222,31 @@ while [[ $# -gt 0 ]]; do
             SIMULATE_DEPLOYED_JSON="$2"
             shift 2
             ;;
+        --db-status)
+            [[ -z "$DB_ACTION" ]] || fail_deploy "Nur eine --db-*-Aktion gleichzeitig zulässig."
+            DB_ACTION="status"
+            shift
+            ;;
+        --db-migrate)
+            [[ -z "$DB_ACTION" ]] || fail_deploy "Nur eine --db-*-Aktion gleichzeitig zulässig."
+            DB_ACTION="migrate"
+            shift
+            ;;
+        --db-reset)
+            [[ -z "$DB_ACTION" ]] || fail_deploy "Nur eine --db-*-Aktion gleichzeitig zulässig."
+            DB_ACTION="reset"
+            shift
+            ;;
+        --force-reset-db)
+            [[ -z "$DB_ACTION" || "$DB_ACTION" == "reset" ]] || fail_deploy "Nur eine --db-*-Aktion gleichzeitig zulässig."
+            DB_ACTION="reset"
+            FORCE_RESET_DB=1
+            shift
+            ;;
+        --yes-force-reset-db)
+            YES_FORCE_RESET_DB=1
+            shift
+            ;;
         -h|--help)
             show_help
             exit 0
@@ -257,24 +295,38 @@ fi
 if [[ "$INITIAL_DEPLOY" -eq 1 && -n "$ROLLBACK_NAME" ]]; then
     fail_deploy "--initial und --rollback können nicht kombiniert werden."
 fi
+if [[ -n "$DB_ACTION" && ( "$INITIAL_DEPLOY" -eq 1 || -n "$ROLLBACK_NAME" ) ]]; then
+    fail_deploy "--db-* / --force-reset-db kann nicht mit --initial oder --rollback kombiniert werden."
+fi
 
-if [[ -n "$UI_HOST" || -n "$PING_HOST" ]]; then
+DNS_REGEX='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
+
+if [[ -n "$UI_HOST" ]]; then
     if [[ "$INITIAL_DEPLOY" -ne 1 ]]; then
-        fail_deploy "--ui-host und --ping-host sind nur zusammen mit --initial erlaubt."
+        fail_deploy "--ui-host ist nur zusammen mit --initial und --ping-host erlaubt."
     fi
-    if [[ -z "$UI_HOST" || -z "$PING_HOST" ]]; then
+    if [[ -z "$PING_HOST" ]]; then
         fail_deploy "--ui-host und --ping-host müssen gemeinsam angegeben werden."
     fi
-    DNS_REGEX='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
     if [[ ! "$UI_HOST" =~ $DNS_REGEX ]]; then
         fail_deploy "Ungültiger --ui-host Hostname: '${UI_HOST}'"
     fi
+fi
+
+if [[ -n "$PING_HOST" ]]; then
     if [[ ! "$PING_HOST" =~ $DNS_REGEX ]]; then
         fail_deploy "Ungültiger --ping-host Hostname: '${PING_HOST}'"
     fi
-    if [[ "${UI_HOST,,}" == "${PING_HOST,,}" ]]; then
+    if [[ "$INITIAL_DEPLOY" -eq 1 && -z "$UI_HOST" ]]; then
+        fail_deploy "Bei --initial müssen --ui-host und --ping-host gemeinsam angegeben werden."
+    fi
+    if [[ -n "$UI_HOST" && "${UI_HOST,,}" == "${PING_HOST,,}" ]]; then
         fail_deploy "--ui-host und --ping-host müssen unterschiedliche Subdomains sein (ADR-03 / ASVS V3.5.4)."
     fi
+fi
+
+if [[ -n "$DB_ACTION" && -z "$PING_HOST" ]]; then
+    fail_deploy "Für --db-${DB_ACTION} / --force-reset-db muss --ping-host <ping-subdomain> angegeben werden."
 fi
 
 for required_bin in php sftp; do
@@ -321,6 +373,122 @@ run_sftp_batch() {
 }
 
 TIMESTAMP_UTC="$(date -u '+%Y%m%d-%H%M%S')"
+
+run_remote_db_task() {
+    local action="$1"
+    local force_reset="$2"
+    local endpoint_url="https://${PING_HOST}/cron/deploy-db"
+    local task_json_file="${TMP_WORK_DIR}/deploy-task.json"
+    local upload_task_batch="${TMP_WORK_DIR}/upload-db-task.sftp"
+    local cleanup_task_batch="${TMP_WORK_DIR}/cleanup-db-task.sftp"
+    local response_file="${TMP_WORK_DIR}/db-task-response.txt"
+
+    if [[ "$action" == "reset" && "$force_reset" -eq 1 && "$DRY_RUN" -eq 0 && "$YES_FORCE_RESET_DB" -ne 1 ]]; then
+        write_warn "ACHTUNG: --force-reset-db löscht ALLE Tabellen inkl. Benutzer, Geräte, Pings & Einstellungen unwiderruflich!"
+        local confirm_input=""
+        read -r -p "Zum Fortfahren exakt 'RESET' eingeben: " confirm_input
+        if [[ "$confirm_input" != "RESET" ]]; then
+            fail_deploy "Force-Reset abgebrochen (Bestätigung nicht erteilt)."
+        fi
+    fi
+
+    local raw_token
+    raw_token="$(php -r 'echo bin2hex(random_bytes(32));')"
+    [[ "$raw_token" =~ ^[0-9a-f]{64}$ ]] || fail_deploy "Konnte Einmal-Token nicht generieren."
+
+    php -r '
+declare(strict_types=1);
+$action     = $argv[1];
+$forceReset = ($argv[2] === "1");
+$rawToken   = $argv[3];
+$outFile    = $argv[4];
+
+$expiresAt = (new DateTimeImmutable("now", new DateTimeZone("UTC")))
+    ->modify("+300 seconds")
+    ->format("Y-m-d\\TH:i:s\\Z");
+
+$payload = [
+    "action"         => $action,
+    "force_reset"    => $forceReset,
+    "token_hash"     => hash("sha256", $rawToken),
+    "expires_at_utc" => $expiresAt,
+];
+
+file_put_contents($outFile, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+chmod($outFile, 0600);
+' "$action" "$force_reset" "$raw_token" "$task_json_file"
+
+    cat > "$upload_task_batch" <<EOF
+cd ${REMOTE_DIR}
+put ${task_json_file} var/.deploy-task.json
+-chmod 600 var/.deploy-task.json
+EOF
+
+    cat > "$cleanup_task_batch" <<EOF
+cd ${REMOTE_DIR}
+-rm var/.deploy-task.json
+EOF
+
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        write_warn "DRY-RUN aktiv – es wird KEINE Task-Datei hochgeladen und KEINE DB verändert."
+        printf '\n=== DRY-RUN Datenbank-Wartung ===\n'
+        printf '  Aktion          : %s (force_reset=%s)\n' "$action" "$force_reset"
+        printf '  Ziel-Endpunkt   : POST %s\n' "$endpoint_url"
+        printf '  Autorisierung   : SFTP var/.deploy-task.json (SHA-256-Hash, 5 Min TTL, Einmal-Verbrauch)\n'
+        printf '\n--- Geplanter SFTP-Task-Upload ---\n'
+        cat "$upload_task_batch"
+        printf '\n--- Geplantes var/.deploy-task.json (ohne Klartext-Token) ---\n'
+        cat "$task_json_file"
+        return 0
+    fi
+
+    command -v curl >/dev/null 2>&1 || fail_deploy "Benötigtes Werkzeug fehlt in PATH: curl"
+
+    write_step "Autorisiere DB-Aktion '${action}' per SFTP-Einmal-Token (var/.deploy-task.json)..."
+    run_sftp_batch "$upload_task_batch" || fail_deploy "Upload von var/.deploy-task.json fehlgeschlagen."
+
+    write_step "Führe DB-Aktion '${action}' über HTTPS aus: POST ${endpoint_url}"
+    local http_code="000"
+    if curl -sS -X POST \
+        -H "Authorization: Bearer ${raw_token}" \
+        -H "Accept: application/json" \
+        --max-time 60 \
+        -o "$response_file" \
+        -w '%{http_code}' \
+        "$endpoint_url" > "${TMP_WORK_DIR}/http_code.txt"; then
+        http_code="$(cat "${TMP_WORK_DIR}/http_code.txt")"
+    else
+        http_code="000"
+    fi
+
+    if [[ "$http_code" != "200" ]]; then
+        # Sicherheitshalber remote Task-Datei entfernen, falls Request gar nicht ankam
+        run_sftp_batch "$cleanup_task_batch" >/dev/null 2>&1 || true
+        local err_msg=""
+        if [[ -f "$response_file" ]]; then
+            err_msg="$(php -r '$d = json_decode((string) file_get_contents($argv[1]), true); echo is_array($d) && is_string($d["error"] ?? null) ? $d["error"] : trim((string) file_get_contents($argv[1]));' "$response_file" 2>/dev/null || true)"
+        fi
+        fail_deploy "DB-Aktion '${action}' fehlgeschlagen (HTTP ${http_code})${err_msg:+: ${err_msg}}"
+    fi
+
+    write_pass "DB-Aktion '${action}' erfolgreich ausgeführt (HTTP 200)."
+    php -r '
+declare(strict_types=1);
+$data = json_decode((string) file_get_contents($argv[1]), true);
+if (!is_array($data)) {
+    exit(0);
+}
+echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n";
+' "$response_file"
+}
+
+# ==============================================================================
+# MODUS C: STANDALONE DATENBANK-WARTUNG (SFTP-EINMAL-TOKEN + HTTPS, E-006)
+# ==============================================================================
+if [[ -n "$DB_ACTION" ]]; then
+    run_remote_db_task "$DB_ACTION" "$FORCE_RESET_DB"
+    exit 0
+fi
 
 # ==============================================================================
 # MODUS A: ROLLBACK (--rollback <prev-name>)
@@ -894,6 +1062,17 @@ write_pass "Upload ins Staging-Verzeichnis abgeschlossen."
 write_step "Führe atomaren Verzeichnis-Swap & Cache-Invalidierung aus..."
 run_sftp_batch "$SWAP_BATCH" || fail_deploy "SFTP-Swap fehlgeschlagen! Prüfe den Zustand und nutze ggf. --rollback ${PREV_NAME}."
 write_pass "Produktions-Update auf '${DEPLOY_VERSION}' erfolgreich live geschaltet!"
+
+# 8b. Optionale automatische Datenbank-Migration nach dem Swap (E-006)
+if [[ "$ALLOW_MIGRATIONS" -eq 1 ]]; then
+    if [[ -n "$PING_HOST" ]]; then
+        run_remote_db_task "migrate" 0
+    else
+        write_warn "--allow-migrations aktiv, aber kein --ping-host angegeben – DB-Migrationen wurden noch nicht automatisch ausgeführt."
+        write_warn "Ausstehende Migrationen direkt ausführen mit:"
+        write_warn "  ./scripts/deploy-update.sh --db-migrate --host ${SFTP_HOST} --user ${SFTP_USER} --remote-dir ${REMOTE_DIR} --ping-host <ping-subdomain>"
+    fi
+fi
 
 # 9. Optionaler Post-Deploy-Health-Check
 if [[ -n "$HEALTH_URL" ]]; then

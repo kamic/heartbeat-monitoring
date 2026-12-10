@@ -86,7 +86,22 @@ param(
     [string]$HealthUrl = '',
 
     [Parameter()]
-    [string]$SimulateRemoteJson = ''
+    [string]$SimulateRemoteJson = '',
+
+    [Parameter()]
+    [switch]$DbStatus,
+
+    [Parameter()]
+    [switch]$DbMigrate,
+
+    [Parameter()]
+    [switch]$DbReset,
+
+    [Parameter()]
+    [switch]$ForceResetDb,
+
+    [Parameter()]
+    [switch]$YesForceResetDb
 )
 
 Set-StrictMode -Version Latest
@@ -207,23 +222,47 @@ if ($Initial -and -not [string]::IsNullOrWhiteSpace($Rollback)) {
     Fail-Deploy '-Initial und -Rollback können nicht kombiniert werden.'
 }
 
-if (-not [string]::IsNullOrWhiteSpace($UiHost) -or -not [string]::IsNullOrWhiteSpace($PingHost)) {
+$dbActionList = @()
+if ($DbStatus) { $dbActionList += 'status' }
+if ($DbMigrate) { $dbActionList += 'migrate' }
+if ($DbReset -or $ForceResetDb) { $dbActionList += 'reset' }
+if ($dbActionList.Count -gt 1) {
+    Fail-Deploy 'Nur eine -Db*-Aktion gleichzeitig zulässig.'
+}
+$dbAction = if ($dbActionList.Count -eq 1) { $dbActionList[0] } else { '' }
+
+if (-not [string]::IsNullOrWhiteSpace($dbAction) -and ($Initial -or -not [string]::IsNullOrWhiteSpace($Rollback))) {
+    Fail-Deploy '-Db* / -ForceResetDb kann nicht mit -Initial oder -Rollback kombiniert werden.'
+}
+
+$dnsRegex = '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
+
+if (-not [string]::IsNullOrWhiteSpace($UiHost)) {
     if (-not $Initial) {
-        Fail-Deploy '-UiHost und -PingHost sind nur zusammen mit -Initial erlaubt.'
+        Fail-Deploy '-UiHost ist nur zusammen mit -Initial und -PingHost erlaubt.'
     }
-    if ([string]::IsNullOrWhiteSpace($UiHost) -or [string]::IsNullOrWhiteSpace($PingHost)) {
+    if ([string]::IsNullOrWhiteSpace($PingHost)) {
         Fail-Deploy '-UiHost und -PingHost müssen gemeinsam angegeben werden.'
     }
-    $dnsRegex = '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
     if ($UiHost -notmatch $dnsRegex) {
         Fail-Deploy "Ungültiger -UiHost Hostname: '$UiHost'"
     }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($PingHost)) {
     if ($PingHost -notmatch $dnsRegex) {
         Fail-Deploy "Ungültiger -PingHost Hostname: '$PingHost'"
     }
-    if ($UiHost.ToLowerInvariant() -eq $PingHost.ToLowerInvariant()) {
+    if ($Initial -and [string]::IsNullOrWhiteSpace($UiHost)) {
+        Fail-Deploy 'Bei -Initial müssen -UiHost und -PingHost gemeinsam angegeben werden.'
+    }
+    if (-not [string]::IsNullOrWhiteSpace($UiHost) -and $UiHost.ToLowerInvariant() -eq $PingHost.ToLowerInvariant()) {
         Fail-Deploy '-UiHost und -PingHost müssen unterschiedliche Subdomains sein (ADR-03 / ASVS V3.5.4).'
     }
+}
+
+if (-not [string]::IsNullOrWhiteSpace($dbAction) -and [string]::IsNullOrWhiteSpace($PingHost)) {
+    Fail-Deploy "Für -Db* / -ForceResetDb muss -PingHost <ping-subdomain> angegeben werden."
 }
 
 $scriptDir = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
@@ -233,7 +272,132 @@ $timestampUtc = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
 $tmpWorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("hm-deploy-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 10))
 New-Item -ItemType Directory -Path $tmpWorkDir -Force | Out-Null
 
+function Invoke-RemoteDbTask {
+    param(
+        [string]$Action,
+        [bool]$ForceReset,
+        [string]$WorkDir
+    )
+
+    $endpointUrl = "https://$PingHost/cron/deploy-db"
+    $taskJsonFile = Join-Path $WorkDir 'deploy-task.json'
+    $taskJsonUnix = $taskJsonFile -replace '\\', '/'
+    $uploadTaskBatch = Join-Path $WorkDir 'upload-db-task.sftp'
+    $cleanupTaskBatch = Join-Path $WorkDir 'cleanup-db-task.sftp'
+
+    if ($Action -eq 'reset' -and $ForceReset -and (-not $DryRun) -and (-not $YesForceResetDb)) {
+        Write-WarnLine 'ACHTUNG: -ForceResetDb löscht ALLE Tabellen inkl. Benutzer, Geräte, Pings & Einstellungen unwiderruflich!'
+        $confirmInput = Read-Host "Zum Fortfahren exakt 'RESET' eingeben"
+        if ($confirmInput -ne 'RESET') {
+            Fail-Deploy 'Force-Reset abgebrochen (Bestätigung nicht erteilt).'
+        }
+    }
+
+    $tokenBytes = New-Object byte[] 32
+    $rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    try {
+        $rng.GetBytes($tokenBytes)
+    }
+    finally {
+        $rng.Dispose()
+    }
+    $rawToken = ([System.BitConverter]::ToString($tokenBytes) -replace '-', '').ToLowerInvariant()
+
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $hashBytes = $sha.ComputeHash([System.Text.Encoding]::ASCII.GetBytes($rawToken))
+    }
+    finally {
+        $sha.Dispose()
+    }
+    $tokenHash = ([System.BitConverter]::ToString($hashBytes) -replace '-', '').ToLowerInvariant()
+    $expiresAtUtc = (Get-Date).ToUniversalTime().AddSeconds(300).ToString('yyyy-MM-ddTHH:mm:ssZ')
+
+    $taskPayload = [ordered]@{
+        action         = $Action
+        force_reset    = $ForceReset
+        token_hash     = $tokenHash
+        expires_at_utc = $expiresAtUtc
+    } | ConvertTo-Json -Depth 4
+    Write-Utf8NoBom -Path $taskJsonFile -Content ($taskPayload + "`n")
+
+    $uploadTaskLines = @(
+        "cd $RemoteDir",
+        "put `"$taskJsonUnix`" var/.deploy-task.json",
+        '-chmod 600 var/.deploy-task.json'
+    ) -join "`n"
+    Write-Utf8NoBom -Path $uploadTaskBatch -Content ($uploadTaskLines + "`n")
+
+    $cleanupTaskLines = @(
+        "cd $RemoteDir",
+        '-rm var/.deploy-task.json'
+    ) -join "`n"
+    Write-Utf8NoBom -Path $cleanupTaskBatch -Content ($cleanupTaskLines + "`n")
+
+    if ($DryRun) {
+        Write-WarnLine 'DRY-RUN aktiv – es wird KEINE Task-Datei hochgeladen und KEINE DB verändert.'
+        Write-Host ''
+        Write-Host '=== DRY-RUN Datenbank-Wartung ==='
+        Write-Host "  Aktion          : $Action (force_reset=$ForceReset)"
+        Write-Host "  Ziel-Endpunkt   : POST $endpointUrl"
+        Write-Host '  Autorisierung   : SFTP var/.deploy-task.json (SHA-256-Hash, 5 Min TTL, Einmal-Verbrauch)'
+        Write-Host ''
+        Write-Host '--- Geplanter SFTP-Task-Upload ---'
+        Write-Host $uploadTaskLines
+        Write-Host ''
+        Write-Host '--- Geplantes var/.deploy-task.json (ohne Klartext-Token) ---'
+        Write-Host $taskPayload
+        return
+    }
+
+    Write-Step "Autorisiere DB-Aktion '$Action' per SFTP-Einmal-Token (var/.deploy-task.json)..."
+    $upCode = Invoke-SftpBatch -BatchFile $uploadTaskBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+    if ($upCode -ne 0) {
+        Fail-Deploy "Upload von var/.deploy-task.json fehlgeschlagen (Exit $upCode)."
+    }
+
+    Write-Step "Führe DB-Aktion '$Action' über HTTPS aus: POST $endpointUrl"
+    [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+    $statusCode = 0
+    $bodyText = ''
+    try {
+        $resp = Invoke-WebRequest -Uri $endpointUrl -Method Post -Headers @{
+            Authorization = "Bearer $rawToken"
+            Accept        = 'application/json'
+        } -UseBasicParsing -TimeoutSec 60 -MaximumRedirection 0
+        $statusCode = [int]$resp.StatusCode
+        $bodyText = [string]$resp.Content
+    }
+    catch {
+        if ($_.Exception.Response) {
+            $statusCode = [int]$_.Exception.Response.StatusCode
+            $reader = New-Object System.IO.StreamReader($_.Exception.Response.GetResponseStream())
+            $bodyText = $reader.ReadToEnd()
+            $reader.Dispose()
+        }
+        else {
+            $bodyText = $_.Exception.Message
+        }
+    }
+
+    if ($statusCode -ne 200) {
+        Invoke-SftpBatch -BatchFile $cleanupTaskBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile | Out-Null
+        Fail-Deploy "DB-Aktion '$Action' fehlgeschlagen (HTTP $statusCode): $bodyText"
+    }
+
+    Write-Pass "DB-Aktion '$Action' erfolgreich ausgeführt (HTTP 200)."
+    Write-Host $bodyText
+}
+
 try {
+    # ==========================================================================
+    # MODUS C: STANDALONE DATENBANK-WARTUNG (SFTP-EINMAL-TOKEN + HTTPS, E-006)
+    # ==========================================================================
+    if (-not [string]::IsNullOrWhiteSpace($dbAction)) {
+        Invoke-RemoteDbTask -Action $dbAction -ForceReset ([bool]$ForceResetDb) -WorkDir $tmpWorkDir
+        exit 0
+    }
+
     # ==========================================================================
     # MODUS A: ROLLBACK
     # ==========================================================================
@@ -814,6 +978,17 @@ try {
         Fail-Deploy "SFTP-Swap fehlgeschlagen (Exit $swapCode)! Nutze ggf. -Rollback $prevName."
     }
     Write-Pass "Produktions-Update auf '$deployVersion' erfolgreich live geschaltet!"
+
+    # 7b. Optionale automatische Datenbank-Migration nach dem Swap (E-006)
+    if ($AllowMigrations) {
+        if (-not [string]::IsNullOrWhiteSpace($PingHost)) {
+            Invoke-RemoteDbTask -Action 'migrate' -ForceReset $false -WorkDir $tmpWorkDir
+        }
+        else {
+            Write-WarnLine '-AllowMigrations aktiv, aber kein -PingHost angegeben – DB-Migrationen wurden noch nicht automatisch ausgeführt.'
+            Write-WarnLine "Ausstehende Migrationen direkt ausführen mit: .\scripts\deploy-update.ps1 -DbMigrate -HostName $HostName -User $User -RemoteDir $RemoteDir -PingHost <ping-subdomain>"
+        }
+    }
 
     # 8. Optionaler Health-Check
     if (-not [string]::IsNullOrWhiteSpace($HealthUrl)) {

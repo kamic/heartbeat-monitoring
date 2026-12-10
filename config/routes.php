@@ -11,6 +11,7 @@ use App\Http\Controller\AdminUserController;
 use App\Http\Controller\AuthController;
 use App\Http\Controller\CronController;
 use App\Http\Controller\DashboardController;
+use App\Http\Controller\DeployMaintenanceController;
 use App\Http\Controller\DeviceController;
 use App\Http\Controller\HeartbeatPingController;
 use App\Http\Controller\HelpController;
@@ -59,6 +60,9 @@ return static function (App $app): void {
 
     // Externer Cron-Endpunkt (T5.5, ADR-03 / ADR-11): nur POST, Bearer-Auth, keine Session/CSRF
     $app->post('/cron/run', [CronController::class, 'run']);
+
+    // SFTP-autorisierter Einmal-Token-DB-Wartungsendpunkt (E-006): im Normalbetrieb HTTP 404
+    $app->post('/cron/deploy-db', [DeployMaintenanceController::class, 'handle']);
 
     // UI-Routengruppe mit gehärteter Session- & CSRF-Middleware (LIFO: Session läuft vor CSRF)
     // Hinweis: Slim 4 bindet den DI-Container an Group-Closures, daher bewusst nicht `static`.

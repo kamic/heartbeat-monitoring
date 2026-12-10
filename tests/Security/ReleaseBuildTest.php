@@ -350,12 +350,55 @@ final class ReleaseBuildTest extends TestCase
             }
         }
 
-        // CLI-Optionen in WSL & PowerShell (inkl. --initial & 2-Subdomain-.htaccess-Generierung)
-        foreach (['--dry-run', '--allow-migrations', '--rollback', '--health-url', '--identity-file', '--initial', '--ui-host', '--ping-host'] as $opt) {
+        // CLI-Optionen in WSL & PowerShell (inkl. --initial, 2-Subdomain-.htaccess & E-006 DB-Wartung)
+        foreach (
+            [
+                '--dry-run',
+                '--allow-migrations',
+                '--rollback',
+                '--health-url',
+                '--identity-file',
+                '--initial',
+                '--ui-host',
+                '--ping-host',
+                '--db-status',
+                '--db-migrate',
+                '--db-reset',
+                '--force-reset-db',
+                '--yes-force-reset-db',
+            ] as $opt
+        ) {
             self::assertStringContainsString($opt, $sh);
         }
-        foreach (['$DryRun', '$AllowMigrations', '$Rollback', '$HealthUrl', '$IdentityFile', '$Initial', '$UiHost', '$PingHost'] as $param) {
+        foreach (
+            [
+                '$DryRun',
+                '$AllowMigrations',
+                '$Rollback',
+                '$HealthUrl',
+                '$IdentityFile',
+                '$Initial',
+                '$UiHost',
+                '$PingHost',
+                '$DbStatus',
+                '$DbMigrate',
+                '$DbReset',
+                '$ForceResetDb',
+                '$YesForceResetDb',
+            ] as $param
+        ) {
             self::assertStringContainsString($param, $ps1);
+        }
+
+        // E-006 SFTP-Einmal-Token-DB-Wartung (/cron/deploy-db & var/.deploy-task.json)
+        foreach (['sh' => $sh, 'ps1' => $ps1] as $label => $content) {
+            foreach (['var/.deploy-task.json', '/cron/deploy-db', '-chmod 600 var/.deploy-task.json', '-rm var/.deploy-task.json'] as $dbMarker) {
+                self::assertStringContainsString(
+                    $dbMarker,
+                    $content,
+                    sprintf('deploy-update.%s muss %s für E-006 enthalten.', $label, $dbMarker),
+                );
+            }
         }
 
         // Strenger --initial Pre-Flight-Schutz & -chmod 750 var/cache + var/log
