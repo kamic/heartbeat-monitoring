@@ -238,9 +238,13 @@ Um Fehlkonfigurationen, Hosting-Eigenheiten oder verpasste Alarme sicher auszusc
 
 - [ ] **Reaktion auf In-App-CVE-Alarme:** Kritische/hohe Schwachstellen innerhalb von **48 Stunden**, mittlere innerhalb von **14 Tagen** beheben (`composer update`, `composer check`, `composer audit`, `composer sbom`, neues Release via `./scripts/build-release.sh` oder `.\scripts\build-release.ps1` bauen).
 - [ ] **Monatliches Wartungsfenster:** Reguläre Minor-/Patch-Updates sowie PHP-Version im World4You-Panel prüfen.
-- [ ] **SFTP-Update-Ablauf:**
+- [ ] **SFTP-Update-Ablauf (empfohlen – automatisierter SFTP-Staging-Swap):**
   1. Vorab ein `.hbbak`-Backup über `/admin/backup` herunterladen.
-  2. Neues Release-Paket via `./scripts/build-release.sh --output /mnt/c/...` (oder `.\scripts\build-release.ps1 -Version vX.Y.Z`) bauen.
-  3. Dateien per SFTP einspielen — dabei **`config/bootstrap.php`**, **`config/.htpasswd`** und die angepasste **`public/.htaccess`** auf dem Server **nicht überschreiben**!
+  2. Vorschau ohne Server-Änderung prüfen:
+     - WSL: `./scripts/deploy-update.sh --host <HOST> --user <USER> --remote-dir <PFAD> --dry-run`
+     - PowerShell: `.\scripts\deploy-update.ps1 -HostName <HOST> -User <USER> -RemoteDir <PFAD> -DryRun`
+  3. Live-Update ausführen (ohne `--dry-run`, mit `-i <SSH-KEY>` oder interaktiver Passwortabfrage sowie optional `--health-url https://ops-.../login`). `config/bootstrap.php`, `config/.htpasswd`, `public/.htaccess`, `var/log/*` und die MySQL-Datenbank bleiben unangetastet; `var/cache/twig` wird automatisch invalidiert; bei neuen DB-Migrationen stoppt das Skript automatisch (`--allow-migrations` nur nach Backup).
   4. Falls neue Migrationen enthalten sind: `php bin/doctrine migrations:migrate --no-interaction` (via SSH) ausführen.
-  5. Funktion von UI, `/cron/run` und Watchdog kurz verifizieren.
+  5. Im Notfall sofortiges Rollback via `--rollback <prev-name>` aus `var/deploy-backups/`.
+  6. Funktion von UI, `/cron/run` und Watchdog kurz verifizieren.
+- [ ] **Alternativ (manueller SFTP-Upload):** Neues Release-Paket via `./scripts/build-release.sh --output /mnt/c/...` (oder `.\scripts\build-release.ps1 -Version vX.Y.Z`) bauen und per SFTP einspielen — dabei **`config/bootstrap.php`**, **`config/.htpasswd`** und die angepasste **`public/.htaccess`** auf dem Server **nicht überschreiben**!

@@ -676,6 +676,14 @@ $zipHash = (Get-FileHash -LiteralPath $zipPath -Algorithm SHA256).Hash.ToLowerIn
 $zipFileName = [System.IO.Path]::GetFileName($zipPath)
 Set-Content -LiteralPath $sha256Path -Value "$zipHash  $zipFileName`n" -NoNewline -Encoding UTF8
 
+$manifestMigrations = [ordered]@{}
+$migDirPath = Join-Path $stagingDir 'migrations'
+if (Test-Path -LiteralPath $migDirPath -PathType Container) {
+    foreach ($mf in (Get-ChildItem -LiteralPath $migDirPath -Filter '*.php' -File | Sort-Object -Property Name)) {
+        $manifestMigrations[$mf.Name] = (Get-FileHash -LiteralPath $mf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+}
+
 $manifestObj = [ordered]@{
     release_name          = $releaseName
     version               = $Version
@@ -689,6 +697,7 @@ $manifestObj = [ordered]@{
     zip_file              = $zipFileName
     zip_sha256            = $zipHash
     staging_directory     = $releaseName
+    migrations            = $manifestMigrations
     asvs_checks_passed    = @('V13.4.1', 'V13.4.2', 'V15.2.3')
 }
 $manifestJson = $manifestObj | ConvertTo-Json -Depth 4

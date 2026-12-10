@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 338 Tests / 5369 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
+> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 339 Tests / 5407 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
 
 ---
 
@@ -280,6 +280,37 @@ Beide Skripte prüfen vorab `composer audit --no-dev --abandoned=report`, kopier
 - `heartbeat-monitoring-<version>/` *(entpackter SFTP-Upload-Ordner; entfällt bei `--zip-only`)*
 - `heartbeat-monitoring-<version>.zip` *(POSIX-kompatibles ZIP-Archiv mit Forward-Slashes)*
 - `heartbeat-monitoring-<version>.zip.sha256` *(SHA-256-Prüfsumme)*
-- `heartbeat-monitoring-<version>.manifest.json` *(Build-Manifest)*
+- `heartbeat-monitoring-<version>.manifest.json` *(Build-Manifest inkl. Migrations-Hashes)*
+
+### Laufende Produktions-Updates per SFTP (ohne Daten-/Konfigurationsverlust)
+
+Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-Instanz (ohne Datenbank-/Schema-Änderungen) stehen zwei funktionsgleiche SFTP-Update-Skripte bereit – [`scripts/deploy-update.sh`](scripts/deploy-update.sh) (WSL/Linux) und [`scripts/deploy-update.ps1`](scripts/deploy-update.ps1) (Windows PowerShell). Sie arbeiten mit reinem **SFTP (Staging-Swap)** ohne SSH-Zwang:
+
+- **Strikt geschützt (niemals im Upload, niemals überschrieben/gelöscht):** MySQL-Datenbank (alle Benutzer, MFA, Geräte, Heartbeats, Metriken, Einstellungen), `config/bootstrap.php`, `config/.htpasswd`, `public/.htaccess` und `var/log/*`.
+- **Unterbrechungsfrei & atomar:** Upload erfolgt in `var/deploy-staging/stage-<ts>-<ver>/`, erst danach werden Code-Ordner (`src`, `vendor`, `templates`, `resources`, `migrations`, `config/htaccess`, `public/assets`) + Einzeldateien in < 1 Sekunde per SFTP-`rename` getauscht und `var/cache/twig` invalidiert.
+- **Breaking-Change-Schutz:** Vergleicht `migrations/*.php`-Hashes gegen `var/.deployed-release.json` am Server und bricht bei neuen/geänderten Migrationen automatisch ab (Override erst nach `.hbbak`-Backup per `--allow-migrations`).
+- **ASVS-konforme Authentifizierung:** Bewusst **kein** Klartext-Passwort-Parameter; unterstützt SSH-Key (`-i` / `-IdentityFile`) oder interaktive OpenSSH-Passwortabfrage.
+
+```bash
+# 1. Zuerst immer Vorschau (Dry-Run) ohne Server-Zugriff:
+./scripts/deploy-update.sh --host sftp.world4you.com --user ftp12345 \
+  --remote-dir /home/.sites/123/site456/heartbeat-monitoring --dry-run
+
+# 2. Live-Update mit SSH-Key & Health-Check:
+./scripts/deploy-update.sh --host sftp.world4you.com --user ftp12345 \
+  -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \
+  --health-url https://ops-example.deinedomain.at/login
+
+# 3. Im Notfall sofortiges Rollback auf den vorherigen Stand (liegt in var/deploy-backups/):
+./scripts/deploy-update.sh --host sftp.world4you.com --user ftp12345 \
+  -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \
+  --rollback prev-20261210-203000-v0.3
+```
+
+```powershell
+# Äquivalent unter Windows PowerShell (OpenSSH sftp.exe):
+.\scripts\deploy-update.ps1 -HostName sftp.world4you.com -User ftp12345 `
+  -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -DryRun
+```
 
 Die vollständige Schritt-für-Schritt-Anleitung für 2-Subdomain-Setup, Let's Encrypt, optionale `.htpasswd`, `config/bootstrap.php`, `cron-job.org`, Qualys SSL Labs und den **2–4-wöchigen Parallelbetrieb neben `healthchecks.io`** befindet sich in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md).

@@ -574,6 +574,16 @@ fi
 php -r '
 declare(strict_types=1);
 
+$migFiles = glob($argv[15] . "/*.php");
+if ($migFiles === false) {
+    $migFiles = [];
+}
+sort($migFiles, SORT_STRING);
+$migrations = [];
+foreach ($migFiles as $mf) {
+    $migrations[basename($mf)] = hash_file("sha256", $mf);
+}
+
 $manifest = [
     "release_name"        => $argv[1],
     "version"             => $argv[2],
@@ -590,6 +600,7 @@ $manifest = [
     "zip_file"            => $argv[12],
     "zip_sha256"          => $argv[13],
     "staging_directory"   => ($argv[8] === "1") ? null : $argv[1],
+    "migrations"          => $migrations,
     "asvs_checks_passed"  => ["V13.4.1", "V13.4.2", "V15.2.3"],
 ];
 
@@ -609,7 +620,8 @@ file_put_contents($argv[14], $json . "\n");
     "$PROD_PACKAGE_COUNT" \
     "$ZIP_FILE_NAME" \
     "$ZIP_HASH" \
-    "$TARGET_MANIFEST_PATH"
+    "$TARGET_MANIFEST_PATH" \
+    "${STAGING_DIR}/migrations"
 
 write_pass "ZIP erstellt (${ZIP_ENTRIES} Dateien) – SHA-256: ${ZIP_HASH}"
 printf '\n%bRelease-Paket erfolgreich erstellt:%b\n' "$COLOR_GREEN" "$COLOR_RESET"

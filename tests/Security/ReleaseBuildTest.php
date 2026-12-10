@@ -299,4 +299,63 @@ final class ReleaseBuildTest extends TestCase
         self::assertStringContainsString("PHP_SAPI !== 'cli-server'", $router);
         self::assertStringContainsString('realpath(', $router);
     }
+
+    public function testSftpDeployUpdateScriptsProtectInstanceFilesAndPreventCleartextPasswords(): void
+    {
+        $shPath = $this->rootDir . '/scripts/deploy-update.sh';
+        $ps1Path = $this->rootDir . '/scripts/deploy-update.ps1';
+
+        self::assertFileExists($shPath);
+        self::assertFileExists($ps1Path);
+
+        $sh = file_get_contents($shPath);
+        $ps1 = file_get_contents($ps1Path);
+        self::assertIsString($sh);
+        self::assertIsString($ps1);
+
+        // LF-Zeilenenden & strikter Bash-Modus
+        self::assertStringStartsWith("#!/usr/bin/env bash\n", $sh);
+        self::assertStringNotContainsString("\r", $sh, 'scripts/deploy-update.sh muss reine LF-Zeilenenden für WSL haben.');
+        self::assertStringContainsString('set -euo pipefail', $sh);
+
+        // Kein Klartext-Passwort als CLI-Parameter (OWASP ASVS)
+        self::assertStringNotContainsString('--password)', $sh);
+        self::assertStringNotContainsString('$Password', $ps1);
+
+        foreach (['sh' => $sh, 'ps1' => $ps1] as $label => $content) {
+            // Schutzliste für instanz-spezifische Dateien & Daten
+            foreach (['config/bootstrap.php', 'config/.htpasswd', 'public/.htaccess', 'var/log'] as $protected) {
+                self::assertStringContainsString(
+                    $protected,
+                    $content,
+                    sprintf('deploy-update.%s muss %s explizit schützen.', $label, $protected),
+                );
+            }
+
+            // SFTP-Staging-Swap, Cache-Invalidierung, Migrations-Schutz, Rollback
+            foreach (
+                [
+                    'var/deploy-staging/',
+                    'var/deploy-backups/',
+                    'var/cache/twig',
+                    'var/.deployed-release.json',
+                    'rename ',
+                ] as $featureMarker
+            ) {
+                self::assertStringContainsString(
+                    $featureMarker,
+                    $content,
+                    sprintf('deploy-update.%s muss %s enthalten.', $label, $featureMarker),
+                );
+            }
+        }
+
+        // CLI-Optionen in WSL & PowerShell
+        foreach (['--dry-run', '--allow-migrations', '--rollback', '--health-url', '--identity-file'] as $opt) {
+            self::assertStringContainsString($opt, $sh);
+        }
+        foreach (['$DryRun', '$AllowMigrations', '$Rollback', '$HealthUrl', '$IdentityFile'] as $param) {
+            self::assertStringContainsString($param, $ps1);
+        }
+    }
 }

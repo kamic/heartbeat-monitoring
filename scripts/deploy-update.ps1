@@ -1,0 +1,615 @@
+﻿<#
+.SYNOPSIS
+    Sicheres SFTP-Produktions-Update & Rollback für World4You (Windows PowerShell 5.1+).
+
+.DESCRIPTION
+    Aktualisiert eine laufende World4You-Produktionsinstanz per reinem SFTP
+    (OpenSSH `sftp.exe` oder optional über WSL) mittels Staging-Swap, ohne
+    MySQL-Datenbank, Benutzerdaten oder instanz-spezifische Konfiguration anzutasten:
+
+    Strikt geschützt (NIEMALS im Upload, NIEMALS überschrieben/gelöscht):
+      - config/bootstrap.php
+      - config/.htpasswd
+      - public/.htaccess
+      - var/log/*
+      - var/deploy-backups/*
+
+    Sicherheits- & Betriebsmerkmale (OWASP ASVS 5.0.0 V13.3.1, V13.4.1, V13.4.2, V15.2.3):
+      - Bewusst KEIN Klartext-Passwort-Parameter (SSH-Key via `-IdentityFile` oder
+        interaktive OpenSSH-Passwortabfrage).
+      - Automatischer Migrations-Schutz über `var/.deployed-release.json`
+        (Abbruch mit Exit-Code 2 bei neuen/geänderten `migrations/*.php`, Override per `-AllowMigrations`).
+      - Unterbrechungsfreier Upload nach `var/deploy-staging/stage-<ts>-<ver>/`,
+        danach schneller Verzeichnis-Swap per SFTP-`rename` inkl. Cache-Invalidierung
+        (`var/cache/twig`, `var/cache/doctrine`).
+      - Rollback jederzeit über `-Rollback <prev-name>`.
+
+.EXAMPLE
+    .\scripts\deploy-update.ps1 -HostName sftp.world4you.com -User ftp12345 -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -DryRun
+
+.EXAMPLE
+    .\scripts\deploy-update.ps1 -HostName sftp.world4you.com -User ftp12345 -IdentityFile C:\Users\mkain\.ssh\id_ed25519 -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -HealthUrl https://ops-example.deinedomain.at/login
+#>
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[A-Za-z0-9._-]+$')]
+    [string]$HostName,
+
+    [Parameter(Mandatory = $true)]
+    [ValidatePattern('^[A-Za-z0-9._@-]+$')]
+    [string]$User,
+
+    [Parameter()]
+    [ValidateRange(1, 65535)]
+    [int]$Port = 22,
+
+    [Parameter(Mandatory = $true)]
+    [string]$RemoteDir,
+
+    [Parameter()]
+    [string]$IdentityFile = '',
+
+    [Parameter()]
+    [string]$ReleaseDir = '',
+
+    [Parameter()]
+    [ValidatePattern('^$|^[A-Za-z0-9._-]{1,64}$')]
+    [string]$Version = '',
+
+    [Parameter()]
+    [switch]$WithChecks,
+
+    [Parameter()]
+    [switch]$SkipAudit,
+
+    [Parameter()]
+    [switch]$AllowMigrations,
+
+    [Parameter()]
+    [switch]$DryRun,
+
+    [Parameter()]
+    [ValidatePattern('^$|^[A-Za-z0-9._-]{1,120}$')]
+    [string]$Rollback = '',
+
+    [Parameter()]
+    [string]$HealthUrl = '',
+
+    [Parameter()]
+    [string]$SimulateRemoteJson = ''
+)
+
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+
+function Write-Step {
+    param([string]$Message)
+    Write-Host "==> $Message" -ForegroundColor Cyan
+}
+
+function Write-Pass {
+    param([string]$Message)
+    Write-Host "    [OK] $Message" -ForegroundColor Green
+}
+
+function Write-WarnLine {
+    param([string]$Message)
+    Write-Host "    [WARN] $Message" -ForegroundColor Yellow
+}
+
+function Fail-Deploy {
+    param(
+        [string]$Message,
+        [int]$ExitCode = 1
+    )
+    Write-Host "    [FEHLER] $Message" -ForegroundColor Red
+    exit $ExitCode
+}
+
+function Write-Utf8NoBom {
+    param(
+        [string]$Path,
+        [string]$Content
+    )
+    $utf8NoBom = New-Object System.Text.UTF8Encoding($false)
+    [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
+}
+
+function Invoke-SftpBatch {
+    param(
+        [string]$BatchFile,
+        [string]$SftpHost,
+        [string]$SftpUser,
+        [int]$SftpPort,
+        [string]$KeyFile
+    )
+
+    $sftpExe = Get-Command sftp.exe -ErrorAction SilentlyContinue
+    if ($null -eq $sftpExe) {
+        Fail-Deploy 'OpenSSH `sftp.exe` nicht gefunden. Bitte Windows OpenSSH Client installieren oder `./scripts/deploy-update.sh` in WSL nutzen.'
+    }
+
+    $argsList = @(
+        '-P', "$SftpPort",
+        '-o', 'StrictHostKeyChecking=accept-new',
+        '-o', 'ConnectTimeout=15'
+    )
+    if (-not [string]::IsNullOrWhiteSpace($KeyFile)) {
+        $argsList += @('-i', $KeyFile, '-b', $BatchFile, "${SftpUser}@${SftpHost}")
+        & $sftpExe.Source @argsList
+        return $LASTEXITCODE
+    }
+
+    # Ohne SSH-Key: Batch über stdin ohne -b, damit OpenSSH Passwort interaktiv abfragen kann
+    $argsList += @("${SftpUser}@${SftpHost}")
+    Get-Content -LiteralPath $BatchFile -Raw | & $sftpExe.Source @argsList
+    return $LASTEXITCODE
+}
+
+function Copy-TreeStrict {
+    param(
+        [string]$SourceDir,
+        [string]$TargetDir
+    )
+    if (-not (Test-Path -LiteralPath $SourceDir -PathType Container)) {
+        Fail-Deploy "Pflichtverzeichnis fehlt im Release: $SourceDir"
+    }
+    $resolvedSource = (Resolve-Path -LiteralPath $SourceDir).Path
+    if (-not (Test-Path -LiteralPath $TargetDir -PathType Container)) {
+        New-Item -ItemType Directory -Path $TargetDir -Force | Out-Null
+    }
+    $items = Get-ChildItem -LiteralPath $resolvedSource -Recurse -Force
+    foreach ($item in $items) {
+        $subPath = $item.FullName.Substring($resolvedSource.Length).TrimStart('\', '/')
+        $dest = Join-Path $TargetDir $subPath
+        if ($item.PSIsContainer) {
+            if (-not (Test-Path -LiteralPath $dest -PathType Container)) {
+                New-Item -ItemType Directory -Path $dest -Force | Out-Null
+            }
+        }
+        else {
+            $parent = Split-Path -Path $dest -Parent
+            if (-not (Test-Path -LiteralPath $parent -PathType Container)) {
+                New-Item -ItemType Directory -Path $parent -Force | Out-Null
+            }
+            Copy-Item -LiteralPath $item.FullName -Destination $dest -Force
+        }
+    }
+}
+
+# ------------------------------------------------------------------------------
+# Parameter-Validierung
+# ------------------------------------------------------------------------------
+$RemoteDir = $RemoteDir.TrimEnd('/')
+if ([string]::IsNullOrWhiteSpace($RemoteDir) -or $RemoteDir -eq '/' -or $RemoteDir.Contains('..') -or ($RemoteDir -match '[\s"''\\]')) {
+    Fail-Deploy "Ungültiger oder unsicherer -RemoteDir Pfad: '$RemoteDir'"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($IdentityFile) -and -not (Test-Path -LiteralPath $IdentityFile -PathType Leaf)) {
+    Fail-Deploy "SSH-Key-Datei nicht gefunden: $IdentityFile"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($HealthUrl) -and -not $HealthUrl.StartsWith('https://')) {
+    Fail-Deploy '-HealthUrl muss mit https:// beginnen.'
+}
+
+$scriptDir = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $scriptDir '..')).Path
+$timestampUtc = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
+
+$tmpWorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("hm-deploy-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 10))
+New-Item -ItemType Directory -Path $tmpWorkDir -Force | Out-Null
+
+try {
+    # ==========================================================================
+    # MODUS A: ROLLBACK
+    # ==========================================================================
+    if (-not [string]::IsNullOrWhiteSpace($Rollback)) {
+        $backupRel = "var/deploy-backups/$Rollback"
+        $rolledBackRel = "var/deploy-backups/rolled-back-$timestampUtc"
+        $rollbackBatch = Join-Path $tmpWorkDir 'rollback.sftp'
+
+        $rollbackLines = @(
+            "cd $RemoteDir",
+            "ls $backupRel",
+            "mkdir $rolledBackRel",
+            "mkdir $rolledBackRel/config",
+            "mkdir $rolledBackRel/public",
+            "mkdir $rolledBackRel/bin",
+            "mkdir $rolledBackRel/docs",
+            "-rename src $rolledBackRel/src",
+            "-rename vendor $rolledBackRel/vendor",
+            "-rename templates $rolledBackRel/templates",
+            "-rename resources $rolledBackRel/resources",
+            "-rename migrations $rolledBackRel/migrations",
+            "-rename config/htaccess $rolledBackRel/config/htaccess",
+            "-rename public/assets $rolledBackRel/public/assets",
+            "-rename public/index.php $rolledBackRel/public/index.php",
+            "-rename bin/doctrine $rolledBackRel/bin/doctrine",
+            "-rename composer.json $rolledBackRel/composer.json",
+            "-rename composer.lock $rolledBackRel/composer.lock",
+            "-rename config/routes.php $rolledBackRel/config/routes.php",
+            "-rename config/bootstrap.example.php $rolledBackRel/config/bootstrap.example.php",
+            "-rename docs/sbom.cdx.json $rolledBackRel/docs/sbom.cdx.json",
+            "-rename var/cache/twig $rolledBackRel/cache-twig",
+            "-rename var/cache/doctrine $rolledBackRel/cache-doctrine",
+            "rename $backupRel/src src",
+            "rename $backupRel/vendor vendor",
+            "rename $backupRel/templates templates",
+            "rename $backupRel/resources resources",
+            "rename $backupRel/migrations migrations",
+            "rename $backupRel/config/htaccess config/htaccess",
+            "rename $backupRel/public/assets public/assets",
+            "rename $backupRel/public/index.php public/index.php",
+            "rename $backupRel/bin/doctrine bin/doctrine",
+            "rename $backupRel/composer.json composer.json",
+            "rename $backupRel/composer.lock composer.lock",
+            "rename $backupRel/config/routes.php config/routes.php",
+            "rename $backupRel/config/bootstrap.example.php config/bootstrap.example.php",
+            "rename $backupRel/docs/sbom.cdx.json docs/sbom.cdx.json"
+        ) -join "`n"
+        Write-Utf8NoBom -Path $rollbackBatch -Content ($rollbackLines + "`n")
+
+        Write-Step "Rollback vorbereitet: $backupRel -> Live (${User}@${HostName}:${RemoteDir})"
+        Write-Pass 'Geschützt (unangetastet): config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/*'
+
+        if ($DryRun) {
+            Write-WarnLine 'DRY-RUN aktiv – es werden KEINE Änderungen am Server ausgeführt.'
+            Write-Host ''
+            Write-Host '--- Geplanter SFTP-Rollback-Batch ---'
+            Write-Host $rollbackLines
+            exit 0
+        }
+
+        $code = Invoke-SftpBatch -BatchFile $rollbackBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+        if ($code -ne 0) {
+            Fail-Deploy "SFTP-Rollback fehlgeschlagen (Exit $code)."
+        }
+        Write-Pass "Rollback auf '$Rollback' abgeschlossen. Vorheriger Stand gesichert in $rolledBackRel."
+        exit 0
+    }
+
+    # ==========================================================================
+    # MODUS B: PRODUKTIONS-UPDATE (SFTP-STAGING-SWAP)
+    # ==========================================================================
+    $deployVersion = ''
+    $deployGitSha = 'external'
+
+    if ([string]::IsNullOrWhiteSpace($ReleaseDir)) {
+        if ($WithChecks) {
+            $wslCmd = Get-Command wsl.exe -ErrorAction SilentlyContinue
+            if ($null -eq $wslCmd) {
+                Fail-Deploy '-WithChecks benötigt WSL mit PHP/Composer.'
+            }
+            Write-Step 'Führe Qualitätsprüfungen aus (`wsl composer check`)'
+            & wsl.exe composer check
+            if ($LASTEXITCODE -ne 0) {
+                Fail-Deploy "composer check fehlgeschlagen (Exit $LASTEXITCODE)."
+            }
+            Write-Pass 'composer check bestanden.'
+        }
+
+        $buildOutDir = Join-Path $tmpWorkDir 'build-out'
+        New-Item -ItemType Directory -Path $buildOutDir -Force | Out-Null
+
+        Write-Step 'Erstelle Produktions-Release über scripts/build-release.ps1'
+        $buildParams = @{ OutputRoot = $buildOutDir }
+        if (-not [string]::IsNullOrWhiteSpace($Version)) {
+            $buildParams['Version'] = $Version
+        }
+        if ($SkipAudit) {
+            $buildParams['SkipAudit'] = $true
+        }
+        & (Join-Path $scriptDir 'build-release.ps1') @buildParams
+
+        $manifestFile = Get-ChildItem -LiteralPath $buildOutDir -Filter 'heartbeat-monitoring-*.manifest.json' | Select-Object -First 1
+        if ($null -eq $manifestFile) {
+            Fail-Deploy 'Build-Manifest nicht gefunden.'
+        }
+        $manifestData = Get-Content -LiteralPath $manifestFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+        $deployVersion = [string]$manifestData.version
+        $deployGitSha = [string]$manifestData.git_commit
+        $ReleaseDir = Join-Path $buildOutDir ([string]$manifestData.release_name)
+    }
+    else {
+        if (-not (Test-Path -LiteralPath $ReleaseDir -PathType Container)) {
+            Fail-Deploy "Release-Verzeichnis nicht gefunden: $ReleaseDir"
+        }
+        $ReleaseDir = (Resolve-Path -LiteralPath $ReleaseDir).Path
+        $leaf = Split-Path -Path $ReleaseDir -Leaf
+        $deployVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) { $Version } else { $leaf -replace '^heartbeat-monitoring-', '' }
+    }
+
+    if ($deployVersion -notmatch '^[A-Za-z0-9._-]{1,64}$') {
+        Fail-Deploy "Ungültige Release-Version '$deployVersion'."
+    }
+
+    # 2. Geschützten Update-Payload zusammenstellen (EXPLICIT OHNE public/.htaccess & instanz-spezifische Dateien!)
+    $payloadDir = Join-Path $tmpWorkDir 'payload'
+    New-Item -ItemType Directory -Path $payloadDir -Force | Out-Null
+
+    Write-Step 'Erstelle geschützten Update-Payload (ohne config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log)'
+
+    $swapDirs = @('src', 'vendor', 'templates', 'resources', 'migrations', 'config/htaccess', 'public/assets')
+    $swapFiles = @(
+        'public/index.php',
+        'bin/doctrine',
+        'composer.json',
+        'composer.lock',
+        'config/routes.php',
+        'config/bootstrap.example.php',
+        'docs/sbom.cdx.json'
+    )
+
+    foreach ($relDir in $swapDirs) {
+        Copy-TreeStrict -SourceDir (Join-Path $ReleaseDir ($relDir -replace '/', '\')) -TargetDir (Join-Path $payloadDir ($relDir -replace '/', '\'))
+    }
+    foreach ($relFile in $swapFiles) {
+        $srcFile = Join-Path $ReleaseDir ($relFile -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $srcFile -PathType Leaf)) {
+            Fail-Deploy "Pflichtdatei fehlt im Release: $relFile"
+        }
+        $dstFile = Join-Path $payloadDir ($relFile -replace '/', '\')
+        $dstParent = Split-Path -Path $dstFile -Parent
+        if (-not (Test-Path -LiteralPath $dstParent -PathType Container)) {
+            New-Item -ItemType Directory -Path $dstParent -Force | Out-Null
+        }
+        Copy-Item -LiteralPath $srcFile -Destination $dstFile -Force
+    }
+
+    # Defense-in-Depth: geschützte Pfade dürfen im Update-Payload niemals vorkommen
+    foreach ($protected in @('config/bootstrap.php', 'config/.htpasswd', 'public/.htaccess', 'var/log', 'var/cache')) {
+        if (Test-Path -LiteralPath (Join-Path $payloadDir ($protected -replace '/', '\'))) {
+            Fail-Deploy "SICHERHEITSSTOPP: Geschützter Pfad '$protected' im Update-Payload gefunden!"
+        }
+    }
+    Write-Pass 'Update-Payload verifiziert: alle instanz-spezifischen Dateien bleiben unangetastet.'
+
+    # 3. Lokale Migrations-Hashes berechnen & var/.deployed-release.json erzeugen
+    $stageName = "stage-$timestampUtc-$deployVersion"
+    $prevName = "prev-$timestampUtc-$deployVersion"
+    $stageRel = "var/deploy-staging/$stageName"
+    $prevRel = "var/deploy-backups/$prevName"
+    $newDeployedJson = Join-Path $tmpWorkDir 'deployed-release.json'
+
+    $localMigrations = [ordered]@{}
+    $migFiles = Get-ChildItem -LiteralPath (Join-Path $payloadDir 'migrations') -Filter '*.php' -File | Sort-Object -Property Name
+    foreach ($mf in $migFiles) {
+        $localMigrations[$mf.Name] = (Get-FileHash -LiteralPath $mf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+
+    $metaObj = [ordered]@{
+        version         = $deployVersion
+        git_commit      = $deployGitSha
+        deployed_at_utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        previous_backup = $prevName
+        migrations      = $localMigrations
+    }
+    $metaJsonText = ($metaObj | ConvertTo-Json -Depth 5) + "`n"
+    Write-Utf8NoBom -Path $newDeployedJson -Content $metaJsonText
+
+    # 4. Pre-Flight-Check am Server
+    $remoteDeployedJson = Join-Path $tmpWorkDir 'remote-deployed-release.json'
+    if (-not [string]::IsNullOrWhiteSpace($SimulateRemoteJson)) {
+        if (-not (Test-Path -LiteralPath $SimulateRemoteJson -PathType Leaf)) {
+            Fail-Deploy "Simulierte Remote-JSON nicht gefunden: $SimulateRemoteJson"
+        }
+        Copy-Item -LiteralPath $SimulateRemoteJson -Destination $remoteDeployedJson -Force
+    }
+    elseif (-not $DryRun) {
+        Write-Step 'Prüfe Zielinstallation am Server (config/bootstrap.php & var/.deployed-release.json)'
+        $preflightBatch = Join-Path $tmpWorkDir 'preflight.sftp'
+        $remoteDeployedSftp = $remoteDeployedJson -replace '\\', '/'
+        $preflightLines = @(
+            "cd $RemoteDir",
+            'ls config/bootstrap.php',
+            "-get var/.deployed-release.json `"$remoteDeployedSftp`""
+        ) -join "`n"
+        Write-Utf8NoBom -Path $preflightBatch -Content ($preflightLines + "`n")
+
+        $code = Invoke-SftpBatch -BatchFile $preflightBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+        if ($code -ne 0) {
+            Fail-Deploy "Pre-Flight fehlgeschlagen: '$RemoteDir/config/bootstrap.php' existiert nicht oder SFTP-Login fehlgeschlagen."
+        }
+        Write-Pass 'Bestehende Produktionsinstallation erkannt (config/bootstrap.php vorhanden).'
+    }
+
+    # 5. Migrations-Schutz (Breaking-Change-Check)
+    if (Test-Path -LiteralPath $remoteDeployedJson -PathType Leaf) {
+        Write-Step 'Vergleiche Datenbank-Migrationen gegen produktiven Stand (var/.deployed-release.json)'
+        $remoteData = Get-Content -LiteralPath $remoteDeployedJson -Raw -Encoding UTF8 | ConvertFrom-Json
+        $remoteMigs = @{}
+        if ($null -ne $remoteData.PSObject.Properties['migrations'] -and $null -ne $remoteData.migrations) {
+            foreach ($prop in $remoteData.migrations.PSObject.Properties) {
+                $remoteMigs[$prop.Name] = [string]$prop.Value
+            }
+        }
+
+        $changes = New-Object System.Collections.Generic.List[string]
+        foreach ($name in $localMigrations.Keys) {
+            if (-not $remoteMigs.ContainsKey($name)) {
+                $changes.Add("NEU: $name")
+            }
+            elseif ($remoteMigs[$name] -ne $localMigrations[$name]) {
+                $changes.Add("GEAENDERT: $name")
+            }
+        }
+        foreach ($name in $remoteMigs.Keys) {
+            if (-not $localMigrations.Contains($name)) {
+                $changes.Add("ENTFERNT: $name")
+            }
+        }
+
+        if ($changes.Count -gt 0) {
+            foreach ($c in $changes) {
+                Write-Host "  - $c" -ForegroundColor Yellow
+            }
+            if ($AllowMigrations) {
+                Write-WarnLine 'Migrations-Änderungen erkannt, aber per -AllowMigrations explizit freigegeben.'
+            }
+            else {
+                Fail-Deploy 'ABBRUCH (Breaking-Change-Schutz): Neue/geänderte DB-Migrationen erkannt! Bitte zuerst .hbbak-Backup erstellen und ggf. mit -AllowMigrations erneut ausführen.' -ExitCode 2
+            }
+        }
+        else {
+            Write-Pass 'Keine Datenbank-Migrations-Änderungen erkannt – sicheres Code-/Paket-Update.'
+        }
+    }
+    else {
+        Write-WarnLine 'Keine vorherige var/.deployed-release.json gefunden (erstmaliges skriptgestütztes Update).'
+    }
+
+    # 6. SFTP-Upload- & Swap-Batch generieren
+    $pUnix = $payloadDir -replace '\\', '/'
+    $newJsonUnix = $newDeployedJson -replace '\\', '/'
+    $uploadBatch = Join-Path $tmpWorkDir 'upload.sftp'
+    $swapBatch = Join-Path $tmpWorkDir 'swap.sftp'
+
+    $uploadLines = @(
+        "cd $RemoteDir",
+        '-mkdir var/deploy-staging',
+        '-mkdir var/deploy-backups',
+        "mkdir $stageRel",
+        "mkdir $stageRel/config",
+        "mkdir $stageRel/public",
+        "mkdir $stageRel/bin",
+        "mkdir $stageRel/docs",
+        "cd $RemoteDir/$stageRel",
+        "put -r `"$pUnix/src`"",
+        "put -r `"$pUnix/vendor`"",
+        "put -r `"$pUnix/templates`"",
+        "put -r `"$pUnix/resources`"",
+        "put -r `"$pUnix/migrations`"",
+        "cd $RemoteDir/$stageRel/config",
+        "put -r `"$pUnix/config/htaccess`"",
+        "put `"$pUnix/config/routes.php`" routes.php",
+        "put `"$pUnix/config/bootstrap.example.php`" bootstrap.example.php",
+        "cd $RemoteDir/$stageRel/public",
+        "put -r `"$pUnix/public/assets`"",
+        "put `"$pUnix/public/index.php`" index.php",
+        "cd $RemoteDir/$stageRel/bin",
+        "put `"$pUnix/bin/doctrine`" doctrine",
+        "cd $RemoteDir/$stageRel/docs",
+        "put `"$pUnix/docs/sbom.cdx.json`" sbom.cdx.json",
+        "cd $RemoteDir/$stageRel",
+        "put `"$pUnix/composer.json`" composer.json",
+        "put `"$pUnix/composer.lock`" composer.lock"
+    ) -join "`n"
+
+    $swapLines = @(
+        "cd $RemoteDir",
+        "mkdir $prevRel",
+        "mkdir $prevRel/config",
+        "mkdir $prevRel/public",
+        "mkdir $prevRel/bin",
+        "mkdir $prevRel/docs",
+        "-rename src $prevRel/src",
+        "-rename vendor $prevRel/vendor",
+        "-rename templates $prevRel/templates",
+        "-rename resources $prevRel/resources",
+        "-rename migrations $prevRel/migrations",
+        "-rename config/htaccess $prevRel/config/htaccess",
+        "-rename public/assets $prevRel/public/assets",
+        "-rename public/index.php $prevRel/public/index.php",
+        "-rename bin/doctrine $prevRel/bin/doctrine",
+        "-rename composer.json $prevRel/composer.json",
+        "-rename composer.lock $prevRel/composer.lock",
+        "-rename config/routes.php $prevRel/config/routes.php",
+        "-rename config/bootstrap.example.php $prevRel/config/bootstrap.example.php",
+        "-rename docs/sbom.cdx.json $prevRel/docs/sbom.cdx.json",
+        "-rename var/cache/twig $prevRel/cache-twig",
+        "-rename var/cache/doctrine $prevRel/cache-doctrine",
+        "rename $stageRel/src src",
+        "rename $stageRel/vendor vendor",
+        "rename $stageRel/templates templates",
+        "rename $stageRel/resources resources",
+        "rename $stageRel/migrations migrations",
+        "rename $stageRel/config/htaccess config/htaccess",
+        "rename $stageRel/public/assets public/assets",
+        "rename $stageRel/public/index.php public/index.php",
+        "rename $stageRel/bin/doctrine bin/doctrine",
+        "rename $stageRel/composer.json composer.json",
+        "rename $stageRel/composer.lock composer.lock",
+        "rename $stageRel/config/routes.php config/routes.php",
+        "rename $stageRel/config/bootstrap.example.php config/bootstrap.example.php",
+        "rename $stageRel/docs/sbom.cdx.json docs/sbom.cdx.json",
+        "-rmdir $stageRel/config",
+        "-rmdir $stageRel/public",
+        "-rmdir $stageRel/bin",
+        "-rmdir $stageRel/docs",
+        "-rmdir $stageRel",
+        "put `"$newJsonUnix`" var/.deployed-release.json"
+    ) -join "`n"
+
+    Write-Utf8NoBom -Path $uploadBatch -Content ($uploadLines + "`n")
+    Write-Utf8NoBom -Path $swapBatch -Content ($swapLines + "`n")
+
+    if ($DryRun) {
+        Write-WarnLine 'DRY-RUN aktiv – es werden KEINE Daten hochgeladen oder am Server verändert.'
+        Write-Host ''
+        Write-Host '=== DRY-RUN Zusammenfassung ==='
+        Write-Host "  Ziel-Server     : ${User}@${HostName}:${Port}"
+        Write-Host "  Remote-Ordner   : $RemoteDir"
+        Write-Host "  Version         : $deployVersion (Commit: $deployGitSha)"
+        Write-Host "  Staging-Pfad    : $stageRel"
+        Write-Host "  Rollback-Backup : $prevRel"
+        Write-Host '  Geschützt       : config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/*'
+        Write-Host ''
+        Write-Host '--- Geplanter Upload-Batch ---'
+        Write-Host $uploadLines
+        Write-Host ''
+        Write-Host '--- Geplanter Swap-Batch ---'
+        Write-Host $swapLines
+        Write-Host ''
+        Write-Host '--- Neues var/.deployed-release.json ---'
+        Write-Host $metaJsonText
+        exit 0
+    }
+
+    # 7. Upload & Swap ausführen
+    Write-Step "Lade Update-Payload unterbrechungsfrei nach $stageRel hoch..."
+    $upCode = Invoke-SftpBatch -BatchFile $uploadBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+    if ($upCode -ne 0) {
+        Fail-Deploy "SFTP-Upload fehlgeschlagen (Exit $upCode). Die laufende Produktionsinstanz wurde NICHT verändert!"
+    }
+    Write-Pass 'Upload ins Staging-Verzeichnis abgeschlossen.'
+
+    Write-Step 'Führe atomaren Verzeichnis-Swap & Cache-Invalidierung aus...'
+    $swapCode = Invoke-SftpBatch -BatchFile $swapBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+    if ($swapCode -ne 0) {
+        Fail-Deploy "SFTP-Swap fehlgeschlagen (Exit $swapCode)! Nutze ggf. -Rollback $prevName."
+    }
+    Write-Pass "Produktions-Update auf '$deployVersion' erfolgreich live geschaltet!"
+
+    # 8. Optionaler Health-Check
+    if (-not [string]::IsNullOrWhiteSpace($HealthUrl)) {
+        Write-Step "Prüfe Live-Erreichbarkeit: $HealthUrl"
+        try {
+            $resp = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 15 -MaximumRedirection 0 -ErrorAction SilentlyContinue
+            $statusCode = [int]$resp.StatusCode
+            if ($statusCode -in @(200, 302, 401)) {
+                Write-Pass "Health-Check erfolgreich (HTTP $statusCode)."
+            }
+            else {
+                Write-WarnLine "Health-Check meldete HTTP $statusCode! Bitte sofort prüfen."
+            }
+        }
+        catch {
+            Write-WarnLine ("Health-Check fehlgeschlagen: " + $_.Exception.Message)
+        }
+    }
+
+    Write-Host ''
+    Write-Host 'Update erfolgreich abgeschlossen!' -ForegroundColor Green
+    Write-Host "  Live-Version    : $deployVersion"
+    Write-Host "  Rollback-Backup : $RemoteDir/$prevRel"
+    Write-Host '  Notfall-Rollback:'
+    $idFlag = if (-not [string]::IsNullOrWhiteSpace($IdentityFile)) { " -IdentityFile `"$IdentityFile`"" } else { '' }
+    Write-Host "    .\scripts\deploy-update.ps1 -HostName $HostName -User $User -Port $Port -RemoteDir $RemoteDir$idFlag -Rollback $prevName"
+}
+finally {
+    if (Test-Path -LiteralPath $tmpWorkDir) {
+        Remove-Item -LiteralPath $tmpWorkDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+}
