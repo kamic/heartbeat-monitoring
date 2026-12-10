@@ -25,6 +25,9 @@ final class ApplicationFactory
      */
     public static function create(BootstrapConfig $config): App
     {
+        // Alle DB-Zeitstempel (`DATETIME_IMMUTABLE`) und Timeouts sind strikt UTC (B-006).
+        date_default_timezone_set('UTC');
+
         $container = ContainerFactory::create($config);
         $app = SlimAppFactory::createFromContainer($container);
 

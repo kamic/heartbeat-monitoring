@@ -32,6 +32,9 @@ final class EntityManagerFactory
 
     public static function create(BootstrapConfig $config): EntityManagerInterface
     {
+        // Verhindert Zeitzonen-Versatz bei Hydration von MySQL `DATETIME` auf Hostern mit z. B. Europe/Vienna (B-006).
+        date_default_timezone_set('UTC');
+
         $cache = $config->isProduction()
             ? new FilesystemAdapter(
                 namespace: 'doctrine',

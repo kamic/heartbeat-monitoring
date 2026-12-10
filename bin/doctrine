@@ -13,6 +13,9 @@ use Symfony\Component\Console\Application;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+// Alle Zeitstempel in MySQL/Doctrine (`DATETIME_IMMUTABLE`) sind strikt UTC (B-006).
+date_default_timezone_set('UTC');
+
 $rootDir = dirname(__DIR__);
 $bootstrapFile = $rootDir . '/config/bootstrap.php';
 

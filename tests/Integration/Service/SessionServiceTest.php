@@ -206,4 +206,37 @@ final class SessionServiceTest extends TestCase
         $pruned = $this->sessionService->pruneExpired(retainDays: 7, now: $t0->modify('+10 days'));
         self::assertSame(2, $pruned);
     }
+
+    public function testEntityManagerFactoryEnforcesUtcTimezoneSoSessionsDoNotExpireImmediately(): void
+    {
+        $previousTz = date_default_timezone_get();
+        date_default_timezone_set('Europe/Vienna');
+
+        try {
+            // Simuliert World4You (PHP default timezone Europe/Vienna): EntityManagerFactory muss auf UTC umstellen (B-006).
+            $em = TestDatabaseFactory::createMigratedEntityManager();
+            self::assertSame('UTC', date_default_timezone_get());
+
+            $crypto = new CryptoService(str_repeat("\x11", 32));
+            $settings = new SettingsService($em, $crypto);
+            $auditLogger = new AuditLogger($em->getConnection(), new Logger('tz-test', [new TestHandler()]));
+            $service = new SessionService($em, new TokenGenerator(), $crypto, $settings, $auditLogger);
+
+            $user = new User('vienna-admin', 'vienna@example.test', '$argon2id$dummy', UserRole::Admin);
+            $em->persist($user);
+            $em->flush();
+
+            $t0 = new DateTimeImmutable('2026-12-10 22:30:00', new DateTimeZone('UTC'));
+            $created = $service->createSession($user, '198.51.100.10', 'TestBrowser/1.0', true, $t0);
+
+            // EntityManager leeren, damit Doctrine den DATETIME-Wert frisch aus der DB hydratisiert.
+            $em->clear();
+
+            $validated = $service->validateSession($created->rawSessionToken, true, $t0->modify('+5 seconds'));
+            self::assertInstanceOf(UserSession::class, $validated);
+            self::assertSame('2026-12-10 22:30:05', $validated->getLastActivityAt()->format('Y-m-d H:i:s'));
+        } finally {
+            date_default_timezone_set($previousTz);
+        }
+    }
 }

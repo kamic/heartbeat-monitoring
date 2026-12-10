@@ -7,6 +7,9 @@ use App\Config\BootstrapConfig;
 
 require dirname(__DIR__) . '/vendor/autoload.php';
 
+// Alle Zeitstempel in MySQL/Doctrine (`DATETIME_IMMUTABLE`) und Logs sind strikt UTC (B-006).
+date_default_timezone_set('UTC');
+
 // OWASP ASVS V13.4.2 / Information-Leakage-Schutz: PHP-Versionsheader entfernen.
 if (function_exists('header_remove')) {
     header_remove('X-Powered-By');
