@@ -32,8 +32,8 @@ final class MigrationRunnerFactory
             'migrations_paths' => [
                 self::MIGRATIONS_NAMESPACE => $migrationsPath,
             ],
-            'all_or_nothing' => true,
-            'transactional' => true,
+            'all_or_nothing' => false,
+            'transactional' => false,
             'check_database_platform' => true,
             'organize_migrations' => 'none',
         ]);
@@ -74,7 +74,8 @@ final class MigrationRunnerFactory
 
             $migratorConfig = (new MigratorConfiguration())
                 ->setDryRun(false)
-                ->setTimeAllQueries(false);
+                ->setTimeAllQueries(false)
+                ->setAllOrNothing(false);
 
             $dependencyFactory->getMigrator()->migrate($plan, $migratorConfig);
         } finally {

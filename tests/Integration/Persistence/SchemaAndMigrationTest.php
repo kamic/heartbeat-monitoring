@@ -123,6 +123,46 @@ final class SchemaAndMigrationTest extends TestCase
         self::assertTrue($validator->schemaInSyncWithMetadata());
     }
 
+    public function testMigrationsAreNonTransactionalForMysqlImplicitCommitCompatibility(): void
+    {
+        $config = TestDatabaseFactory::createTestConfig();
+        $migrationsPath = $config->rootPath . '/migrations';
+        $em = TestDatabaseFactory::createMigratedEntityManager(runMigrations: false);
+
+        $dependencyFactory = MigrationRunnerFactory::createDependencyFactory($em, $migrationsPath);
+        $migrationConfig = $dependencyFactory->getConfiguration();
+
+        self::assertFalse(
+            $migrationConfig->isAllOrNothing(),
+            'all_or_nothing muss für MySQL/MariaDB-DDL-Kompatibilität deaktiviert sein (B-003).',
+        );
+        self::assertFalse(
+            $migrationConfig->isTransactional(),
+            'transactional muss für MySQL/MariaDB-DDL-Kompatibilität deaktiviert sein (B-003).',
+        );
+
+        $availableMigrations = $dependencyFactory->getMigrationRepository()->getMigrations()->getItems();
+        self::assertNotEmpty($availableMigrations);
+
+        foreach ($availableMigrations as $availableMigration) {
+            self::assertFalse(
+                $availableMigration->getMigration()->isTransactional(),
+                sprintf(
+                    'DDL-Migration %s muss isTransactional() === false zurückgeben (MySQL impliziter Commit).',
+                    (string) $availableMigration->getVersion(),
+                ),
+            );
+        }
+
+        MigrationRunnerFactory::migrate($em, $migrationsPath, 'latest');
+
+        self::assertSame(
+            0,
+            $em->getConnection()->getTransactionNestingLevel(),
+            'Nach MigrationRunnerFactory::migrate() darf kein offenes DBAL-Transaction-Nesting verbleiben.',
+        );
+    }
+
     public function testFullSixteenTablePersistenceRoundtripAndForeignKeyCascades(): void
     {
         $em = TestDatabaseFactory::createMigratedEntityManager(runMigrations: true);

@@ -15,6 +15,13 @@ use Doctrine\Migrations\AbstractMigration;
  */
 final class Version20261208000001 extends AbstractMigration
 {
+    public function isTransactional(): bool
+    {
+        // MySQL/MariaDB führt bei DDL (CREATE/DROP TABLE) einen impliziten Commit aus;
+        // transaktionale Migrationen würden sonst DBAL-Savepoints/Nesting-Level korrumpieren.
+        return false;
+    }
+
     public function getDescription(): string
     {
         return 'Erstellt Tabelle component_updates für PHP-/Composer-Update- und CVE-Erinnerungen (ADR-14).';

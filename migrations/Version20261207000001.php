@@ -17,6 +17,13 @@ use Doctrine\Migrations\AbstractMigration;
  */
 final class Version20261207000001 extends AbstractMigration
 {
+    public function isTransactional(): bool
+    {
+        // MySQL/MariaDB führt bei DDL (CREATE/DROP TABLE) einen impliziten Commit aus;
+        // transaktionale Migrationen würden sonst DBAL-Savepoints/Nesting-Level korrumpieren.
+        return false;
+    }
+
     public function getDescription(): string
     {
         return 'Erstellt das initiale 16-Tabellen-Schema (Benutzer, MFA/Passkeys, Sessions, Standorte, Geräte, Pings, Metriken, Alarmkanäle, Rate-Limits, Cron-Locks, Audit-Logs).';
