@@ -7,7 +7,7 @@ namespace App\Application\Service\Auth;
 use App\Domain\Entity\User;
 use App\Infrastructure\Crypto\CryptoService;
 use chillerlan\QRCode\Common\EccLevel;
-use chillerlan\QRCode\Output\QROutputInterface;
+use chillerlan\QRCode\Output\QRMarkupSVG;
 use chillerlan\QRCode\QRCode;
 use chillerlan\QRCode\QROptions;
 use DateTimeImmutable;
@@ -187,7 +187,7 @@ final readonly class TotpService
     private function renderLocalSvgQrCode(string $provisioningUri): string
     {
         $options = new QROptions([
-            'outputType' => QROutputInterface::MARKUP_SVG,
+            'outputInterface' => QRMarkupSVG::class,
             'eccLevel' => EccLevel::M,
             'scale' => 5,
             'outputBase64' => true,

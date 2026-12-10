@@ -17,6 +17,7 @@ use App\Infrastructure\Logging\AuditLogger;
 use App\Tests\Support\TestDatabaseFactory;
 use DateTimeImmutable;
 use DateTimeZone;
+use DOMDocument;
 use Monolog\Handler\TestHandler;
 use Monolog\Logger;
 use OTPHP\TOTP;
@@ -51,6 +52,20 @@ final class TotpAndRecoveryCodeServiceTest extends TestCase
         self::assertIsString($decodedSvg);
         self::assertStringContainsString('<svg', $decodedSvg);
         self::assertStringNotContainsString('<script', strtolower($decodedSvg));
+
+        // Gültiges, parsebares SVG mit viewBox und tatsächlich gezeichneten QR-Modulen (Regressionsschutz)
+        $dom = new DOMDocument();
+        self::assertTrue($dom->loadXML($decodedSvg, LIBXML_NONET));
+        $root = $dom->documentElement;
+        self::assertNotNull($root);
+        self::assertSame('svg', $root->localName);
+        self::assertNotSame('', $root->getAttribute('viewBox'));
+        self::assertGreaterThan(0, $dom->getElementsByTagName('path')->length);
+
+        // Keine externen Referenzen außer dem W3C-SVG-Namespace (CSP img-src 'self' data:)
+        $svgWithoutW3cNs = str_replace('http://www.w3.org/', '', $decodedSvg);
+        self::assertStringNotContainsString('http://', $svgWithoutW3cNs);
+        self::assertStringNotContainsString('https://', $svgWithoutW3cNs);
 
         // Falschen Setup-Code ablehnen
         self::assertFalse($totpService->enableForUser($user, $provisioning->secret, '000000', $t0));

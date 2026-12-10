@@ -2,7 +2,7 @@
     "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
     "bomFormat": "CycloneDX",
     "specVersion": "1.5",
-    "serialNumber": "urn:uuid:88c92479-d5e7-5754-bc4b-9d46ff25961a",
+    "serialNumber": "urn:uuid:a7ffd397-04e8-53e5-b3a9-a9e1a502db59",
     "version": 1,
     "metadata": {
         "component": {
@@ -25,7 +25,7 @@
                 },
                 {
                     "name": "composer:lock-content-hash",
-                    "value": "fc6c56b2d0bd03583af9c3a56158ae3c"
+                    "value": "3b512d3c7f6a0d79f6fa73ba9cb6f553"
                 }
             ]
         },
@@ -87,13 +87,13 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/chillerlan/php-qrcode@5.0.5",
+            "bom-ref": "pkg:composer/chillerlan/php-qrcode@6.0.1",
             "group": "chillerlan",
             "name": "php-qrcode",
-            "version": "5.0.5",
+            "version": "6.0.1",
             "scope": "required",
-            "purl": "pkg:composer/chillerlan/php-qrcode@5.0.5",
-            "description": "A QR Code generator and reader with a user-friendly API. PHP 7.4+",
+            "purl": "pkg:composer/chillerlan/php-qrcode@6.0.1",
+            "description": "A QR Code generator and reader with a user-friendly API. PHP 8.2+",
             "licenses": [
                 {
                     "license": {
@@ -113,7 +113,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/chillerlan/php-qrcode/zipball/7b66282572fc14075c0507d74d9837dab25b38d6"
+                    "url": "https://api.github.com/repos/chillerlan/php-qrcode/zipball/49006e34bd5328f163e80329e7312f34dceea59b"
                 },
                 {
                     "type": "website",
@@ -131,7 +131,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "7b66282572fc14075c0507d74d9837dab25b38d6"
+                    "value": "49006e34bd5328f163e80329e7312f34dceea59b"
                 },
                 {
                     "name": "composer:repository",
@@ -3559,7 +3559,7 @@
         {
             "ref": "pkg:composer/kamic/heartbeat-monitoring",
             "dependsOn": [
-                "pkg:composer/chillerlan/php-qrcode@5.0.5",
+                "pkg:composer/chillerlan/php-qrcode@6.0.1",
                 "pkg:composer/doctrine/dbal@4.6.0",
                 "pkg:composer/doctrine/migrations@3.10.0",
                 "pkg:composer/doctrine/orm@3.8.0",
@@ -3580,7 +3580,7 @@
             "dependsOn": []
         },
         {
-            "ref": "pkg:composer/chillerlan/php-qrcode@5.0.5",
+            "ref": "pkg:composer/chillerlan/php-qrcode@6.0.1",
             "dependsOn": [
                 "pkg:composer/chillerlan/php-settings-container@3.3.0"
             ]
