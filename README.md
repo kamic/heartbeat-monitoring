@@ -123,7 +123,7 @@ heartbeat-monitoring/
 
 - **Backend:** PHP 8.5, Slim 4 (PSR-7/PSR-15), Doctrine ORM 3 (MySQL/MariaDB), `libsodium`, Symfony Mailer, Monolog
 - **Frontend:** Twig 3, lokales responsives CSS-Design-System (Dark/Light-Mode, Mobile/Tablet/Desktop), minimales Vanilla-JS (Zero-Build, 100 % lokal)
-- **Qualitätssicherung:** PHPUnit 12, PHPStan Level 8 + Strict Rules, `composer audit`
+- **Qualitätssicherung:** PHPUnit 13, PHPStan Level 8 + Strict Rules, `composer audit`
 
 ---
 

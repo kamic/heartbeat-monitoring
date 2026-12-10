@@ -2,7 +2,7 @@
     "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
     "bomFormat": "CycloneDX",
     "specVersion": "1.5",
-    "serialNumber": "urn:uuid:a7ffd397-04e8-53e5-b3a9-a9e1a502db59",
+    "serialNumber": "urn:uuid:ed508f31-336b-59e5-b4eb-bcee033fdab9",
     "version": 1,
     "metadata": {
         "component": {
@@ -25,7 +25,7 @@
                 },
                 {
                     "name": "composer:lock-content-hash",
-                    "value": "3b512d3c7f6a0d79f6fa73ba9cb6f553"
+                    "value": "c50df04604b8af856c3161a03743d705"
                 }
             ]
         },
