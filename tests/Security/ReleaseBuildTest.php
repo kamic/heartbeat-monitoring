@@ -368,5 +368,9 @@ final class ReleaseBuildTest extends TestCase
                 );
             }
         }
+
+        // B-002 Regression: nach `cd <remote-dir>` keine erneuten `cd <remote-dir>/...` (sonst Pfad-Dopplung bei relativem --remote-dir)
+        self::assertStringNotContainsString('cd ${REMOTE_DIR}/', $sh);
+        self::assertStringNotContainsString('cd $RemoteDir/', $ps1);
     }
 }

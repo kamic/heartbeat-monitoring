@@ -525,25 +525,25 @@ put -r ${RELEASE_DIR}/resources
 put -r ${RELEASE_DIR}/migrations
 put ${RELEASE_DIR}/composer.json composer.json
 put ${RELEASE_DIR}/composer.lock composer.lock
-cd ${REMOTE_DIR}/bin
+cd bin
 put ${RELEASE_DIR}/bin/doctrine doctrine
-cd ${REMOTE_DIR}/config
+cd ../config
 put -r ${RELEASE_DIR}/config/htaccess
 put ${RELEASE_DIR}/config/.htaccess .htaccess
 put ${RELEASE_DIR}/config/routes.php routes.php
 put ${RELEASE_DIR}/config/bootstrap.example.php bootstrap.example.php
-cd ${REMOTE_DIR}/docs
+cd ../docs
 put ${RELEASE_DIR}/docs/sbom.cdx.json sbom.cdx.json
-cd ${REMOTE_DIR}/public
+cd ../public
 put -r ${RELEASE_DIR}/public/assets
 put ${RELEASE_DIR}/public/index.php index.php
 put ${PUBLIC_HTACCESS_SRC} .htaccess
-cd ${REMOTE_DIR}/var
+cd ../var
 put ${RELEASE_DIR}/var/.htaccess .htaccess
 put ${RELEASE_DIR}/var/cache/.gitkeep cache/.gitkeep
 put ${RELEASE_DIR}/var/log/.gitkeep log/.gitkeep
 put ${NEW_DEPLOYED_JSON} .deployed-release.json
-cd ${REMOTE_DIR}
+cd ..
 -chmod 750 var/cache
 -chmod 750 var/log
 EOF
@@ -800,24 +800,24 @@ mkdir ${STAGE_REL}/config
 mkdir ${STAGE_REL}/public
 mkdir ${STAGE_REL}/bin
 mkdir ${STAGE_REL}/docs
-cd ${REMOTE_DIR}/${STAGE_REL}
+cd ${STAGE_REL}
 put -r ${PAYLOAD_DIR}/src
 put -r ${PAYLOAD_DIR}/vendor
 put -r ${PAYLOAD_DIR}/templates
 put -r ${PAYLOAD_DIR}/resources
 put -r ${PAYLOAD_DIR}/migrations
-cd ${REMOTE_DIR}/${STAGE_REL}/config
+cd config
 put -r ${PAYLOAD_DIR}/config/htaccess
 put ${PAYLOAD_DIR}/config/routes.php routes.php
 put ${PAYLOAD_DIR}/config/bootstrap.example.php bootstrap.example.php
-cd ${REMOTE_DIR}/${STAGE_REL}/public
+cd ../public
 put -r ${PAYLOAD_DIR}/public/assets
 put ${PAYLOAD_DIR}/public/index.php index.php
-cd ${REMOTE_DIR}/${STAGE_REL}/bin
+cd ../bin
 put ${PAYLOAD_DIR}/bin/doctrine doctrine
-cd ${REMOTE_DIR}/${STAGE_REL}/docs
+cd ../docs
 put ${PAYLOAD_DIR}/docs/sbom.cdx.json sbom.cdx.json
-cd ${REMOTE_DIR}/${STAGE_REL}
+cd ..
 put ${PAYLOAD_DIR}/composer.json composer.json
 put ${PAYLOAD_DIR}/composer.lock composer.lock
 EOF
