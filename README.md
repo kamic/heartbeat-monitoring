@@ -2,7 +2,7 @@
 
 Schlankes, nach **OWASP ASVS 5.0.0 (Level 2)** gehärtetes Status-Dashboard und Dead-Man's-Switch-Monitoring für Heimnetz- und Serversysteme (Home Assistant, NAS, Backup-Jobs, Server) – speziell optimiert für **Shared-Webhosting** (z. B. World4You) ohne Docker, ohne `ext-imap` und ohne dauerhafte Hintergrundprozesse.
 
-> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 339 Tests / 5407 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
+> **Status:** Produktiv bereit – **Alle Phasen 0 bis 7 (`T0.1`–`T7.2`)** sind vollständig umgesetzt und deterministisch verifiziert (`PHPStan Level 8 + Strict Rules: 296/296, 0 Fehler`, `PHPUnit: 339 Tests / 5425 Assertions`, OWASP-ASVS-5.0.0-L2-Security-Testsuite, `composer audit: 0 Schwachstellen`, CycloneDX-1.5-SBOM in [`docs/sbom.cdx.json`](docs/sbom.cdx.json), gehärtetes World4You-Release-Build-Skript in [`scripts/build-release.ps1`](scripts/build-release.ps1) und Go-Live-Checkliste in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md)).
 
 ---
 
@@ -292,6 +292,11 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
 - **ASVS-konforme Authentifizierung:** Bewusst **kein** Klartext-Passwort-Parameter; unterstützt SSH-Key (`-i` / `-IdentityFile`) oder interaktive OpenSSH-Passwortabfrage.
 
 ```bash
+# 0. Einmaliges Erst-Deployment in ein frisches/leeres Zielverzeichnis (inkl. 2-Subdomain .htaccess):
+./scripts/deploy-update.sh --initial --host sftp.world4you.com --user ftp12345 \
+  -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \
+  --ui-host ops-example.deinedomain.at --ping-host hb.deinedomain.at --dry-run
+
 # 1. Zuerst immer Vorschau (Dry-Run) ohne Server-Zugriff:
 ./scripts/deploy-update.sh --host sftp.world4you.com --user ftp12345 \
   --remote-dir /home/.sites/123/site456/heartbeat-monitoring --dry-run

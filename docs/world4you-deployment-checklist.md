@@ -68,7 +68,15 @@ Die Anwendung trennt Browser-UI/Admin strikt von den maschinellen Heartbeat-/Cro
 
 ## 4. SFTP-Upload, Apache `.htaccess` & Dateiberechtigungen
 
-- [ ] **Upload außerhalb des Webroots:** Gesamten Inhalt von `dist/heartbeat-monitoring-<version>/` per SFTP in das Anwendungsverzeichnis hochladen (z. B. `/home/.sites/DEINE_SITE/heartbeat-monitoring/`), sodass **nur** `/home/.sites/DEINE_SITE/heartbeat-monitoring/public/` über HTTP(S) erreichbar ist. Sicherstellen, dass eine zuvor hochgeladene Pre-Flight-`index.php` vollständig entfernt bzw. durch das produktive `public/index.php` ersetzt wurde.
+- [ ] **Upload außerhalb des Webroots:**
+  - *Variante A (empfohlen – automatisiertes Erst-Deployment per SFTP inkl. 2-Subdomain-`.htaccess`):*
+    ```bash
+    ./scripts/deploy-update.sh --initial --host <HOST> --user <USER> \
+      --remote-dir /home/.sites/DEINE_SITE/heartbeat-monitoring \
+      --ui-host ops-<zufall>.deinedomain.at --ping-host hb.deinedomain.at
+    ```
+    *(PowerShell-Äquivalent: `.\scripts\deploy-update.ps1 -Initial -HostName <HOST> -User <USER> -RemoteDir ... -UiHost ... -PingHost ...`; bricht automatisch ab, falls bereits eine Installation existiert, und legt `var/.deployed-release.json` direkt für spätere Updates an.)*
+  - *Variante B (manueller SFTP-Upload):* Gesamten Inhalt von `dist/heartbeat-monitoring-<version>/` per SFTP in das Anwendungsverzeichnis hochladen (z. B. `/home/.sites/DEINE_SITE/heartbeat-monitoring/`), sodass **nur** `/home/.sites/DEINE_SITE/heartbeat-monitoring/public/` über HTTP(S) erreichbar ist. Sicherstellen, dass eine zuvor hochgeladene Pre-Flight-`index.php` vollständig entfernt bzw. durch das produktive `public/index.php` ersetzt wurde.
 - [ ] **2-Subdomain-`.htaccess` aktivieren:**
   - Vorlage [`config/htaccess/two-subdomain-shared-docroot.htaccess.example`](../config/htaccess/two-subdomain-shared-docroot.htaccess.example) (bei gemeinsamem `public/`-DocumentRoot) bzw. [`ui-subdomain.htaccess.example`](../config/htaccess/ui-subdomain.htaccess.example) + [`ping-subdomain.htaccess.example`](../config/htaccess/ping-subdomain.htaccess.example) (bei getrennten DocumentRoots) kopieren.
   - Die Platzhalter-Hostnamen (`ops-example.deinedomain.at` und `hb.deinedomain.at`) exakt durch die eigenen beiden Subdomains ersetzen.

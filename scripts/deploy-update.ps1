@@ -70,6 +70,15 @@ param(
     [switch]$DryRun,
 
     [Parameter()]
+    [switch]$Initial,
+
+    [Parameter()]
+    [string]$UiHost = '',
+
+    [Parameter()]
+    [string]$PingHost = '',
+
+    [Parameter()]
     [ValidatePattern('^$|^[A-Za-z0-9._-]{1,120}$')]
     [string]$Rollback = '',
 
@@ -194,6 +203,29 @@ if (-not [string]::IsNullOrWhiteSpace($HealthUrl) -and -not $HealthUrl.StartsWit
     Fail-Deploy '-HealthUrl muss mit https:// beginnen.'
 }
 
+if ($Initial -and -not [string]::IsNullOrWhiteSpace($Rollback)) {
+    Fail-Deploy '-Initial und -Rollback können nicht kombiniert werden.'
+}
+
+if (-not [string]::IsNullOrWhiteSpace($UiHost) -or -not [string]::IsNullOrWhiteSpace($PingHost)) {
+    if (-not $Initial) {
+        Fail-Deploy '-UiHost und -PingHost sind nur zusammen mit -Initial erlaubt.'
+    }
+    if ([string]::IsNullOrWhiteSpace($UiHost) -or [string]::IsNullOrWhiteSpace($PingHost)) {
+        Fail-Deploy '-UiHost und -PingHost müssen gemeinsam angegeben werden.'
+    }
+    $dnsRegex = '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
+    if ($UiHost -notmatch $dnsRegex) {
+        Fail-Deploy "Ungültiger -UiHost Hostname: '$UiHost'"
+    }
+    if ($PingHost -notmatch $dnsRegex) {
+        Fail-Deploy "Ungültiger -PingHost Hostname: '$PingHost'"
+    }
+    if ($UiHost.ToLowerInvariant() -eq $PingHost.ToLowerInvariant()) {
+        Fail-Deploy '-UiHost und -PingHost müssen unterschiedliche Subdomains sein (ADR-03 / ASVS V3.5.4).'
+    }
+}
+
 $scriptDir = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
 $repoRoot = (Resolve-Path -LiteralPath (Join-Path $scriptDir '..')).Path
 $timestampUtc = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
@@ -267,6 +299,207 @@ try {
             Fail-Deploy "SFTP-Rollback fehlgeschlagen (Exit $code)."
         }
         Write-Pass "Rollback auf '$Rollback' abgeschlossen. Vorheriger Stand gesichert in $rolledBackRel."
+        exit 0
+    }
+
+    # ==========================================================================
+    # MODUS A2: ERST-DEPLOYMENT (-Initial)
+    # ==========================================================================
+    if ($Initial) {
+        $initVersion = ''
+        $initGitSha = 'external'
+
+        if ([string]::IsNullOrWhiteSpace($ReleaseDir)) {
+            if ($WithChecks) {
+                $wslCmd = Get-Command wsl.exe -ErrorAction SilentlyContinue
+                if ($null -eq $wslCmd) {
+                    Fail-Deploy '-WithChecks benötigt WSL mit PHP/Composer.'
+                }
+                Write-Step 'Führe Qualitätsprüfungen aus (`wsl composer check`)'
+                & wsl.exe composer check
+                if ($LASTEXITCODE -ne 0) {
+                    Fail-Deploy "composer check fehlgeschlagen (Exit $LASTEXITCODE)."
+                }
+                Write-Pass 'composer check bestanden.'
+            }
+
+            $buildOutDir = Join-Path $tmpWorkDir 'build-out'
+            New-Item -ItemType Directory -Path $buildOutDir -Force | Out-Null
+            Write-Step 'Erstelle Produktions-Release über scripts/build-release.ps1'
+            $buildParams = @{ OutputRoot = $buildOutDir }
+            if (-not [string]::IsNullOrWhiteSpace($Version)) { $buildParams['Version'] = $Version }
+            if ($SkipAudit) { $buildParams['SkipAudit'] = $true }
+            & (Join-Path $scriptDir 'build-release.ps1') @buildParams
+
+            $manifestFile = Get-ChildItem -LiteralPath $buildOutDir -Filter 'heartbeat-monitoring-*.manifest.json' | Select-Object -First 1
+            if ($null -eq $manifestFile) { Fail-Deploy 'Build-Manifest nicht gefunden.' }
+            $manifestData = Get-Content -LiteralPath $manifestFile.FullName -Raw -Encoding UTF8 | ConvertFrom-Json
+            $initVersion = [string]$manifestData.version
+            $initGitSha = [string]$manifestData.git_commit
+            $ReleaseDir = Join-Path $buildOutDir ([string]$manifestData.release_name)
+        }
+        else {
+            if (-not (Test-Path -LiteralPath $ReleaseDir -PathType Container)) {
+                Fail-Deploy "Release-Verzeichnis nicht gefunden: $ReleaseDir"
+            }
+            $ReleaseDir = (Resolve-Path -LiteralPath $ReleaseDir).Path
+            $leaf = Split-Path -Path $ReleaseDir -Leaf
+            $initVersion = if (-not [string]::IsNullOrWhiteSpace($Version)) { $Version } else { $leaf -replace '^heartbeat-monitoring-', '' }
+        }
+
+        # Optional 2-Subdomain public/.htaccess generieren
+        $publicHtaccessSrc = Join-Path $ReleaseDir 'public\.htaccess'
+        $htaccessMode = 'default-from-release'
+        if (-not [string]::IsNullOrWhiteSpace($UiHost) -and -not [string]::IsNullOrWhiteSpace($PingHost)) {
+            $htTemplate = Join-Path $ReleaseDir 'config\htaccess\two-subdomain-shared-docroot.htaccess.example'
+            if (-not (Test-Path -LiteralPath $htTemplate -PathType Leaf)) {
+                Fail-Deploy "2-Subdomain-Vorlage fehlt im Release: $htTemplate"
+            }
+            $tplContent = Get-Content -LiteralPath $htTemplate -Raw -Encoding UTF8
+            $uiRegex = $UiHost.Replace('.', '\.')
+            $pingRegex = $PingHost.Replace('.', '\.')
+            $genContent = $tplContent.
+                Replace('ops-example\.deinedomain\.at', $uiRegex).
+                Replace('ops-example.deinedomain.at', $UiHost).
+                Replace('hb\.deinedomain\.at', $pingRegex).
+                Replace('hb.deinedomain.at', $PingHost).
+                Replace('/home/.sites/DEINE_SITE/heartbeat-monitoring', $RemoteDir)
+            $publicHtaccessSrc = Join-Path $tmpWorkDir 'generated-public.htaccess'
+            Write-Utf8NoBom -Path $publicHtaccessSrc -Content $genContent
+            $htaccessMode = "generated-2-subdomain ($UiHost / $PingHost)"
+            Write-Pass "2-Subdomain public/.htaccess aus Vorlage generiert ($UiHost / $PingHost)."
+        }
+
+        # Initiales var/.deployed-release.json
+        $initMigrations = [ordered]@{}
+        foreach ($mf in (Get-ChildItem -LiteralPath (Join-Path $ReleaseDir 'migrations') -Filter '*.php' -File | Sort-Object -Property Name)) {
+            $initMigrations[$mf.Name] = (Get-FileHash -LiteralPath $mf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+        }
+        $initMetaObj = [ordered]@{
+            version         = $initVersion
+            git_commit      = $initGitSha
+            deployed_at_utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            previous_backup = $null
+            migrations      = $initMigrations
+        }
+        $initMetaJson = ($initMetaObj | ConvertTo-Json -Depth 5) + "`n"
+        $initDeployedJson = Join-Path $tmpWorkDir 'deployed-release.json'
+        Write-Utf8NoBom -Path $initDeployedJson -Content $initMetaJson
+
+        # Strenger Pre-Flight-Check: Ziel darf KEINE bestehende Installation enthalten
+        if (-not $DryRun) {
+            Write-Step "Prüfe, dass Zielverzeichnis '$RemoteDir' noch keine bestehende Installation enthält"
+            $checkDir = Join-Path $tmpWorkDir 'initial-check'
+            New-Item -ItemType Directory -Path $checkDir -Force | Out-Null
+            $cUnix = $checkDir -replace '\\', '/'
+            $initPreflightBatch = Join-Path $tmpWorkDir 'initial-preflight.sftp'
+            $initPreflightLines = @(
+                'pwd',
+                "-cd $RemoteDir",
+                "-get config/bootstrap.php `"$cUnix/exists_bootstrap`"",
+                "-get var/.deployed-release.json `"$cUnix/exists_deployed`"",
+                "-get public/index.php `"$cUnix/exists_index`""
+            ) -join "`n"
+            Write-Utf8NoBom -Path $initPreflightBatch -Content ($initPreflightLines + "`n")
+
+            $pfCode = Invoke-SftpBatch -BatchFile $initPreflightBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+            if ($pfCode -ne 0) {
+                Fail-Deploy "SFTP-Verbindung fehlgeschlagen (Exit $pfCode)."
+            }
+            $markers = @(
+                @{ Local = (Join-Path $checkDir 'exists_bootstrap'); Remote = 'config/bootstrap.php' },
+                @{ Local = (Join-Path $checkDir 'exists_deployed');  Remote = 'var/.deployed-release.json' },
+                @{ Local = (Join-Path $checkDir 'exists_index');     Remote = 'public/index.php' }
+            )
+            foreach ($m in $markers) {
+                if (Test-Path -LiteralPath $m.Local -PathType Leaf) {
+                    Fail-Deploy "SICHERHEITSSTOPP (-Initial): '$RemoteDir/$($m.Remote)' existiert bereits! Für laufende Instanzen bitte den normalen Update-Modus (ohne -Initial) verwenden."
+                }
+            }
+            Write-Pass 'Zielverzeichnis ist frei von bestehender Installation.'
+        }
+
+        $rUnix = $ReleaseDir -replace '\\', '/'
+        $htUnix = $publicHtaccessSrc -replace '\\', '/'
+        $djUnix = $initDeployedJson -replace '\\', '/'
+        $initUploadBatch = Join-Path $tmpWorkDir 'initial-upload.sftp'
+        $initUploadLines = @(
+            "-mkdir $RemoteDir",
+            "cd $RemoteDir",
+            '-mkdir bin',
+            '-mkdir config',
+            '-mkdir docs',
+            '-mkdir public',
+            '-mkdir var',
+            '-mkdir var/cache',
+            '-mkdir var/log',
+            '-mkdir var/deploy-staging',
+            '-mkdir var/deploy-backups',
+            "put -r `"$rUnix/src`"",
+            "put -r `"$rUnix/vendor`"",
+            "put -r `"$rUnix/templates`"",
+            "put -r `"$rUnix/resources`"",
+            "put -r `"$rUnix/migrations`"",
+            "put `"$rUnix/composer.json`" composer.json",
+            "put `"$rUnix/composer.lock`" composer.lock",
+            "cd $RemoteDir/bin",
+            "put `"$rUnix/bin/doctrine`" doctrine",
+            "cd $RemoteDir/config",
+            "put -r `"$rUnix/config/htaccess`"",
+            "put `"$rUnix/config/.htaccess`" .htaccess",
+            "put `"$rUnix/config/routes.php`" routes.php",
+            "put `"$rUnix/config/bootstrap.example.php`" bootstrap.example.php",
+            "cd $RemoteDir/docs",
+            "put `"$rUnix/docs/sbom.cdx.json`" sbom.cdx.json",
+            "cd $RemoteDir/public",
+            "put -r `"$rUnix/public/assets`"",
+            "put `"$rUnix/public/index.php`" index.php",
+            "put `"$htUnix`" .htaccess",
+            "cd $RemoteDir/var",
+            "put `"$rUnix/var/.htaccess`" .htaccess",
+            "put `"$rUnix/var/cache/.gitkeep`" cache/.gitkeep",
+            "put `"$rUnix/var/log/.gitkeep`" log/.gitkeep",
+            "put `"$djUnix`" .deployed-release.json",
+            "cd $RemoteDir",
+            '-chmod 750 var/cache',
+            '-chmod 750 var/log'
+        ) -join "`n"
+        Write-Utf8NoBom -Path $initUploadBatch -Content ($initUploadLines + "`n")
+
+        if ($DryRun) {
+            Write-WarnLine 'DRY-RUN (-Initial) aktiv – es werden KEINE Daten hochgeladen oder am Server verändert.'
+            Write-Host ''
+            Write-Host '=== DRY-RUN Erst-Deployment Zusammenfassung ==='
+            Write-Host "  Ziel-Server     : ${User}@${HostName}:${Port}"
+            Write-Host "  Remote-Ordner   : $RemoteDir"
+            Write-Host "  Version         : $initVersion (Commit: $initGitSha)"
+            Write-Host "  public/.htaccess: $htaccessMode"
+            Write-Host ''
+            Write-Host '--- Geplanter Initial-Upload-Batch ---'
+            Write-Host $initUploadLines
+            Write-Host ''
+            Write-Host '--- Initiales var/.deployed-release.json ---'
+            Write-Host $initMetaJson
+            exit 0
+        }
+
+        Write-Step "Lade vollständiges Produktions-Release nach $RemoteDir hoch..."
+        $upCode = Invoke-SftpBatch -BatchFile $initUploadBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+        if ($upCode -ne 0) {
+            Fail-Deploy "Initialer SFTP-Upload fehlgeschlagen (Exit $upCode)."
+        }
+        Write-Pass "Erst-Deployment von '$initVersion' abgeschlossen!"
+        Write-Host ''
+        Write-Host 'Nächste manuelle Schritte auf dem Server (einmalig):' -ForegroundColor Green
+        Write-Host '  1. config/bootstrap.php aus config/bootstrap.example.php anlegen (DB-Daten + 256-Bit-Master-Key) und chmod 600 setzen.'
+        if ([string]::IsNullOrWhiteSpace($UiHost)) {
+            Write-Host '  2. public/.htaccess aus config/htaccess/two-subdomain-shared-docroot.htaccess.example an deine 2 Subdomains anpassen.'
+            Write-Host '  3. Im Browser https://<deine-ui-subdomain>/setup aufrufen und Ersteinrichtung abschließen.'
+        }
+        else {
+            Write-Host "  2. public/.htaccess wurde bereits für $UiHost / $PingHost erzeugt (optional .htpasswd-Block aktivieren)."
+            Write-Host "  3. Im Browser https://$UiHost/setup aufrufen und Ersteinrichtung abschließen."
+        }
         exit 0
     }
 

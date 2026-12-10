@@ -58,6 +58,9 @@ WITH_CHECKS=0
 SKIP_AUDIT=0
 ALLOW_MIGRATIONS=0
 DRY_RUN=0
+INITIAL_DEPLOY=0
+UI_HOST=""
+PING_HOST=""
 ROLLBACK_NAME=""
 HEALTH_URL=""
 SIMULATE_DEPLOYED_JSON=""
@@ -93,8 +96,8 @@ Verwendung: ./scripts/deploy-update.sh --host <HOST> --user <USER> --remote-dir 
 Pflichtparameter:
   --host <HOST>               SFTP-Hostname (z. B. sftp.world4you.com)
   --user <USER>               SFTP-Benutzername
-  --remote-dir <PFAD>         Zielverzeichnis der bestehenden Installation am Serve
-                              (enthält config/bootstrap.php und public/)
+  --remote-dir <PFAD>         Zielverzeichnis der Installation am Server
+                              (bei Updates: enthält config/bootstrap.php; bei --initial: leer/neu)
 
 Authentifizierung (ASVS-konform – bewusst KEIN Klartext-Passwort-Parameter):
   -i, --identity-file <KEY>   Pfad zum SSH-Private-Key (empfohlen, z. B. ~/.ssh/id_ed25519)
@@ -109,9 +112,14 @@ Release-Quelle & Build-Optionen:
   --skip-audit                Überspringt `composer audit --no-dev` beim Build
 
 Steuerung & Sicherheit:
-  --dry-run                   Zeigt den kompletten SFTP-Staging-Swap-Plan ohne Server-Zugriff
+  --initial                   Erst-Deployment in ein frisches/leeres Zielverzeichnis (bricht ab,
+                              falls config/bootstrap.php, var/.deployed-release.json oder
+                              public/index.php bereits existiert; config/bootstrap.php bleibt manuell)
+  --ui-host <HOST>            (Nur mit --initial & --ping-host) Erzeugt 2-Subdomain public/.htaccess
+  --ping-host <HOST>          (Nur mit --initial & --ui-host) Ping-/Cron-Subdomain für public/.htaccess
+  --dry-run                   Zeigt den kompletten SFTP-Plan ohne Server-Zugriff
   --allow-migrations          Erlaubt Update trotz neuer/geänderter `migrations/*.php`
-  --rollback <PREV-NAME>      Stellt `var/deploy-backups/<PREV-NAME>` per SFTP-rename wieder he
+  --rollback <PREV-NAME>      Stellt `var/deploy-backups/<PREV-NAME>` per SFTP-rename wieder her
   --health-url <URL>          Prüft nach dem Swap per HTTPS (curl), ob die UI HTTP 200 liefert
   --simulate-remote-json <F>  Nur für lokale --dry-run-Tests: lokale JSON-Datei als simuliertes
                               `var/.deployed-release.json` gegen das neue Release prüfen
@@ -172,6 +180,20 @@ while [[ $# -gt 0 ]]; do
             DRY_RUN=1
             shift
             ;;
+        --initial)
+            INITIAL_DEPLOY=1
+            shift
+            ;;
+        --ui-host)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Hostnamen."
+            UI_HOST="$2"
+            shift 2
+            ;;
+        --ping-host)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Hostnamen."
+            PING_HOST="$2"
+            shift 2
+            ;;
         --rollback)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet den Namen eines Backup-Ordners (z. B. prev-20261210-203000-v0.2)."
             ROLLBACK_NAME="$2"
@@ -230,6 +252,29 @@ fi
 
 if [[ -n "$HEALTH_URL" && ! "$HEALTH_URL" =~ ^https:// ]]; then
     fail_deploy "--health-url muss mit https:// beginnen."
+fi
+
+if [[ "$INITIAL_DEPLOY" -eq 1 && -n "$ROLLBACK_NAME" ]]; then
+    fail_deploy "--initial und --rollback können nicht kombiniert werden."
+fi
+
+if [[ -n "$UI_HOST" || -n "$PING_HOST" ]]; then
+    if [[ "$INITIAL_DEPLOY" -ne 1 ]]; then
+        fail_deploy "--ui-host und --ping-host sind nur zusammen mit --initial erlaubt."
+    fi
+    if [[ -z "$UI_HOST" || -z "$PING_HOST" ]]; then
+        fail_deploy "--ui-host und --ping-host müssen gemeinsam angegeben werden."
+    fi
+    DNS_REGEX='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
+    if [[ ! "$UI_HOST" =~ $DNS_REGEX ]]; then
+        fail_deploy "Ungültiger --ui-host Hostname: '${UI_HOST}'"
+    fi
+    if [[ ! "$PING_HOST" =~ $DNS_REGEX ]]; then
+        fail_deploy "Ungültiger --ping-host Hostname: '${PING_HOST}'"
+    fi
+    if [[ "${UI_HOST,,}" == "${PING_HOST,,}" ]]; then
+        fail_deploy "--ui-host und --ping-host müssen unterschiedliche Subdomains sein (ADR-03 / ASVS V3.5.4)."
+    fi
 fi
 
 for required_bin in php sftp; do
@@ -294,7 +339,7 @@ mkdir ${ROLLED_BACK_REL}/public
 mkdir ${ROLLED_BACK_REL}/bin
 mkdir ${ROLLED_BACK_REL}/docs
 -rename src ${ROLLED_BACK_REL}/src
--rename vendor ${ROLLED_BACK_REL}/vendo
+-rename vendor ${ROLLED_BACK_REL}/vendor
 -rename templates ${ROLLED_BACK_REL}/templates
 -rename resources ${ROLLED_BACK_REL}/resources
 -rename migrations ${ROLLED_BACK_REL}/migrations
@@ -310,7 +355,7 @@ mkdir ${ROLLED_BACK_REL}/docs
 -rename var/cache/twig ${ROLLED_BACK_REL}/cache-twig
 -rename var/cache/doctrine ${ROLLED_BACK_REL}/cache-doctrine
 rename ${BACKUP_REL}/src src
-rename ${BACKUP_REL}/vendor vendo
+rename ${BACKUP_REL}/vendor vendor
 rename ${BACKUP_REL}/templates templates
 rename ${BACKUP_REL}/resources resources
 rename ${BACKUP_REL}/migrations migrations
@@ -338,6 +383,204 @@ EOF
 
     run_sftp_batch "$ROLLBACK_BATCH" || fail_deploy "SFTP-Rollback fehlgeschlagen."
     write_pass "Rollback auf '${ROLLBACK_NAME}' abgeschlossen. Vorheriger Stand gesichert in ${ROLLED_BACK_REL}."
+    exit 0
+fi
+
+# ==============================================================================
+# MODUS A2: ERST-DEPLOYMENT (--initial)
+# ==============================================================================
+if [[ "$INITIAL_DEPLOY" -eq 1 ]]; then
+    # 1. Release bauen oder vorhandenes Verzeichnis prüfen
+    if [[ -z "$RELEASE_DIR" ]]; then
+        BUILD_OUT_DIR="${TMP_WORK_DIR}/build-out"
+        mkdir -p "$BUILD_OUT_DIR"
+        BUILD_ARGS=(--output "$BUILD_OUT_DIR")
+        [[ -n "$VERSION" ]] && BUILD_ARGS+=(--version "$VERSION")
+        [[ "$WITH_CHECKS" -eq 1 ]] && BUILD_ARGS+=(--with-checks)
+        [[ "$SKIP_AUDIT" -eq 1 ]] && BUILD_ARGS+=(--skip-audit)
+
+        write_step "Erstelle Produktions-Release über scripts/build-release.sh"
+        "${SCRIPT_DIR}/build-release.sh" "${BUILD_ARGS[@]}"
+
+        MANIFEST_FILE="$(find "$BUILD_OUT_DIR" -maxdepth 1 -type f -name 'heartbeat-monitoring-*.manifest.json' | head -n 1)"
+        [[ -n "$MANIFEST_FILE" && -f "$MANIFEST_FILE" ]] || fail_deploy "Build-Manifest nicht gefunden."
+        RELEASE_NAME="$(php -r '$d = json_decode((string) file_get_contents($argv[1]), true); echo (string) ($d["release_name"] ?? "");' "$MANIFEST_FILE")"
+        DEPLOY_VERSION="$(php -r '$d = json_decode((string) file_get_contents($argv[1]), true); echo (string) ($d["version"] ?? "");' "$MANIFEST_FILE")"
+        DEPLOY_GIT_SHA="$(php -r '$d = json_decode((string) file_get_contents($argv[1]), true); echo (string) ($d["git_commit"] ?? "unknown");' "$MANIFEST_FILE")"
+        RELEASE_DIR="${BUILD_OUT_DIR}/${RELEASE_NAME}"
+    else
+        if [[ "$RELEASE_DIR" =~ ^[A-Za-z]:[\\/] || "$RELEASE_DIR" =~ ^\\\\ ]]; then
+            command -v wslpath >/dev/null 2>&1 || fail_deploy "Windows-Pfad angegeben, aber wslpath fehlt."
+            RELEASE_DIR="$(wslpath -u "$RELEASE_DIR")"
+        fi
+        [[ -d "$RELEASE_DIR" ]] || fail_deploy "Release-Verzeichnis nicht gefunden: ${RELEASE_DIR}"
+        RELEASE_DIR="$(cd "$RELEASE_DIR" && pwd)"
+        DEPLOY_VERSION="${VERSION:-$(basename "$RELEASE_DIR" | sed 's/^heartbeat-monitoring-//')}"
+        DEPLOY_GIT_SHA="external"
+    fi
+
+    # 2. Optional 2-Subdomain-public/.htaccess generieren
+    PUBLIC_HTACCESS_SRC="${RELEASE_DIR}/public/.htaccess"
+    HTACCESS_MODE="default-from-release"
+    if [[ -n "$UI_HOST" && -n "$PING_HOST" ]]; then
+        HT_TEMPLATE="${RELEASE_DIR}/config/htaccess/two-subdomain-shared-docroot.htaccess.example"
+        [[ -f "$HT_TEMPLATE" ]] || fail_deploy "2-Subdomain-Vorlage fehlt im Release: ${HT_TEMPLATE}"
+        PUBLIC_HTACCESS_SRC="${TMP_WORK_DIR}/generated-public.htaccess"
+        php -r '
+declare(strict_types=1);
+$tpl = (string) file_get_contents($argv[1]);
+$uiHost = $argv[2];
+$pingHost = $argv[3];
+$remoteDir = $argv[4];
+$uiRegex = str_replace(".", "\\.", $uiHost);
+$pingRegex = str_replace(".", "\\.", $pingHost);
+$out = str_replace(
+    [
+        "ops-example\\.deinedomain\\.at",
+        "ops-example.deinedomain.at",
+        "hb\\.deinedomain\\.at",
+        "hb.deinedomain.at",
+        "/home/.sites/DEINE_SITE/heartbeat-monitoring",
+    ],
+    [
+        $uiRegex,
+        $uiHost,
+        $pingRegex,
+        $pingHost,
+        $remoteDir,
+    ],
+    $tpl
+);
+file_put_contents($argv[5], $out);
+' "$HT_TEMPLATE" "$UI_HOST" "$PING_HOST" "$REMOTE_DIR" "$PUBLIC_HTACCESS_SRC"
+        HTACCESS_MODE="generated-2-subdomain (${UI_HOST} / ${PING_HOST})"
+        write_pass "2-Subdomain public/.htaccess aus Vorlage generiert (${UI_HOST} / ${PING_HOST})."
+    fi
+
+    # 3. Initiales var/.deployed-release.json (mit Migrations-Hashes für alle künftigen Updates)
+    NEW_DEPLOYED_JSON="${TMP_WORK_DIR}/deployed-release.json"
+    php -r '
+declare(strict_types=1);
+$files = glob($argv[1] . "/*.php");
+if ($files === false) { $files = []; }
+sort($files, SORT_STRING);
+$migrations = [];
+foreach ($files as $file) { $migrations[basename($file)] = hash_file("sha256", $file); }
+$meta = [
+    "version"         => $argv[2],
+    "git_commit"      => $argv[3],
+    "deployed_at_utc" => $argv[4],
+    "previous_backup" => null,
+    "migrations"      => $migrations,
+];
+file_put_contents($argv[5], json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+' "${RELEASE_DIR}/migrations" "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$NEW_DEPLOYED_JSON"
+
+    # 4. Strenger Pre-Flight-Check: Ziel darf KEINE bestehende Installation enthalten
+    if [[ "$DRY_RUN" -eq 0 ]]; then
+        write_step "Prüfe, dass Zielverzeichnis '${REMOTE_DIR}' noch keine bestehende Installation enthält"
+        CHECK_DIR="${TMP_WORK_DIR}/initial-check"
+        mkdir -p "$CHECK_DIR"
+        INIT_PREFLIGHT_BATCH="${TMP_WORK_DIR}/initial-preflight.sftp"
+        cat > "$INIT_PREFLIGHT_BATCH" <<EOF
+pwd
+-cd ${REMOTE_DIR}
+-get config/bootstrap.php ${CHECK_DIR}/exists_bootstrap
+-get var/.deployed-release.json ${CHECK_DIR}/exists_deployed
+-get public/index.php ${CHECK_DIR}/exists_index
+EOF
+        run_sftp_batch "$INIT_PREFLIGHT_BATCH" || fail_deploy "SFTP-Verbindung fehlgeschlagen."
+
+        for existing_marker in \
+            "${CHECK_DIR}/exists_bootstrap:config/bootstrap.php" \
+            "${CHECK_DIR}/exists_deployed:var/.deployed-release.json" \
+            "${CHECK_DIR}/exists_index:public/index.php"; do
+            local_f="${existing_marker%%:*}"
+            remote_f="${existing_marker##*:}"
+            if [[ -f "$local_f" ]]; then
+                fail_deploy "SICHERHEITSSTOPP (--initial): '${REMOTE_DIR}/${remote_f}' existiert bereits! Für laufende Instanzen bitte den normalen Update-Modus (ohne --initial) verwenden."
+            fi
+        done
+        write_pass "Zielverzeichnis ist frei von bestehender Installation."
+    fi
+
+    # 5. Vollständigen Initial-Upload-Batch erzeugen
+    INIT_UPLOAD_BATCH="${TMP_WORK_DIR}/initial-upload.sftp"
+    cat > "$INIT_UPLOAD_BATCH" <<EOF
+-mkdir ${REMOTE_DIR}
+cd ${REMOTE_DIR}
+-mkdir bin
+-mkdir config
+-mkdir docs
+-mkdir public
+-mkdir var
+-mkdir var/cache
+-mkdir var/log
+-mkdir var/deploy-staging
+-mkdir var/deploy-backups
+put -r ${RELEASE_DIR}/src
+put -r ${RELEASE_DIR}/vendor
+put -r ${RELEASE_DIR}/templates
+put -r ${RELEASE_DIR}/resources
+put -r ${RELEASE_DIR}/migrations
+put ${RELEASE_DIR}/composer.json composer.json
+put ${RELEASE_DIR}/composer.lock composer.lock
+cd ${REMOTE_DIR}/bin
+put ${RELEASE_DIR}/bin/doctrine doctrine
+cd ${REMOTE_DIR}/config
+put -r ${RELEASE_DIR}/config/htaccess
+put ${RELEASE_DIR}/config/.htaccess .htaccess
+put ${RELEASE_DIR}/config/routes.php routes.php
+put ${RELEASE_DIR}/config/bootstrap.example.php bootstrap.example.php
+cd ${REMOTE_DIR}/docs
+put ${RELEASE_DIR}/docs/sbom.cdx.json sbom.cdx.json
+cd ${REMOTE_DIR}/public
+put -r ${RELEASE_DIR}/public/assets
+put ${RELEASE_DIR}/public/index.php index.php
+put ${PUBLIC_HTACCESS_SRC} .htaccess
+cd ${REMOTE_DIR}/var
+put ${RELEASE_DIR}/var/.htaccess .htaccess
+put ${RELEASE_DIR}/var/cache/.gitkeep cache/.gitkeep
+put ${RELEASE_DIR}/var/log/.gitkeep log/.gitkeep
+put ${NEW_DEPLOYED_JSON} .deployed-release.json
+cd ${REMOTE_DIR}
+-chmod 750 var/cache
+-chmod 750 var/log
+EOF
+
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        write_warn "DRY-RUN (--initial) aktiv – es werden KEINE Daten hochgeladen oder am Server verändert."
+        printf '\n=== DRY-RUN Erst-Deployment Zusammenfassung ===\n'
+        printf '  Ziel-Server     : %s@%s:%s\n' "$SFTP_USER" "$SFTP_HOST" "$SFTP_PORT"
+        printf '  Remote-Ordner   : %s\n' "$REMOTE_DIR"
+        printf '  Version         : %s (Commit: %s)\n' "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA"
+        printf '  public/.htaccess: %s\n' "$HTACCESS_MODE"
+        printf '  Pre-Flight-Sperre: bricht ab falls config/bootstrap.php, var/.deployed-release.json oder public/index.php existiert\n'
+        printf '\n--- Geplanter Initial-Upload-Batch ---\n'
+        cat "$INIT_UPLOAD_BATCH"
+        if [[ -n "$UI_HOST" ]]; then
+            printf '\n--- Generierte public/.htaccess (Auszug RewriteCond/Rule) ---\n'
+            grep -nE 'ops-|hb\.|RewriteCond|RewriteRule' "$PUBLIC_HTACCESS_SRC" || true
+        fi
+        printf '\n--- Initiales var/.deployed-release.json ---\n'
+        cat "$NEW_DEPLOYED_JSON"
+        exit 0
+    fi
+
+    write_step "Lade vollständiges Produktions-Release nach ${REMOTE_DIR} hoch..."
+    run_sftp_batch "$INIT_UPLOAD_BATCH" || fail_deploy "Initialer SFTP-Upload fehlgeschlagen."
+    write_pass "Erst-Deployment von '${DEPLOY_VERSION}' abgeschlossen!"
+
+    printf '\n%bNächste manuelle Schritte auf dem Server (einmalig):%b\n' "$COLOR_GREEN" "$COLOR_RESET"
+    printf '  1. config/bootstrap.php aus config/bootstrap.example.php anlegen (DB-Daten + 256-Bit-Master-Key) und chmod 600 setzen.\n'
+    if [[ -z "$UI_HOST" ]]; then
+        printf '  2. public/.htaccess aus config/htaccess/two-subdomain-shared-docroot.htaccess.example an deine 2 Subdomains anpassen.\n'
+        printf '  3. Im Browser https://<deine-ui-subdomain>/setup aufrufen und Ersteinrichtung abschließen.\n'
+    else
+        printf '  2. public/.htaccess wurde bereits für %s / %s erzeugt (optional .htpasswd-Block aktivieren).\n' "$UI_HOST" "$PING_HOST"
+        printf '  3. Im Browser https://%s/setup aufrufen und Ersteinrichtung abschließen.\n' "$UI_HOST"
+    fi
+    printf '\nAlle künftigen Updates laufen danach über ./scripts/deploy-update.sh (ohne --initial).\n'
     exit 0
 fi
 
@@ -559,7 +802,7 @@ mkdir ${STAGE_REL}/bin
 mkdir ${STAGE_REL}/docs
 cd ${REMOTE_DIR}/${STAGE_REL}
 put -r ${PAYLOAD_DIR}/src
-put -r ${PAYLOAD_DIR}/vendo
+put -r ${PAYLOAD_DIR}/vendor
 put -r ${PAYLOAD_DIR}/templates
 put -r ${PAYLOAD_DIR}/resources
 put -r ${PAYLOAD_DIR}/migrations
@@ -587,7 +830,7 @@ mkdir ${PREV_REL}/public
 mkdir ${PREV_REL}/bin
 mkdir ${PREV_REL}/docs
 -rename src ${PREV_REL}/src
--rename vendor ${PREV_REL}/vendo
+-rename vendor ${PREV_REL}/vendor
 -rename templates ${PREV_REL}/templates
 -rename resources ${PREV_REL}/resources
 -rename migrations ${PREV_REL}/migrations
@@ -603,7 +846,7 @@ mkdir ${PREV_REL}/docs
 -rename var/cache/twig ${PREV_REL}/cache-twig
 -rename var/cache/doctrine ${PREV_REL}/cache-doctrine
 rename ${STAGE_REL}/src src
-rename ${STAGE_REL}/vendor vendo
+rename ${STAGE_REL}/vendor vendor
 rename ${STAGE_REL}/templates templates
 rename ${STAGE_REL}/resources resources
 rename ${STAGE_REL}/migrations migrations

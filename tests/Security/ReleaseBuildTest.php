@@ -350,12 +350,23 @@ final class ReleaseBuildTest extends TestCase
             }
         }
 
-        // CLI-Optionen in WSL & PowerShell
-        foreach (['--dry-run', '--allow-migrations', '--rollback', '--health-url', '--identity-file'] as $opt) {
+        // CLI-Optionen in WSL & PowerShell (inkl. --initial & 2-Subdomain-.htaccess-Generierung)
+        foreach (['--dry-run', '--allow-migrations', '--rollback', '--health-url', '--identity-file', '--initial', '--ui-host', '--ping-host'] as $opt) {
             self::assertStringContainsString($opt, $sh);
         }
-        foreach (['$DryRun', '$AllowMigrations', '$Rollback', '$HealthUrl', '$IdentityFile'] as $param) {
+        foreach (['$DryRun', '$AllowMigrations', '$Rollback', '$HealthUrl', '$IdentityFile', '$Initial', '$UiHost', '$PingHost'] as $param) {
             self::assertStringContainsString($param, $ps1);
+        }
+
+        // Strenger --initial Pre-Flight-Schutz & -chmod 750 var/cache + var/log
+        foreach (['sh' => $sh, 'ps1' => $ps1] as $label => $content) {
+            foreach (['exists_bootstrap', 'exists_deployed', 'exists_index', '-chmod 750 var/cache', '-chmod 750 var/log', 'two-subdomain-shared-docroot.htaccess.example'] as $initMarker) {
+                self::assertStringContainsString(
+                    $initMarker,
+                    $content,
+                    sprintf('deploy-update.%s muss %s für --initial enthalten.', $label, $initMarker),
+                );
+            }
         }
     }
 }
