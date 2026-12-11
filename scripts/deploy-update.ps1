@@ -70,6 +70,9 @@ param(
     [switch]$DryRun,
 
     [Parameter()]
+    [switch]$Full,
+
+    [Parameter()]
     [switch]$Initial,
 
     [Parameter()]
@@ -87,6 +90,9 @@ param(
 
     [Parameter()]
     [string]$SimulateRemoteJson = '',
+
+    [Parameter()]
+    [string]$SimulateRollbackManifest = '',
 
     [Parameter()]
     [switch]$DbStatus,
@@ -110,6 +116,129 @@ $ErrorActionPreference = 'Stop'
 function Write-Step {
     param([string]$Message)
     Write-Host "==> $Message" -ForegroundColor Cyan
+}
+
+$script:DeltaMaxFiles = 200
+$script:AllowedDirPrefixes = @(
+    'src/',
+    'vendor/',
+    'templates/',
+    'resources/',
+    'migrations/',
+    'config/htaccess/',
+    'public/assets/'
+)
+$script:TopProtectedDirs = @(
+    'src', 'vendor', 'templates', 'resources', 'migrations',
+    'config', 'config/htaccess', 'public', 'public/assets', 'bin', 'docs'
+)
+$script:AllowedSingleFiles = @(
+    'public/index.php',
+    'bin/doctrine',
+    'composer.json',
+    'composer.lock',
+    'config/routes.php',
+    'config/bootstrap.example.php',
+    'docs/sbom.cdx.json'
+)
+
+function Test-SafeDeployRelPath {
+    param([string]$RelPath)
+
+    if ([string]::IsNullOrWhiteSpace($RelPath) -or $RelPath.StartsWith('/') -or $RelPath.Contains('..')) {
+        return $false
+    }
+    if ($RelPath -match '[\x00-\x1F\x7F\s"''\\]') {
+        return $false
+    }
+    if ($script:AllowedSingleFiles -contains $RelPath) {
+        return $true
+    }
+    foreach ($prefix in $script:AllowedDirPrefixes) {
+        if ($RelPath.StartsWith($prefix) -and $RelPath.Length -gt $prefix.Length) {
+            return $true
+        }
+    }
+    return $false
+}
+
+function Get-DeployFileHashes {
+    param(
+        [string]$BaseDir,
+        [string[]]$Dirs,
+        [string[]]$SingleFiles
+    )
+
+    $hashes = [ordered]@{}
+    $baseClean = $BaseDir.TrimEnd('\', '/')
+    $entries = New-Object System.Collections.Generic.List[object]
+
+    foreach ($dir in $Dirs) {
+        $absDir = Join-Path $baseClean ($dir -replace '/', '\')
+        if (-not (Test-Path -LiteralPath $absDir -PathType Container)) {
+            continue
+        }
+        foreach ($f in (Get-ChildItem -LiteralPath $absDir -Recurse -File)) {
+            $rel = $f.FullName.Substring($baseClean.Length + 1) -replace '\\', '/'
+            $entries.Add([PSCustomObject]@{ Rel = $rel; Full = $f.FullName })
+        }
+    }
+
+    foreach ($sf in $SingleFiles) {
+        $absFile = Join-Path $baseClean ($sf -replace '/', '\')
+        if (Test-Path -LiteralPath $absFile -PathType Leaf) {
+            $entries.Add([PSCustomObject]@{ Rel = $sf; Full = $absFile })
+        }
+    }
+
+    $sorted = @($entries | Sort-Object -Property Rel -Unique)
+    foreach ($item in $sorted) {
+        $hashes[$item.Rel] = (Get-FileHash -LiteralPath $item.Full -Algorithm SHA256).Hash.ToLowerInvariant()
+    }
+
+    return $hashes
+}
+
+function Get-ParentDirsAsc {
+    param([string[]]$RelPaths)
+
+    $dirMap = @{}
+    foreach ($p in $RelPaths) {
+        $idx = $p.LastIndexOf('/')
+        $cur = if ($idx -gt 0) { $p.Substring(0, $idx) } else { '' }
+        while (-not [string]::IsNullOrEmpty($cur)) {
+            $depth = ($cur.Split('/')).Length
+            $dirMap[$cur] = $depth
+            $idx = $cur.LastIndexOf('/')
+            $cur = if ($idx -gt 0) { $cur.Substring(0, $idx) } else { '' }
+        }
+    }
+
+    $sorted = @($dirMap.GetEnumerator() | Sort-Object -Property Value, Name | ForEach-Object { $_.Key })
+    return $sorted
+}
+
+function Get-ParentDirsDesc {
+    param([string[]]$RelPaths)
+
+    $asc = @(Get-ParentDirsAsc -RelPaths $RelPaths)
+    [Array]::Reverse($asc)
+    return $asc
+}
+
+function Format-ManifestSummary {
+    param([System.Collections.IDictionary]$MetaObj)
+
+    $summary = [ordered]@{}
+    foreach ($k in $MetaObj.Keys) {
+        if ($k -eq 'files') {
+            $summary['files_count'] = $MetaObj[$k].Count
+        }
+        else {
+            $summary[$k] = $MetaObj[$k]
+        }
+    }
+    return (($summary | ConvertTo-Json -Depth 5) + "`n")
 }
 
 function Write-Pass {
@@ -399,61 +528,146 @@ try {
     }
 
     # ==========================================================================
-    # MODUS A: ROLLBACK
+    # MODUS A: ROLLBACK (Delta- & Full-Swap-kompatibel)
     # ==========================================================================
     if (-not [string]::IsNullOrWhiteSpace($Rollback)) {
         $backupRel = "var/deploy-backups/$Rollback"
         $rolledBackRel = "var/deploy-backups/rolled-back-$timestampUtc"
         $rollbackBatch = Join-Path $tmpWorkDir 'rollback.sftp'
+        $localRbManifest = Join-Path $tmpWorkDir 'rollback-manifest.json'
+        $localPrevDeployedJson = Join-Path $tmpWorkDir 'previous-deployed-release.json'
+        $rollbackMode = 'full'
 
-        $rollbackLines = @(
-            "cd $RemoteDir",
-            "ls $backupRel",
-            "mkdir $rolledBackRel",
-            "mkdir $rolledBackRel/config",
-            "mkdir $rolledBackRel/public",
-            "mkdir $rolledBackRel/bin",
-            "mkdir $rolledBackRel/docs",
-            "-rename src $rolledBackRel/src",
-            "-rename vendor $rolledBackRel/vendor",
-            "-rename templates $rolledBackRel/templates",
-            "-rename resources $rolledBackRel/resources",
-            "-rename migrations $rolledBackRel/migrations",
-            "-rename config/htaccess $rolledBackRel/config/htaccess",
-            "-rename public/assets $rolledBackRel/public/assets",
-            "-rename public/index.php $rolledBackRel/public/index.php",
-            "-rename bin/doctrine $rolledBackRel/bin/doctrine",
-            "-rename composer.json $rolledBackRel/composer.json",
-            "-rename composer.lock $rolledBackRel/composer.lock",
-            "-rename config/routes.php $rolledBackRel/config/routes.php",
-            "-rename config/bootstrap.example.php $rolledBackRel/config/bootstrap.example.php",
-            "-rename docs/sbom.cdx.json $rolledBackRel/docs/sbom.cdx.json",
-            "-rename var/cache/twig $rolledBackRel/cache-twig",
-            "-rename var/cache/doctrine $rolledBackRel/cache-doctrine",
-            "rename $backupRel/src src",
-            "rename $backupRel/vendor vendor",
-            "rename $backupRel/templates templates",
-            "rename $backupRel/resources resources",
-            "rename $backupRel/migrations migrations",
-            "rename $backupRel/config/htaccess config/htaccess",
-            "rename $backupRel/public/assets public/assets",
-            "rename $backupRel/public/index.php public/index.php",
-            "rename $backupRel/bin/doctrine bin/doctrine",
-            "rename $backupRel/composer.json composer.json",
-            "rename $backupRel/composer.lock composer.lock",
-            "rename $backupRel/config/routes.php config/routes.php",
-            "rename $backupRel/config/bootstrap.example.php config/bootstrap.example.php",
-            "rename $backupRel/docs/sbom.cdx.json docs/sbom.cdx.json"
-        ) -join "`n"
+        if (-not [string]::IsNullOrWhiteSpace($SimulateRollbackManifest)) {
+            if (-not (Test-Path -LiteralPath $SimulateRollbackManifest -PathType Leaf)) {
+                Fail-Deploy "Simuliertes Rollback-Manifest nicht gefunden: $SimulateRollbackManifest"
+            }
+            Copy-Item -LiteralPath $SimulateRollbackManifest -Destination $localRbManifest -Force
+            if (-not [string]::IsNullOrWhiteSpace($SimulateRemoteJson) -and (Test-Path -LiteralPath $SimulateRemoteJson -PathType Leaf)) {
+                Copy-Item -LiteralPath $SimulateRemoteJson -Destination $localPrevDeployedJson -Force
+            }
+        }
+        elseif (-not $DryRun) {
+            Write-Step "Prüfe Backup '$backupRel' am Server (Delta- vs. Full-Swap-Rollback)"
+            $rbPreBatch = Join-Path $tmpWorkDir 'rollback-preflight.sftp'
+            $rbManUnix = $localRbManifest -replace '\\', '/'
+            $rbPrevUnix = $localPrevDeployedJson -replace '\\', '/'
+            $rbPreLines = @(
+                "cd $RemoteDir",
+                "ls $backupRel",
+                "-get $backupRel/rollback-manifest.json `"$rbManUnix`"",
+                "-get $backupRel/previous-deployed-release.json `"$rbPrevUnix`""
+            ) -join "`n"
+            Write-Utf8NoBom -Path $rbPreBatch -Content ($rbPreLines + "`n")
+            $preCode = Invoke-SftpBatch -BatchFile $rbPreBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+            if ($preCode -ne 0) {
+                Fail-Deploy "Backup-Verzeichnis '$backupRel' nicht gefunden oder SFTP-Login fehlgeschlagen (Exit $preCode)."
+            }
+        }
+
+        $rollbackLineList = New-Object System.Collections.Generic.List[string]
+        if (Test-Path -LiteralPath $localRbManifest -PathType Leaf) {
+            $rbData = Get-Content -LiteralPath $localRbManifest -Raw -Encoding UTF8 | ConvertFrom-Json
+            $rbModeVal = if ($null -ne $rbData.PSObject.Properties['mode']) { [string]$rbData.mode } else { 'full' }
+            if ($rbModeVal -eq 'delta') {
+                $rollbackMode = 'delta'
+                [string[]]$rbAdded = @(if ($null -ne $rbData.PSObject.Properties['added'] -and $null -ne $rbData.added) { $rbData.added | ForEach-Object { [string]$_ } })
+                [string[]]$rbModified = @(if ($null -ne $rbData.PSObject.Properties['modified'] -and $null -ne $rbData.modified) { $rbData.modified | ForEach-Object { [string]$_ } })
+                [string[]]$rbDeleted = @(if ($null -ne $rbData.PSObject.Properties['deleted'] -and $null -ne $rbData.deleted) { $rbData.deleted | ForEach-Object { [string]$_ } })
+
+                foreach ($p in @([string[]]$rbAdded + [string[]]$rbModified + [string[]]$rbDeleted)) {
+                    if (-not (Test-SafeDeployRelPath -RelPath $p)) {
+                        Fail-Deploy "Unsicherer Pfad im Rollback-Manifest abgelehnt: $p"
+                    }
+                }
+
+                $rollbackLineList.Add("cd $RemoteDir")
+                $rollbackLineList.Add("ls $backupRel")
+                $rollbackLineList.Add("mkdir $rolledBackRel")
+
+                [string[]]$liveToArchive = @(([string[]]$rbAdded + [string[]]$rbModified) | Sort-Object -Unique)
+                foreach ($d in @(Get-ParentDirsAsc -RelPaths $liveToArchive)) {
+                    $rollbackLineList.Add("-mkdir $rolledBackRel/$d")
+                }
+                foreach ($rel in $liveToArchive) {
+                    $rollbackLineList.Add("-rename $rel $rolledBackRel/$rel")
+                }
+
+                [string[]]$restoreToLive = @(([string[]]$rbModified + [string[]]$rbDeleted) | Sort-Object -Unique)
+                foreach ($d in @(Get-ParentDirsAsc -RelPaths $restoreToLive)) {
+                    $rollbackLineList.Add("-mkdir $d")
+                }
+                foreach ($rel in $restoreToLive) {
+                    $rollbackLineList.Add("rename $backupRel/$rel $rel")
+                }
+
+                $rollbackLineList.Add("-rename var/cache/twig $rolledBackRel/cache-twig")
+                $rollbackLineList.Add("-rename var/cache/doctrine $rolledBackRel/cache-doctrine")
+                if (Test-Path -LiteralPath $localPrevDeployedJson -PathType Leaf) {
+                    $prevJsonUnix = $localPrevDeployedJson -replace '\\', '/'
+                    $rollbackLineList.Add("put `"$prevJsonUnix`" var/.deployed-release.json")
+                }
+            }
+        }
+
+        if ($rollbackMode -ne 'delta') {
+            foreach ($line in @(
+                "cd $RemoteDir",
+                "ls $backupRel",
+                "mkdir $rolledBackRel",
+                "mkdir $rolledBackRel/config",
+                "mkdir $rolledBackRel/public",
+                "mkdir $rolledBackRel/bin",
+                "mkdir $rolledBackRel/docs",
+                "-rename src $rolledBackRel/src",
+                "-rename vendor $rolledBackRel/vendor",
+                "-rename templates $rolledBackRel/templates",
+                "-rename resources $rolledBackRel/resources",
+                "-rename migrations $rolledBackRel/migrations",
+                "-rename config/htaccess $rolledBackRel/config/htaccess",
+                "-rename public/assets $rolledBackRel/public/assets",
+                "-rename public/index.php $rolledBackRel/public/index.php",
+                "-rename bin/doctrine $rolledBackRel/bin/doctrine",
+                "-rename composer.json $rolledBackRel/composer.json",
+                "-rename composer.lock $rolledBackRel/composer.lock",
+                "-rename config/routes.php $rolledBackRel/config/routes.php",
+                "-rename config/bootstrap.example.php $rolledBackRel/config/bootstrap.example.php",
+                "-rename docs/sbom.cdx.json $rolledBackRel/docs/sbom.cdx.json",
+                "-rename var/cache/twig $rolledBackRel/cache-twig",
+                "-rename var/cache/doctrine $rolledBackRel/cache-doctrine",
+                "rename $backupRel/src src",
+                "rename $backupRel/vendor vendor",
+                "rename $backupRel/templates templates",
+                "rename $backupRel/resources resources",
+                "rename $backupRel/migrations migrations",
+                "rename $backupRel/config/htaccess config/htaccess",
+                "rename $backupRel/public/assets public/assets",
+                "rename $backupRel/public/index.php public/index.php",
+                "rename $backupRel/bin/doctrine bin/doctrine",
+                "rename $backupRel/composer.json composer.json",
+                "rename $backupRel/composer.lock composer.lock",
+                "rename $backupRel/config/routes.php config/routes.php",
+                "rename $backupRel/config/bootstrap.example.php config/bootstrap.example.php",
+                "rename $backupRel/docs/sbom.cdx.json docs/sbom.cdx.json"
+            )) {
+                $rollbackLineList.Add($line)
+            }
+            if (Test-Path -LiteralPath $localPrevDeployedJson -PathType Leaf) {
+                $prevJsonUnix = $localPrevDeployedJson -replace '\\', '/'
+                $rollbackLineList.Add("put `"$prevJsonUnix`" var/.deployed-release.json")
+            }
+        }
+
+        $rollbackLines = $rollbackLineList -join "`n"
         Write-Utf8NoBom -Path $rollbackBatch -Content ($rollbackLines + "`n")
 
-        Write-Step "Rollback vorbereitet: $backupRel -> Live (${User}@${HostName}:${RemoteDir})"
+        Write-Step "Rollback vorbereitet ($rollbackMode): $backupRel -> Live (${User}@${HostName}:${RemoteDir})"
         Write-Pass 'Geschützt (unangetastet): config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/*'
 
         if ($DryRun) {
             Write-WarnLine 'DRY-RUN aktiv – es werden KEINE Änderungen am Server ausgeführt.'
             Write-Host ''
-            Write-Host '--- Geplanter SFTP-Rollback-Batch ---'
+            Write-Host "--- Geplanter SFTP-Rollback-Batch ($rollbackMode) ---"
             Write-Host $rollbackLines
             exit 0
         }
@@ -462,7 +676,7 @@ try {
         if ($code -ne 0) {
             Fail-Deploy "SFTP-Rollback fehlgeschlagen (Exit $code)."
         }
-        Write-Pass "Rollback auf '$Rollback' abgeschlossen. Vorheriger Stand gesichert in $rolledBackRel."
+        Write-Pass "Rollback ($rollbackMode) auf '$Rollback' abgeschlossen. Vorheriger Stand gesichert in $rolledBackRel."
         exit 0
     }
 
@@ -534,17 +748,22 @@ try {
             Write-Pass "2-Subdomain public/.htaccess aus Vorlage generiert ($UiHost / $PingHost)."
         }
 
-        # Initiales var/.deployed-release.json
+        # Initiales var/.deployed-release.json (inkl. SHA-256-Dateimanifest für künftige Delta-Updates)
         $initMigrations = [ordered]@{}
         foreach ($mf in (Get-ChildItem -LiteralPath (Join-Path $ReleaseDir 'migrations') -Filter '*.php' -File | Sort-Object -Property Name)) {
             $initMigrations[$mf.Name] = (Get-FileHash -LiteralPath $mf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
         }
+        $initSwapDirs = @('src', 'vendor', 'templates', 'resources', 'migrations', 'config/htaccess', 'public/assets')
+        $initFileHashes = Get-DeployFileHashes -BaseDir $ReleaseDir -Dirs $initSwapDirs -SingleFiles $script:AllowedSingleFiles
         $initMetaObj = [ordered]@{
+            schema_version  = 2
             version         = $initVersion
             git_commit      = $initGitSha
             deployed_at_utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+            deploy_mode     = 'initial'
             previous_backup = $null
             migrations      = $initMigrations
+            files           = $initFileHashes
         }
         $initMetaJson = ($initMetaObj | ConvertTo-Json -Depth 5) + "`n"
         $initDeployedJson = Join-Path $tmpWorkDir 'deployed-release.json'
@@ -642,8 +861,8 @@ try {
             Write-Host '--- Geplanter Initial-Upload-Batch ---'
             Write-Host $initUploadLines
             Write-Host ''
-            Write-Host '--- Initiales var/.deployed-release.json ---'
-            Write-Host $initMetaJson
+            Write-Host '--- Initiales var/.deployed-release.json (Zusammenfassung) ---'
+            Write-Host (Format-ManifestSummary -MetaObj $initMetaObj)
             exit 0
         }
 
@@ -763,7 +982,7 @@ try {
     }
     Write-Pass 'Update-Payload verifiziert: alle instanz-spezifischen Dateien bleiben unangetastet.'
 
-    # 3. Lokale Migrations-Hashes berechnen & var/.deployed-release.json erzeugen
+    # 3. Lokale Migrations- & SHA-256-Dateihashes berechnen & var/.deployed-release.json erzeugen
     $stageName = "stage-$timestampUtc-$deployVersion"
     $prevName = "prev-$timestampUtc-$deployVersion"
     $stageRel = "var/deploy-staging/$stageName"
@@ -776,12 +995,18 @@ try {
         $localMigrations[$mf.Name] = (Get-FileHash -LiteralPath $mf.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
     }
 
+    $localFiles = Get-DeployFileHashes -BaseDir $payloadDir -Dirs $swapDirs -SingleFiles $swapFiles
+    $deployedAtUtc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+
     $metaObj = [ordered]@{
+        schema_version  = 2
         version         = $deployVersion
         git_commit      = $deployGitSha
-        deployed_at_utc = (Get-Date).ToUniversalTime().ToString('yyyy-MM-ddTHH:mm:ssZ')
+        deployed_at_utc = $deployedAtUtc
+        deploy_mode     = 'full'
         previous_backup = $prevName
         migrations      = $localMigrations
+        files           = $localFiles
     }
     $metaJsonText = ($metaObj | ConvertTo-Json -Depth 5) + "`n"
     Write-Utf8NoBom -Path $newDeployedJson -Content $metaJsonText
@@ -857,87 +1082,255 @@ try {
         Write-WarnLine 'Keine vorherige var/.deployed-release.json gefunden (erstmaliges skriptgestütztes Update).'
     }
 
-    # 6. SFTP-Upload- & Swap-Batch generieren
+    # 6. Deploy-Modus bestimmen (Delta vs. No-Op vs. Full-Swap) & SFTP-Batches generieren
     $pUnix = $payloadDir -replace '\\', '/'
     $newJsonUnix = $newDeployedJson -replace '\\', '/'
     $uploadBatch = Join-Path $tmpWorkDir 'upload.sftp'
     $swapBatch = Join-Path $tmpWorkDir 'swap.sftp'
+    $rollbackManifestFile = Join-Path $tmpWorkDir 'rollback-manifest.json'
 
-    $uploadLines = @(
-        "cd $RemoteDir",
-        '-mkdir var/deploy-staging',
-        '-mkdir var/deploy-backups',
-        "mkdir $stageRel",
-        "mkdir $stageRel/config",
-        "mkdir $stageRel/public",
-        "mkdir $stageRel/bin",
-        "mkdir $stageRel/docs",
-        "cd $stageRel",
-        "put -r `"$pUnix/src`"",
-        "put -r `"$pUnix/vendor`"",
-        "put -r `"$pUnix/templates`"",
-        "put -r `"$pUnix/resources`"",
-        "put -r `"$pUnix/migrations`"",
-        'cd config',
-        "put -r `"$pUnix/config/htaccess`"",
-        "put `"$pUnix/config/routes.php`" routes.php",
-        "put `"$pUnix/config/bootstrap.example.php`" bootstrap.example.php",
-        'cd ../public',
-        "put -r `"$pUnix/public/assets`"",
-        "put `"$pUnix/public/index.php`" index.php",
-        'cd ../bin',
-        "put `"$pUnix/bin/doctrine`" doctrine",
-        'cd ../docs',
-        "put `"$pUnix/docs/sbom.cdx.json`" sbom.cdx.json",
-        'cd ..',
-        "put `"$pUnix/composer.json`" composer.json",
-        "put `"$pUnix/composer.lock`" composer.lock"
-    ) -join "`n"
+    $deployMode = 'full'
+    $deltaReason = 'no_remote_manifest'
+    $addedFiles = New-Object System.Collections.Generic.List[string]
+    $modifiedFiles = New-Object System.Collections.Generic.List[string]
+    $deletedFiles = New-Object System.Collections.Generic.List[string]
+    $unchangedCount = 0
+    $remoteVersionLabel = 'unknown'
 
-    $swapLines = @(
-        "cd $RemoteDir",
-        "mkdir $prevRel",
-        "mkdir $prevRel/config",
-        "mkdir $prevRel/public",
-        "mkdir $prevRel/bin",
-        "mkdir $prevRel/docs",
-        "-rename src $prevRel/src",
-        "-rename vendor $prevRel/vendor",
-        "-rename templates $prevRel/templates",
-        "-rename resources $prevRel/resources",
-        "-rename migrations $prevRel/migrations",
-        "-rename config/htaccess $prevRel/config/htaccess",
-        "-rename public/assets $prevRel/public/assets",
-        "-rename public/index.php $prevRel/public/index.php",
-        "-rename bin/doctrine $prevRel/bin/doctrine",
-        "-rename composer.json $prevRel/composer.json",
-        "-rename composer.lock $prevRel/composer.lock",
-        "-rename config/routes.php $prevRel/config/routes.php",
-        "-rename config/bootstrap.example.php $prevRel/config/bootstrap.example.php",
-        "-rename docs/sbom.cdx.json $prevRel/docs/sbom.cdx.json",
-        "-rename var/cache/twig $prevRel/cache-twig",
-        "-rename var/cache/doctrine $prevRel/cache-doctrine",
-        "rename $stageRel/src src",
-        "rename $stageRel/vendor vendor",
-        "rename $stageRel/templates templates",
-        "rename $stageRel/resources resources",
-        "rename $stageRel/migrations migrations",
-        "rename $stageRel/config/htaccess config/htaccess",
-        "rename $stageRel/public/assets public/assets",
-        "rename $stageRel/public/index.php public/index.php",
-        "rename $stageRel/bin/doctrine bin/doctrine",
-        "rename $stageRel/composer.json composer.json",
-        "rename $stageRel/composer.lock composer.lock",
-        "rename $stageRel/config/routes.php config/routes.php",
-        "rename $stageRel/config/bootstrap.example.php config/bootstrap.example.php",
-        "rename $stageRel/docs/sbom.cdx.json docs/sbom.cdx.json",
-        "-rmdir $stageRel/config",
-        "-rmdir $stageRel/public",
-        "-rmdir $stageRel/bin",
-        "-rmdir $stageRel/docs",
-        "-rmdir $stageRel",
-        "put `"$newJsonUnix`" var/.deployed-release.json"
-    ) -join "`n"
+    if ($Full) {
+        $deployMode = 'full'
+        $deltaReason = 'forced_full'
+    }
+    elseif (Test-Path -LiteralPath $remoteDeployedJson -PathType Leaf) {
+        $remoteObj = Get-Content -LiteralPath $remoteDeployedJson -Raw -Encoding UTF8 | ConvertFrom-Json
+        if ($null -ne $remoteObj.PSObject.Properties['version'] -and -not [string]::IsNullOrWhiteSpace([string]$remoteObj.version)) {
+            $remoteVersionLabel = [string]$remoteObj.version
+        }
+        $remoteFiles = @{}
+        if ($null -ne $remoteObj.PSObject.Properties['files'] -and $null -ne $remoteObj.files) {
+            foreach ($prop in $remoteObj.files.PSObject.Properties) {
+                $remoteFiles[$prop.Name] = [string]$prop.Value
+            }
+        }
+
+        if ($remoteFiles.Count -eq 0) {
+            $deployMode = 'full'
+            $deltaReason = 'no_baseline_files'
+        }
+        else {
+            foreach ($rel in $localFiles.Keys) {
+                if (-not (Test-SafeDeployRelPath -RelPath $rel)) {
+                    Fail-Deploy "Unsicherer lokaler Dateipfad: $rel"
+                }
+                if (-not $remoteFiles.ContainsKey($rel)) {
+                    $addedFiles.Add($rel)
+                }
+                elseif ($remoteFiles[$rel] -ne $localFiles[$rel]) {
+                    $modifiedFiles.Add($rel)
+                }
+                else {
+                    $unchangedCount++
+                }
+            }
+            foreach ($rel in $remoteFiles.Keys) {
+                if (-not (Test-SafeDeployRelPath -RelPath $rel)) {
+                    Fail-Deploy "Unsicherer Remote-Dateipfad in var/.deployed-release.json: $rel"
+                }
+                if (-not $localFiles.Contains($rel)) {
+                    $deletedFiles.Add($rel)
+                }
+            }
+
+            [string[]]$addedArr = @($addedFiles | Sort-Object)
+            [string[]]$modifiedArr = @($modifiedFiles | Sort-Object)
+            [string[]]$deletedArr = @($deletedFiles | Sort-Object)
+            $totalChanges = $addedArr.Count + $modifiedArr.Count + $deletedArr.Count
+
+            if ($totalChanges -eq 0) {
+                Write-Pass 'Keine geänderten Dateien gegenüber dem produktiven Stand erkannt (0 Änderungen) – Upload übersprungen.'
+                Write-Host '  Hinweis: Für einen erzwungenen Voll-Upload bitte -Full verwenden.'
+                exit 0
+            }
+            elseif ($totalChanges -gt $script:DeltaMaxFiles) {
+                $deployMode = 'full'
+                $deltaReason = 'threshold_exceeded'
+            }
+            else {
+                $deployMode = 'delta'
+                $deltaReason = 'delta_active'
+                $metaObj['deploy_mode'] = 'delta'
+                $metaJsonText = ($metaObj | ConvertTo-Json -Depth 5) + "`n"
+                Write-Utf8NoBom -Path $newDeployedJson -Content $metaJsonText
+
+                $rbManifestObj = [ordered]@{
+                    schema_version   = 1
+                    mode             = 'delta'
+                    version          = $deployVersion
+                    previous_version = $remoteVersionLabel
+                    created_at_utc   = $deployedAtUtc
+                    added            = $addedArr
+                    modified         = $modifiedArr
+                    deleted          = $deletedArr
+                }
+                Write-Utf8NoBom -Path $rollbackManifestFile -Content (($rbManifestObj | ConvertTo-Json -Depth 5) + "`n")
+
+                [string[]]$toUpload = @(([string[]]$addedArr + [string[]]$modifiedArr) | Sort-Object)
+                [string[]]$toBackup = @(([string[]]$modifiedArr + [string[]]$deletedArr) | Sort-Object)
+
+                $upList = New-Object System.Collections.Generic.List[string]
+                $upList.Add("cd $RemoteDir")
+                $upList.Add('-mkdir var/deploy-staging')
+                $upList.Add('-mkdir var/deploy-backups')
+                $upList.Add("mkdir $stageRel")
+                foreach ($d in @(Get-ParentDirsAsc -RelPaths $toUpload)) {
+                    $upList.Add("-mkdir $stageRel/$d")
+                }
+                foreach ($rel in $toUpload) {
+                    $upList.Add("put `"$pUnix/$rel`" $stageRel/$rel")
+                }
+                $uploadLines = $upList -join "`n"
+
+                $swList = New-Object System.Collections.Generic.List[string]
+                $swList.Add("cd $RemoteDir")
+                $swList.Add("mkdir $prevRel")
+                foreach ($d in @(Get-ParentDirsAsc -RelPaths $toBackup)) {
+                    $swList.Add("-mkdir $prevRel/$d")
+                }
+                foreach ($rel in $toBackup) {
+                    $swList.Add("-rename $rel $prevRel/$rel")
+                }
+                foreach ($d in @(Get-ParentDirsAsc -RelPaths $addedArr)) {
+                    $swList.Add("-mkdir $d")
+                }
+                foreach ($rel in $toUpload) {
+                    $swList.Add("rename $stageRel/$rel $rel")
+                }
+                foreach ($d in @(Get-ParentDirsDesc -RelPaths $toUpload)) {
+                    $swList.Add("-rmdir $stageRel/$d")
+                }
+                $swList.Add("-rmdir $stageRel")
+                foreach ($d in @(Get-ParentDirsDesc -RelPaths $deletedArr)) {
+                    if ($script:TopProtectedDirs -notcontains $d) {
+                        $swList.Add("-rmdir $d")
+                    }
+                }
+                $swList.Add("-rename var/cache/twig $prevRel/cache-twig")
+                $swList.Add("-rename var/cache/doctrine $prevRel/cache-doctrine")
+                $rbManUnix = $rollbackManifestFile -replace '\\', '/'
+                $remJsonUnix = $remoteDeployedJson -replace '\\', '/'
+                $swList.Add("put `"$rbManUnix`" $prevRel/rollback-manifest.json")
+                $swList.Add("put `"$remJsonUnix`" $prevRel/previous-deployed-release.json")
+                $swList.Add("put `"$newJsonUnix`" var/.deployed-release.json")
+                $swapLines = $swList -join "`n"
+
+                Write-Pass ("Update-Modus: Delta-Update (+{0} neu, ~{1} geändert, -{2} gelöscht, {3} unverändert übersprungen)" -f $addedArr.Count, $modifiedArr.Count, $deletedArr.Count, $unchangedCount)
+                foreach ($p in $addedArr)    { Write-Host "         + $p" }
+                foreach ($p in $modifiedArr) { Write-Host "         ~ $p" }
+                foreach ($p in $deletedArr)  { Write-Host "         - $p" }
+            }
+        }
+    }
+
+    if ($deployMode -eq 'full') {
+        switch ($deltaReason) {
+            'forced_full' {
+                Write-Step 'Update-Modus: Full-Swap (explizit via -Full angefordert)'
+            }
+            'no_baseline_files' {
+                Write-WarnLine 'Update-Modus: Full-Swap (einmalige SHA-256-Baseline wird erstellt – ab dem nächsten Update läuft der schnelle Delta-Modus).'
+            }
+            'no_remote_manifest' {
+                Write-WarnLine 'Update-Modus: Full-Swap (einmalige SHA-256-Baseline wird erstellt – ab dem nächsten Update läuft der schnelle Delta-Modus).'
+            }
+            'threshold_exceeded' {
+                Write-WarnLine "Update-Modus: Full-Swap (> $($script:DeltaMaxFiles) geänderte Dateien – automatischer Wechsel auf atomaren Verzeichnis-Swap)."
+            }
+        }
+
+        $uploadLines = @(
+            "cd $RemoteDir",
+            '-mkdir var/deploy-staging',
+            '-mkdir var/deploy-backups',
+            "mkdir $stageRel",
+            "mkdir $stageRel/config",
+            "mkdir $stageRel/public",
+            "mkdir $stageRel/bin",
+            "mkdir $stageRel/docs",
+            "cd $stageRel",
+            "put -r `"$pUnix/src`"",
+            "put -r `"$pUnix/vendor`"",
+            "put -r `"$pUnix/templates`"",
+            "put -r `"$pUnix/resources`"",
+            "put -r `"$pUnix/migrations`"",
+            'cd config',
+            "put -r `"$pUnix/config/htaccess`"",
+            "put `"$pUnix/config/routes.php`" routes.php",
+            "put `"$pUnix/config/bootstrap.example.php`" bootstrap.example.php",
+            'cd ../public',
+            "put -r `"$pUnix/public/assets`"",
+            "put `"$pUnix/public/index.php`" index.php",
+            'cd ../bin',
+            "put `"$pUnix/bin/doctrine`" doctrine",
+            'cd ../docs',
+            "put `"$pUnix/docs/sbom.cdx.json`" sbom.cdx.json",
+            'cd ..',
+            "put `"$pUnix/composer.json`" composer.json",
+            "put `"$pUnix/composer.lock`" composer.lock"
+        ) -join "`n"
+
+        $fullSwapList = New-Object System.Collections.Generic.List[string]
+        foreach ($line in @(
+            "cd $RemoteDir",
+            "mkdir $prevRel",
+            "mkdir $prevRel/config",
+            "mkdir $prevRel/public",
+            "mkdir $prevRel/bin",
+            "mkdir $prevRel/docs",
+            "-rename src $prevRel/src",
+            "-rename vendor $prevRel/vendor",
+            "-rename templates $prevRel/templates",
+            "-rename resources $prevRel/resources",
+            "-rename migrations $prevRel/migrations",
+            "-rename config/htaccess $prevRel/config/htaccess",
+            "-rename public/assets $prevRel/public/assets",
+            "-rename public/index.php $prevRel/public/index.php",
+            "-rename bin/doctrine $prevRel/bin/doctrine",
+            "-rename composer.json $prevRel/composer.json",
+            "-rename composer.lock $prevRel/composer.lock",
+            "-rename config/routes.php $prevRel/config/routes.php",
+            "-rename config/bootstrap.example.php $prevRel/config/bootstrap.example.php",
+            "-rename docs/sbom.cdx.json $prevRel/docs/sbom.cdx.json",
+            "-rename var/cache/twig $prevRel/cache-twig",
+            "-rename var/cache/doctrine $prevRel/cache-doctrine",
+            "rename $stageRel/src src",
+            "rename $stageRel/vendor vendor",
+            "rename $stageRel/templates templates",
+            "rename $stageRel/resources resources",
+            "rename $stageRel/migrations migrations",
+            "rename $stageRel/config/htaccess config/htaccess",
+            "rename $stageRel/public/assets public/assets",
+            "rename $stageRel/public/index.php public/index.php",
+            "rename $stageRel/bin/doctrine bin/doctrine",
+            "rename $stageRel/composer.json composer.json",
+            "rename $stageRel/composer.lock composer.lock",
+            "rename $stageRel/config/routes.php config/routes.php",
+            "rename $stageRel/config/bootstrap.example.php config/bootstrap.example.php",
+            "rename $stageRel/docs/sbom.cdx.json docs/sbom.cdx.json",
+            "-rmdir $stageRel/config",
+            "-rmdir $stageRel/public",
+            "-rmdir $stageRel/bin",
+            "-rmdir $stageRel/docs",
+            "-rmdir $stageRel",
+            "put `"$newJsonUnix`" var/.deployed-release.json"
+        )) {
+            $fullSwapList.Add($line)
+        }
+        if (Test-Path -LiteralPath $remoteDeployedJson -PathType Leaf) {
+            $remJsonUnix = $remoteDeployedJson -replace '\\', '/'
+            $fullSwapList.Add("put `"$remJsonUnix`" $prevRel/previous-deployed-release.json")
+        }
+        $swapLines = $fullSwapList -join "`n"
+    }
 
     Write-Utf8NoBom -Path $uploadBatch -Content ($uploadLines + "`n")
     Write-Utf8NoBom -Path $swapBatch -Content ($swapLines + "`n")
@@ -949,6 +1342,7 @@ try {
         Write-Host "  Ziel-Server     : ${User}@${HostName}:${Port}"
         Write-Host "  Remote-Ordner   : $RemoteDir"
         Write-Host "  Version         : $deployVersion (Commit: $deployGitSha)"
+        Write-Host "  Update-Modus    : $deployMode"
         Write-Host "  Staging-Pfad    : $stageRel"
         Write-Host "  Rollback-Backup : $prevRel"
         Write-Host '  Geschützt       : config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/*'
@@ -959,25 +1353,25 @@ try {
         Write-Host '--- Geplanter Swap-Batch ---'
         Write-Host $swapLines
         Write-Host ''
-        Write-Host '--- Neues var/.deployed-release.json ---'
-        Write-Host $metaJsonText
+        Write-Host '--- Neues var/.deployed-release.json (Zusammenfassung) ---'
+        Write-Host (Format-ManifestSummary -MetaObj $metaObj)
         exit 0
     }
 
     # 7. Upload & Swap ausführen
-    Write-Step "Lade Update-Payload unterbrechungsfrei nach $stageRel hoch..."
+    Write-Step "Lade Update-Payload ($deployMode) unterbrechungsfrei nach $stageRel hoch..."
     $upCode = Invoke-SftpBatch -BatchFile $uploadBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
     if ($upCode -ne 0) {
         Fail-Deploy "SFTP-Upload fehlgeschlagen (Exit $upCode). Die laufende Produktionsinstanz wurde NICHT verändert!"
     }
     Write-Pass 'Upload ins Staging-Verzeichnis abgeschlossen.'
 
-    Write-Step 'Führe atomaren Verzeichnis-Swap & Cache-Invalidierung aus...'
+    Write-Step "Führe $deployMode-Swap & Cache-Invalidierung aus..."
     $swapCode = Invoke-SftpBatch -BatchFile $swapBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
     if ($swapCode -ne 0) {
         Fail-Deploy "SFTP-Swap fehlgeschlagen (Exit $swapCode)! Nutze ggf. -Rollback $prevName."
     }
-    Write-Pass "Produktions-Update auf '$deployVersion' erfolgreich live geschaltet!"
+    Write-Pass "Produktions-Update auf '$deployVersion' ($deployMode) erfolgreich live geschaltet!"
 
     # 7b. Optionale automatische Datenbank-Migration nach dem Swap (E-006)
     if ($AllowMigrations) {

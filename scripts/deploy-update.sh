@@ -20,11 +20,13 @@
 #     - Automatischer Migrations-Schutz über `var/.deployed-release.json`:
 #       bricht bei neuen/geänderten `migrations/*.php` mit Exit-Code 2 ab
 #       (Override erst nach `.hbbak`-Backup mit `--allow-migrations`).
-#     - Unterbrechungsfreier Upload nach `var/deploy-staging/stage-<ts>-<ver>/`,
-#       danach atomarer Verzeichnis-Tausch per SFTP-`rename` (< 1 s) inkl.
-#       Invalidierung von `var/cache/twig` & `var/cache/doctrine`.
-#     - Vorheriger Stand landet in `var/deploy-backups/prev-<ts>-<ver>/` fü
-#       sofortiges `--rollback <prev-name>`.
+#     - Unterbrechungsfreier Upload nach `var/deploy-staging/stage-<ts>-<ver>/`:
+#       automatisch im schnellen Datei-Delta-Modus (via SHA-256-Manifest in
+#       `var/.deployed-release.json`) oder atomarem Full-Swap (`--full`, fehlende
+#       Baseline oder > 200 geänderte Dateien) inkl. Cache-Invalidierung
+#       (`var/cache/twig` & `var/cache/doctrine`).
+#     - Vorheriger Stand landet in `var/deploy-backups/prev-<ts>-<ver>/` für
+#       sofortiges `--rollback <prev-name>` (Delta- & Full-Swap-kompatibel).
 #
 # Beispiele:
 #   # Vorschau (Dry-Run) – baut aktuelles Git-Tag-Release & zeigt SFTP-Plan:
@@ -64,6 +66,9 @@ PING_HOST=""
 ROLLBACK_NAME=""
 HEALTH_URL=""
 SIMULATE_DEPLOYED_JSON=""
+SIMULATE_ROLLBACK_MANIFEST=""
+FORCE_FULL=0
+DELTA_MAX_FILES=200
 DB_ACTION=""
 FORCE_RESET_DB=0
 YES_FORCE_RESET_DB=0
@@ -122,12 +127,17 @@ Steuerung & Sicherheit:
   --ping-host <HOST>          Ping-/Cron-Subdomain (für --initial .htaccess, --db-* und automatische
                               Migrationen nach Update mit --allow-migrations)
   --dry-run                   Zeigt den kompletten SFTP-Plan ohne Server-Zugriff
+  --full                      Erzwingt vollständigen Verzeichnis-Swap statt Datei-Delta-Update
   --allow-migrations          Erlaubt Update trotz neuer/geänderter `migrations/*.php`
                               (mit --ping-host werden Migrationen nach dem Swap direkt ausgeführt)
   --rollback <PREV-NAME>      Stellt `var/deploy-backups/<PREV-NAME>` per SFTP-rename wieder her
+                              (erkennt Delta- & Full-Swap-Backups automatisch)
   --health-url <URL>          Prüft nach dem Swap per HTTPS (curl), ob die UI HTTP 200 liefert
   --simulate-remote-json <F>  Nur für lokale --dry-run-Tests: lokale JSON-Datei als simuliertes
                               `var/.deployed-release.json` gegen das neue Release prüfen
+  --simulate-rollback-manifest <F>
+                              Nur für lokale --rollback --dry-run-Tests: lokale JSON-Datei als
+                              simuliertes `rollback-manifest.json` verwenden
 
 Datenbank-Wartung per SFTP-Einmal-Token + HTTPS (E-006, benötigt --ping-host):
   --db-status                 Zeigt Migrations-, Tabellen- und Setup-Status der Live-Datenbank
@@ -193,6 +203,10 @@ while [[ $# -gt 0 ]]; do
             DRY_RUN=1
             shift
             ;;
+        --full)
+            FORCE_FULL=1
+            shift
+            ;;
         --initial)
             INITIAL_DEPLOY=1
             shift
@@ -220,6 +234,11 @@ while [[ $# -gt 0 ]]; do
         --simulate-remote-json)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet eine Datei."
             SIMULATE_DEPLOYED_JSON="$2"
+            shift 2
+            ;;
+        --simulate-rollback-manifest)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet eine Datei."
+            SIMULATE_ROLLBACK_MANIFEST="$2"
             shift 2
             ;;
         --db-status)
@@ -491,14 +510,155 @@ if [[ -n "$DB_ACTION" ]]; then
 fi
 
 # ==============================================================================
-# MODUS A: ROLLBACK (--rollback <prev-name>)
+# MODUS A: ROLLBACK (--rollback <prev-name>, Delta- & Full-Swap-kompatibel)
 # ==============================================================================
 if [[ -n "$ROLLBACK_NAME" ]]; then
     BACKUP_REL="var/deploy-backups/${ROLLBACK_NAME}"
     ROLLED_BACK_REL="var/deploy-backups/rolled-back-${TIMESTAMP_UTC}"
     ROLLBACK_BATCH="${TMP_WORK_DIR}/rollback.sftp"
+    LOCAL_RB_MANIFEST="${TMP_WORK_DIR}/rollback-manifest.json"
+    LOCAL_PREV_DEPLOYED_JSON="${TMP_WORK_DIR}/previous-deployed-release.json"
+    ROLLBACK_MODE="full"
 
-    cat > "$ROLLBACK_BATCH" <<EOF
+    if [[ -n "$SIMULATE_ROLLBACK_MANIFEST" ]]; then
+        [[ -f "$SIMULATE_ROLLBACK_MANIFEST" ]] || fail_deploy "Simuliertes Rollback-Manifest nicht gefunden: ${SIMULATE_ROLLBACK_MANIFEST}"
+        cp "$SIMULATE_ROLLBACK_MANIFEST" "$LOCAL_RB_MANIFEST"
+        if [[ -n "$SIMULATE_DEPLOYED_JSON" && -f "$SIMULATE_DEPLOYED_JSON" ]]; then
+            cp "$SIMULATE_DEPLOYED_JSON" "$LOCAL_PREV_DEPLOYED_JSON"
+        fi
+    elif [[ "$DRY_RUN" -eq 0 ]]; then
+        write_step "Prüfe Backup '${BACKUP_REL}' am Server (Delta- vs. Full-Swap-Rollback)"
+        RB_PREFLIGHT_BATCH="${TMP_WORK_DIR}/rollback-preflight.sftp"
+        cat > "$RB_PREFLIGHT_BATCH" <<EOF
+cd ${REMOTE_DIR}
+ls ${BACKUP_REL}
+-get ${BACKUP_REL}/rollback-manifest.json ${LOCAL_RB_MANIFEST}
+-get ${BACKUP_REL}/previous-deployed-release.json ${LOCAL_PREV_DEPLOYED_JSON}
+EOF
+        run_sftp_batch "$RB_PREFLIGHT_BATCH" || fail_deploy "Backup-Verzeichnis '${BACKUP_REL}' nicht gefunden oder SFTP-Login fehlgeschlagen."
+    fi
+
+    if [[ -f "$LOCAL_RB_MANIFEST" ]]; then
+        ROLLBACK_MODE="$(php -r '
+declare(strict_types=1);
+
+$manifestFile = $argv[1];
+$remoteDir    = $argv[2];
+$backupRel    = $argv[3];
+$rolledBack   = $argv[4];
+$batchOut     = $argv[5];
+$prevJsonFile = $argv[6];
+
+$data = json_decode((string) file_get_contents($manifestFile), true);
+if (!is_array($data)) {
+    fwrite(STDERR, "Konnte rollback-manifest.json nicht parsen.\n");
+    exit(1);
+}
+
+$mode = is_string($data["mode"] ?? null) ? $data["mode"] : "full";
+if ($mode !== "delta") {
+    echo "full";
+    exit(0);
+}
+
+$allowedDirPrefixes = [
+    "src/",
+    "vendor/",
+    "templates/",
+    "resources/",
+    "migrations/",
+    "config/htaccess/",
+    "public/assets/",
+];
+$allowedSingleFiles = [
+    "public/index.php" => true,
+    "bin/doctrine" => true,
+    "composer.json" => true,
+    "composer.lock" => true,
+    "config/routes.php" => true,
+    "config/bootstrap.example.php" => true,
+    "docs/sbom.cdx.json" => true,
+];
+
+$isSafePath = static function (mixed $path) use ($allowedDirPrefixes, $allowedSingleFiles): bool {
+    if (!is_string($path) || $path === "" || str_starts_with($path, "/") || str_contains($path, "..")) {
+        return false;
+    }
+    if (preg_match("/[\\x00-\\x1F\\x7F\\s\"'\''\\\\]/", $path) === 1) {
+        return false;
+    }
+    if (isset($allowedSingleFiles[$path])) {
+        return true;
+    }
+    foreach ($allowedDirPrefixes as $prefix) {
+        if (str_starts_with($path, $prefix) && strlen($path) > strlen($prefix)) {
+            return true;
+        }
+    }
+    return false;
+};
+
+$added    = is_array($data["added"] ?? null) ? $data["added"] : [];
+$modified = is_array($data["modified"] ?? null) ? $data["modified"] : [];
+$deleted  = is_array($data["deleted"] ?? null) ? $data["deleted"] : [];
+
+foreach ([$added, $modified, $deleted] as $list) {
+    foreach ($list as $p) {
+        if (!$isSafePath($p)) {
+            fwrite(STDERR, "Unsicherer Pfad im Rollback-Manifest abgelehnt: " . (is_string($p) ? $p : gettype($p)) . "\n");
+            exit(1);
+        }
+    }
+}
+
+$collectDirs = static function (array $paths): array {
+    $dirs = [];
+    foreach ($paths as $p) {
+        $dir = dirname((string) $p);
+        while ($dir !== "." && $dir !== "" && $dir !== "/") {
+            $dirs[$dir] = substr_count($dir, "/");
+            $dir = dirname($dir);
+        }
+    }
+    asort($dirs, SORT_NUMERIC);
+    return array_keys($dirs);
+};
+
+$lines = [];
+$lines[] = "cd " . $remoteDir;
+$lines[] = "ls " . $backupRel;
+$lines[] = "mkdir " . $rolledBack;
+
+$liveToArchive = array_values(array_unique(array_merge($added, $modified)));
+foreach ($collectDirs($liveToArchive) as $dir) {
+    $lines[] = "-mkdir " . $rolledBack . "/" . $dir;
+}
+foreach ($liveToArchive as $rel) {
+    $lines[] = "-rename " . $rel . " " . $rolledBack . "/" . $rel;
+}
+
+$restoreToLive = array_values(array_unique(array_merge($modified, $deleted)));
+foreach ($collectDirs($restoreToLive) as $dir) {
+    $lines[] = "-mkdir " . $dir;
+}
+foreach ($restoreToLive as $rel) {
+    $lines[] = "rename " . $backupRel . "/" . $rel . " " . $rel;
+}
+
+$lines[] = "-rename var/cache/twig " . $rolledBack . "/cache-twig";
+$lines[] = "-rename var/cache/doctrine " . $rolledBack . "/cache-doctrine";
+
+if ($prevJsonFile !== "" && is_file($prevJsonFile)) {
+    $lines[] = "put " . $prevJsonFile . " var/.deployed-release.json";
+}
+
+file_put_contents($batchOut, implode("\n", $lines) . "\n");
+echo "delta";
+' "$LOCAL_RB_MANIFEST" "$REMOTE_DIR" "$BACKUP_REL" "$ROLLED_BACK_REL" "$ROLLBACK_BATCH" "$LOCAL_PREV_DEPLOYED_JSON")" || fail_deploy "Delta-Rollback-Manifest ungültig oder unsicher."
+    fi
+
+    if [[ "$ROLLBACK_MODE" != "delta" ]]; then
+        cat > "$ROLLBACK_BATCH" <<EOF
 cd ${REMOTE_DIR}
 ls ${BACKUP_REL}
 mkdir ${ROLLED_BACK_REL}
@@ -537,20 +697,24 @@ rename ${BACKUP_REL}/config/routes.php config/routes.php
 rename ${BACKUP_REL}/config/bootstrap.example.php config/bootstrap.example.php
 rename ${BACKUP_REL}/docs/sbom.cdx.json docs/sbom.cdx.json
 EOF
+        if [[ -f "$LOCAL_PREV_DEPLOYED_JSON" ]]; then
+            printf 'put %s var/.deployed-release.json\n' "$LOCAL_PREV_DEPLOYED_JSON" >> "$ROLLBACK_BATCH"
+        fi
+    fi
 
-    write_step "Rollback vorbereitet: ${BACKUP_REL} -> Live (${SFTP_USER}@${SFTP_HOST}:${REMOTE_DIR})"
+    write_step "Rollback vorbereitet (${ROLLBACK_MODE}): ${BACKUP_REL} -> Live (${SFTP_USER}@${SFTP_HOST}:${REMOTE_DIR})"
     write_pass "Geschützt (unangetastet): config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/*"
 
     if [[ "$DRY_RUN" -eq 1 ]]; then
         write_warn "DRY-RUN aktiv – es werden KEINE Änderungen am Server ausgeführt."
-        printf '\n--- Geplanter SFTP-Rollback-Batch ---\n'
+        printf '\n--- Geplanter SFTP-Rollback-Batch (%s) ---\n' "$ROLLBACK_MODE"
         cat "$ROLLBACK_BATCH"
         printf -- '-------------------------------------\n'
         exit 0
     fi
 
     run_sftp_batch "$ROLLBACK_BATCH" || fail_deploy "SFTP-Rollback fehlgeschlagen."
-    write_pass "Rollback auf '${ROLLBACK_NAME}' abgeschlossen. Vorheriger Stand gesichert in ${ROLLED_BACK_REL}."
+    write_pass "Rollback (${ROLLBACK_MODE}) auf '${ROLLBACK_NAME}' abgeschlossen. Vorheriger Stand gesichert in ${ROLLED_BACK_REL}."
     exit 0
 fi
 
@@ -625,24 +789,59 @@ file_put_contents($argv[5], $out);
         write_pass "2-Subdomain public/.htaccess aus Vorlage generiert (${UI_HOST} / ${PING_HOST})."
     fi
 
-    # 3. Initiales var/.deployed-release.json (mit Migrations-Hashes für alle künftigen Updates)
+    # 3. Initiales var/.deployed-release.json (inkl. Migrations- & SHA-256-Dateimanifest für künftige Delta-Updates)
     NEW_DEPLOYED_JSON="${TMP_WORK_DIR}/deployed-release.json"
     php -r '
 declare(strict_types=1);
-$files = glob($argv[1] . "/*.php");
-if ($files === false) { $files = []; }
-sort($files, SORT_STRING);
+
+$releaseDir = rtrim($argv[1], "/");
+$migFiles = glob($releaseDir . "/migrations/*.php");
+if ($migFiles === false) { $migFiles = []; }
+sort($migFiles, SORT_STRING);
 $migrations = [];
-foreach ($files as $file) { $migrations[basename($file)] = hash_file("sha256", $file); }
+foreach ($migFiles as $file) { $migrations[basename($file)] = hash_file("sha256", $file); }
+
+$swapDirs = ["src", "vendor", "templates", "resources", "migrations", "config/htaccess", "public/assets"];
+$swapFiles = [
+    "public/index.php",
+    "bin/doctrine",
+    "composer.json",
+    "composer.lock",
+    "config/routes.php",
+    "config/bootstrap.example.php",
+    "docs/sbom.cdx.json",
+];
+$fileHashes = [];
+foreach ($swapDirs as $dir) {
+    $absDir = $releaseDir . "/" . $dir;
+    if (!is_dir($absDir)) { continue; }
+    $it = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($absDir, FilesystemIterator::SKIP_DOTS));
+    foreach ($it as $entry) {
+        if (!$entry->isFile()) { continue; }
+        $rel = substr(str_replace("\\", "/", $entry->getPathname()), strlen($releaseDir) + 1);
+        $fileHashes[$rel] = hash_file("sha256", $entry->getPathname());
+    }
+}
+foreach ($swapFiles as $relFile) {
+    $absFile = $releaseDir . "/" . $relFile;
+    if (is_file($absFile)) {
+        $fileHashes[$relFile] = hash_file("sha256", $absFile);
+    }
+}
+ksort($fileHashes, SORT_STRING);
+
 $meta = [
+    "schema_version"  => 2,
     "version"         => $argv[2],
     "git_commit"      => $argv[3],
     "deployed_at_utc" => $argv[4],
+    "deploy_mode"     => "initial",
     "previous_backup" => null,
     "migrations"      => $migrations,
+    "files"           => $fileHashes,
 ];
 file_put_contents($argv[5], json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
-' "${RELEASE_DIR}/migrations" "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$NEW_DEPLOYED_JSON"
+' "$RELEASE_DIR" "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$NEW_DEPLOYED_JSON"
 
     # 4. Strenger Pre-Flight-Check: Ziel darf KEINE bestehende Installation enthalten
     if [[ "$DRY_RUN" -eq 0 ]]; then
@@ -730,8 +929,13 @@ EOF
             printf '\n--- Generierte public/.htaccess (Auszug RewriteCond/Rule) ---\n'
             grep -nE 'ops-|hb\.|RewriteCond|RewriteRule' "$PUBLIC_HTACCESS_SRC" || true
         fi
-        printf '\n--- Initiales var/.deployed-release.json ---\n'
-        cat "$NEW_DEPLOYED_JSON"
+        printf '\n--- Initiales var/.deployed-release.json (Zusammenfassung) ---\n'
+        php -r '
+$d = json_decode((string) file_get_contents($argv[1]), true);
+$d["files_count"] = is_array($d["files"] ?? null) ? count($d["files"]) : 0;
+unset($d["files"]);
+echo json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+' "$NEW_DEPLOYED_JSON"
         exit 0
     fi
 
@@ -846,7 +1050,7 @@ for protected_path in \
 done
 write_pass "Update-Payload verifiziert: alle instanz-spezifischen Dateien bleiben unangetastet."
 
-# 3. Lokale Migrations-Hashes berechnen & neues var/.deployed-release.json vorbereiten
+# 3. Lokale Migrations- & SHA-256-Dateihashes berechnen & neues var/.deployed-release.json vorbereiten
 STAGE_NAME="stage-${TIMESTAMP_UTC}-${DEPLOY_VERSION}"
 PREV_NAME="prev-${TIMESTAMP_UTC}-${DEPLOY_VERSION}"
 STAGE_REL="var/deploy-staging/${STAGE_NAME}"
@@ -856,30 +1060,46 @@ NEW_DEPLOYED_JSON="${TMP_WORK_DIR}/deployed-release.json"
 php -r '
 declare(strict_types=1);
 
-$migDir = $argv[1];
-$files = glob($migDir . "/*.php");
-if ($files === false) {
-    $files = [];
+$payloadDir = rtrim($argv[1], "/");
+$migFiles = glob($payloadDir . "/migrations/*.php");
+if ($migFiles === false) {
+    $migFiles = [];
 }
-sort($files, SORT_STRING);
+sort($migFiles, SORT_STRING);
 $migrations = [];
-foreach ($files as $file) {
+foreach ($migFiles as $file) {
     $migrations[basename($file)] = hash_file("sha256", $file);
 }
 
+$fileHashes = [];
+$it = new RecursiveIteratorIterator(
+    new RecursiveDirectoryIterator($payloadDir, FilesystemIterator::SKIP_DOTS)
+);
+foreach ($it as $entry) {
+    if (!$entry->isFile()) {
+        continue;
+    }
+    $rel = substr(str_replace("\\", "/", $entry->getPathname()), strlen($payloadDir) + 1);
+    $fileHashes[$rel] = hash_file("sha256", $entry->getPathname());
+}
+ksort($fileHashes, SORT_STRING);
+
 $meta = [
+    "schema_version"  => 2,
     "version"         => $argv[2],
     "git_commit"      => $argv[3],
     "deployed_at_utc" => $argv[4],
+    "deploy_mode"     => "full",
     "previous_backup" => $argv[5],
     "migrations"      => $migrations,
+    "files"           => $fileHashes,
 ];
 
 file_put_contents(
     $argv[6],
     json_encode($meta, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n"
 );
-' "${PAYLOAD_DIR}/migrations" "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$PREV_NAME" "$NEW_DEPLOYED_JSON"
+' "$PAYLOAD_DIR" "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA" "$(date -u '+%Y-%m-%dT%H:%M:%SZ')" "$PREV_NAME" "$NEW_DEPLOYED_JSON"
 
 # 4. Pre-Flight-Check am Server (config/bootstrap.php + var/.deployed-release.json)
 REMOTE_DEPLOYED_JSON="${TMP_WORK_DIR}/remote-deployed-release.json"
@@ -955,11 +1175,306 @@ else
     write_warn "Keine vorherige var/.deployed-release.json am Server gefunden (erstmaliges skriptgestütztes Update – Migrations-Diff entfällt diesmal)."
 fi
 
-# 6. SFTP-Upload- & Swap-Batch generieren
+# 6. Deploy-Modus bestimmen (Delta vs. No-Op vs. Full-Swap) & SFTP-Batches generieren
 UPLOAD_BATCH="${TMP_WORK_DIR}/upload.sftp"
 SWAP_BATCH="${TMP_WORK_DIR}/swap.sftp"
+ROLLBACK_MANIFEST_FILE="${TMP_WORK_DIR}/rollback-manifest.json"
+DELTA_SUMMARY_JSON="${TMP_WORK_DIR}/delta-summary.json"
 
-cat > "$UPLOAD_BATCH" <<EOF
+DEPLOY_MODE="$(php -r '
+declare(strict_types=1);
+
+$remoteJsonFile       = $argv[1];
+$localJsonFile        = $argv[2];
+$forceFull            = ((int) $argv[3]) === 1;
+$deltaMaxFiles        = (int) $argv[4];
+$remoteDir            = $argv[5];
+$payloadDir           = rtrim($argv[6], "/");
+$stageRel             = $argv[7];
+$prevRel              = $argv[8];
+$uploadBatchPath      = $argv[9];
+$swapBatchPath        = $argv[10];
+$rollbackManifestPath = $argv[11];
+$summaryJsonPath      = $argv[12];
+
+$local = json_decode((string) file_get_contents($localJsonFile), true);
+if (!is_array($local) || !is_array($local["files"] ?? null)) {
+    fwrite(STDERR, "Konnte lokales Release-Manifest nicht lesen.\n");
+    exit(1);
+}
+
+$localFiles = $local["files"];
+$remote = is_file($remoteJsonFile) ? json_decode((string) file_get_contents($remoteJsonFile), true) : null;
+$remoteFiles = (is_array($remote) && is_array($remote["files"] ?? null) && count($remote["files"]) > 0)
+    ? $remote["files"]
+    : null;
+
+$allowedDirPrefixes = [
+    "src/",
+    "vendor/",
+    "templates/",
+    "resources/",
+    "migrations/",
+    "config/htaccess/",
+    "public/assets/",
+];
+$topProtectedDirs = [
+    "src" => true,
+    "vendor" => true,
+    "templates" => true,
+    "resources" => true,
+    "migrations" => true,
+    "config" => true,
+    "config/htaccess" => true,
+    "public" => true,
+    "public/assets" => true,
+    "bin" => true,
+    "docs" => true,
+];
+$allowedSingleFiles = [
+    "public/index.php" => true,
+    "bin/doctrine" => true,
+    "composer.json" => true,
+    "composer.lock" => true,
+    "config/routes.php" => true,
+    "config/bootstrap.example.php" => true,
+    "docs/sbom.cdx.json" => true,
+];
+
+$isSafePath = static function (mixed $path) use ($allowedDirPrefixes, $allowedSingleFiles): bool {
+    if (!is_string($path) || $path === "" || str_starts_with($path, "/") || str_contains($path, "..")) {
+        return false;
+    }
+    if (preg_match("/[\\x00-\\x1F\\x7F\\s\"'\''\\\\]/", $path) === 1) {
+        return false;
+    }
+    if (isset($allowedSingleFiles[$path])) {
+        return true;
+    }
+    foreach ($allowedDirPrefixes as $prefix) {
+        if (str_starts_with($path, $prefix) && strlen($path) > strlen($prefix)) {
+            return true;
+        }
+    }
+    return false;
+};
+
+$writeSummary = static function (array $summary) use ($summaryJsonPath): void {
+    file_put_contents($summaryJsonPath, json_encode($summary, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+};
+
+if ($forceFull) {
+    $writeSummary([
+        "mode" => "full",
+        "reason" => "forced_full",
+        "total_files" => count($localFiles),
+        "added" => [],
+        "modified" => [],
+        "deleted" => [],
+        "unchanged_count" => 0,
+    ]);
+    echo "full";
+    exit(0);
+}
+
+if ($remoteFiles === null) {
+    $writeSummary([
+        "mode" => "full",
+        "reason" => is_file($remoteJsonFile) ? "no_baseline_files" : "no_remote_manifest",
+        "total_files" => count($localFiles),
+        "added" => [],
+        "modified" => [],
+        "deleted" => [],
+        "unchanged_count" => 0,
+    ]);
+    echo "full";
+    exit(0);
+}
+
+$added = [];
+$modified = [];
+$deleted = [];
+$unchangedCount = 0;
+
+foreach ($localFiles as $rel => $hash) {
+    if (!$isSafePath($rel) || !is_string($hash)) {
+        fwrite(STDERR, "Unsicherer lokaler Dateipfad: " . (string) $rel . "\n");
+        exit(1);
+    }
+    if (!array_key_exists($rel, $remoteFiles)) {
+        $added[] = $rel;
+    } elseif ($remoteFiles[$rel] !== $hash) {
+        $modified[] = $rel;
+    } else {
+        $unchangedCount++;
+    }
+}
+
+foreach ($remoteFiles as $rel => $hash) {
+    if (!$isSafePath($rel)) {
+        fwrite(STDERR, "Unsicherer Remote-Dateipfad in var/.deployed-release.json: " . (string) $rel . "\n");
+        exit(1);
+    }
+    if (!array_key_exists($rel, $localFiles)) {
+        $deleted[] = $rel;
+    }
+}
+
+sort($added, SORT_STRING);
+sort($modified, SORT_STRING);
+sort($deleted, SORT_STRING);
+
+$totalChanges = count($added) + count($modified) + count($deleted);
+
+if ($totalChanges === 0) {
+    $writeSummary([
+        "mode" => "noop",
+        "reason" => "no_changes",
+        "total_files" => count($localFiles),
+        "added" => [],
+        "modified" => [],
+        "deleted" => [],
+        "unchanged_count" => $unchangedCount,
+    ]);
+    echo "noop";
+    exit(0);
+}
+
+if ($totalChanges > $deltaMaxFiles) {
+    $writeSummary([
+        "mode" => "full",
+        "reason" => "threshold_exceeded",
+        "total_files" => count($localFiles),
+        "added" => $added,
+        "modified" => $modified,
+        "deleted" => $deleted,
+        "unchanged_count" => $unchangedCount,
+    ]);
+    echo "full";
+    exit(0);
+}
+
+// Delta-Modus: deploy_mode im neuen Manifest aktualisieren
+$local["deploy_mode"] = "delta";
+file_put_contents($localJsonFile, json_encode($local, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+
+// Delta-Rollback-Manifest schreiben
+$rbManifest = [
+    "schema_version"   => 1,
+    "mode"             => "delta",
+    "version"          => (string) ($local["version"] ?? ""),
+    "previous_version" => is_string($remote["version"] ?? null) ? $remote["version"] : "unknown",
+    "created_at_utc"   => (string) ($local["deployed_at_utc"] ?? ""),
+    "added"            => $added,
+    "modified"         => $modified,
+    "deleted"          => $deleted,
+];
+file_put_contents($rollbackManifestPath, json_encode($rbManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+
+$collectDirsAsc = static function (array $paths): array {
+    $dirs = [];
+    foreach ($paths as $p) {
+        $dir = dirname((string) $p);
+        while ($dir !== "." && $dir !== "" && $dir !== "/") {
+            $dirs[$dir] = substr_count($dir, "/");
+            $dir = dirname($dir);
+        }
+    }
+    asort($dirs, SORT_NUMERIC);
+    return array_keys($dirs);
+};
+
+$collectDirsDesc = static function (array $paths) use ($collectDirsAsc): array {
+    return array_reverse($collectDirsAsc($paths));
+};
+
+// 1. Delta-Upload-Batch (nur added + modified nach Staging)
+$toUpload = array_merge($added, $modified);
+sort($toUpload, SORT_STRING);
+$uploadLines = [
+    "cd " . $remoteDir,
+    "-mkdir var/deploy-staging",
+    "-mkdir var/deploy-backups",
+    "mkdir " . $stageRel,
+];
+foreach ($collectDirsAsc($toUpload) as $dir) {
+    $uploadLines[] = "-mkdir " . $stageRel . "/" . $dir;
+}
+foreach ($toUpload as $rel) {
+    $uploadLines[] = "put " . $payloadDir . "/" . $rel . " " . $stageRel . "/" . $rel;
+}
+file_put_contents($uploadBatchPath, implode("\n", $uploadLines) . "\n");
+
+// 2. Delta-Swap-Batch (Backup modified+deleted, rename added+modified, Cache-Invalidierung, Manifeste)
+$toBackup = array_merge($modified, $deleted);
+sort($toBackup, SORT_STRING);
+$swapLines = [
+    "cd " . $remoteDir,
+    "mkdir " . $prevRel,
+];
+foreach ($collectDirsAsc($toBackup) as $dir) {
+    $swapLines[] = "-mkdir " . $prevRel . "/" . $dir;
+}
+foreach ($toBackup as $rel) {
+    $swapLines[] = "-rename " . $rel . " " . $prevRel . "/" . $rel;
+}
+foreach ($collectDirsAsc($added) as $dir) {
+    $swapLines[] = "-mkdir " . $dir;
+}
+foreach ($toUpload as $rel) {
+    $swapLines[] = "rename " . $stageRel . "/" . $rel . " " . $rel;
+}
+foreach ($collectDirsDesc($toUpload) as $dir) {
+    $swapLines[] = "-rmdir " . $stageRel . "/" . $dir;
+}
+$swapLines[] = "-rmdir " . $stageRel;
+
+foreach ($collectDirsDesc($deleted) as $dir) {
+    if (!isset($topProtectedDirs[$dir])) {
+        $swapLines[] = "-rmdir " . $dir;
+    }
+}
+
+$swapLines[] = "-rename var/cache/twig " . $prevRel . "/cache-twig";
+$swapLines[] = "-rename var/cache/doctrine " . $prevRel . "/cache-doctrine";
+$swapLines[] = "put " . $rollbackManifestPath . " " . $prevRel . "/rollback-manifest.json";
+$swapLines[] = "put " . $remoteJsonFile . " " . $prevRel . "/previous-deployed-release.json";
+$swapLines[] = "put " . $localJsonFile . " var/.deployed-release.json";
+file_put_contents($swapBatchPath, implode("\n", $swapLines) . "\n");
+
+$writeSummary([
+    "mode" => "delta",
+    "reason" => "delta_active",
+    "total_files" => count($localFiles),
+    "added" => $added,
+    "modified" => $modified,
+    "deleted" => $deleted,
+    "unchanged_count" => $unchangedCount,
+]);
+echo "delta";
+' "$REMOTE_DEPLOYED_JSON" "$NEW_DEPLOYED_JSON" "$FORCE_FULL" "$DELTA_MAX_FILES" "$REMOTE_DIR" "$PAYLOAD_DIR" "$STAGE_REL" "$PREV_REL" "$UPLOAD_BATCH" "$SWAP_BATCH" "$ROLLBACK_MANIFEST_FILE" "$DELTA_SUMMARY_JSON")" || fail_deploy "Delta-Berechnung fehlgeschlagen."
+
+if [[ "$DEPLOY_MODE" == "noop" ]]; then
+    write_pass "Keine geänderten Dateien gegenüber dem produktiven Stand erkannt (0 Änderungen) – Upload übersprungen."
+    printf '  Hinweis: Für einen erzwungenen Voll-Upload bitte --full verwenden.\n'
+    exit 0
+fi
+
+if [[ "$DEPLOY_MODE" == "full" ]]; then
+    DELTA_REASON="$(php -r '$d = json_decode((string) file_get_contents($argv[1]), true); echo (string) ($d["reason"] ?? "");' "$DELTA_SUMMARY_JSON")"
+    case "$DELTA_REASON" in
+        forced_full)
+            write_step "Update-Modus: Full-Swap (explizit via --full angefordert)"
+            ;;
+        no_baseline_files|no_remote_manifest)
+            write_warn "Update-Modus: Full-Swap (einmalige SHA-256-Baseline wird erstellt – ab dem nächsten Update läuft der schnelle Delta-Modus)."
+            ;;
+        threshold_exceeded)
+            write_warn "Update-Modus: Full-Swap (> ${DELTA_MAX_FILES} geänderte Dateien – automatischer Wechsel auf atomaren Verzeichnis-Swap)."
+            ;;
+    esac
+
+    cat > "$UPLOAD_BATCH" <<EOF
 cd ${REMOTE_DIR}
 -mkdir var/deploy-staging
 -mkdir var/deploy-backups
@@ -990,7 +1505,7 @@ put ${PAYLOAD_DIR}/composer.json composer.json
 put ${PAYLOAD_DIR}/composer.lock composer.lock
 EOF
 
-cat > "$SWAP_BATCH" <<EOF
+    cat > "$SWAP_BATCH" <<EOF
 cd ${REMOTE_DIR}
 mkdir ${PREV_REL}
 mkdir ${PREV_REL}/config
@@ -1034,6 +1549,23 @@ rename ${STAGE_REL}/docs/sbom.cdx.json docs/sbom.cdx.json
 -rmdir ${STAGE_REL}
 put ${NEW_DEPLOYED_JSON} var/.deployed-release.json
 EOF
+    if [[ -f "$REMOTE_DEPLOYED_JSON" ]]; then
+        printf 'put %s %s/previous-deployed-release.json\n' "$REMOTE_DEPLOYED_JSON" "$PREV_REL" >> "$SWAP_BATCH"
+    fi
+else
+    php -r '
+$s = json_decode((string) file_get_contents($argv[1]), true);
+printf("    [OK] Update-Modus: Delta-Update (+%d neu, ~%d geändert, -%d gelöscht, %d unverändert übersprungen)\n",
+    count($s["added"] ?? []),
+    count($s["modified"] ?? []),
+    count($s["deleted"] ?? []),
+    (int) ($s["unchanged_count"] ?? 0)
+);
+foreach (($s["added"] ?? []) as $p)    { printf("         + %s\n", $p); }
+foreach (($s["modified"] ?? []) as $p) { printf("         ~ %s\n", $p); }
+foreach (($s["deleted"] ?? []) as $p)  { printf("         - %s\n", $p); }
+' "$DELTA_SUMMARY_JSON"
+fi
 
 if [[ "$DRY_RUN" -eq 1 ]]; then
     write_warn "DRY-RUN aktiv – es werden KEINE Daten hochgeladen oder am Server verändert."
@@ -1041,6 +1573,7 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
     printf '  Ziel-Server     : %s@%s:%s\n' "$SFTP_USER" "$SFTP_HOST" "$SFTP_PORT"
     printf '  Remote-Ordner   : %s\n' "$REMOTE_DIR"
     printf '  Version         : %s (Commit: %s)\n' "$DEPLOY_VERSION" "$DEPLOY_GIT_SHA"
+    printf '  Update-Modus    : %s\n' "$DEPLOY_MODE"
     printf '  Staging-Pfad    : %s\n' "$STAGE_REL"
     printf '  Rollback-Backup : %s\n' "$PREV_REL"
     printf '  Geschützt       : config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/*\n'
@@ -1048,20 +1581,25 @@ if [[ "$DRY_RUN" -eq 1 ]]; then
     cat "$UPLOAD_BATCH"
     printf '\n--- Geplanter Swap-Batch ---\n'
     cat "$SWAP_BATCH"
-    printf '\n--- Neues var/.deployed-release.json ---\n'
-    cat "$NEW_DEPLOYED_JSON"
+    printf '\n--- Neues var/.deployed-release.json (Zusammenfassung) ---\n'
+    php -r '
+$d = json_decode((string) file_get_contents($argv[1]), true);
+$d["files_count"] = is_array($d["files"] ?? null) ? count($d["files"]) : 0;
+unset($d["files"]);
+echo json_encode($d, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n";
+' "$NEW_DEPLOYED_JSON"
     exit 0
 fi
 
 # 7. Upload ins Staging-Verzeichnis (Live-Site läuft währenddessen ungestört weiter)
-write_step "Lade Update-Payload unterbrechungsfrei nach ${STAGE_REL} hoch..."
+write_step "Lade Update-Payload (${DEPLOY_MODE}) unterbrechungsfrei nach ${STAGE_REL} hoch..."
 run_sftp_batch "$UPLOAD_BATCH" || fail_deploy "SFTP-Upload ins Staging-Verzeichnis fehlgeschlagen. Die laufende Produktionsinstanz wurde NICHT verändert!"
 write_pass "Upload ins Staging-Verzeichnis abgeschlossen."
 
-# 8. Schneller Verzeichnis-Swap + Cache-Invalidierung
-write_step "Führe atomaren Verzeichnis-Swap & Cache-Invalidierung aus..."
+# 8. Schneller Swap + Cache-Invalidierung
+write_step "Führe ${DEPLOY_MODE}-Swap & Cache-Invalidierung aus..."
 run_sftp_batch "$SWAP_BATCH" || fail_deploy "SFTP-Swap fehlgeschlagen! Prüfe den Zustand und nutze ggf. --rollback ${PREV_NAME}."
-write_pass "Produktions-Update auf '${DEPLOY_VERSION}' erfolgreich live geschaltet!"
+write_pass "Produktions-Update auf '${DEPLOY_VERSION}' (${DEPLOY_MODE}) erfolgreich live geschaltet!"
 
 # 8b. Optionale automatische Datenbank-Migration nach dem Swap (E-006)
 if [[ "$ALLOW_MIGRATIONS" -eq 1 ]]; then
