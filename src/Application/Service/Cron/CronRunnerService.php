@@ -15,6 +15,7 @@ use App\Domain\Enum\AuditSeverity;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\TokenGenerator;
 use App\Infrastructure\Logging\AuditLogger;
+use App\Infrastructure\Logging\LogSanitizer;
 use Closure;
 use DateTimeImmutable;
 use DateTimeZone;
@@ -40,9 +41,11 @@ final readonly class CronRunnerService
 {
     public const float DEFAULT_TIME_BUDGET_SECONDS = 12.0;
     public const float MAX_TIME_BUDGET_SECONDS = 14.0;
+    public const int SLOW_RUN_WARNING_MS = 5000;
     public const int LOCK_TTL_SECONDS = CronLockService::DEFAULT_TTL_SECONDS;
     public const int IMAP_STAGE_MAX_SECONDS = 5;
     public const int UPDATE_CHECK_STAGE_MAX_SECONDS = 3;
+    private const int MAX_LOG_MESSAGE_LENGTH = 300;
 
     private const float MIN_BUDGET_FOR_WATCHDOG_SECONDS = 1.0;
     private const float MIN_BUDGET_FOR_DIGEST_SECONDS = 1.0;
@@ -142,7 +145,15 @@ final readonly class CronRunnerService
         $deadline = $startedAt + $budget;
 
         if (!$this->lockService->acquire(CronLockService::LOCK_MAIN, self::LOCK_TTL_SECONDS, $utcNow)) {
-            return CronRunResult::skippedLocked($this->elapsedMs($startedAt));
+            $elapsedMs = $this->elapsedMs($startedAt);
+            $this->logSafely(function () use ($utcNow, $elapsedMs): void {
+                $this->logger->warning('cron.run.skipped_locked', [
+                    'occurred_at_utc' => $utcNow->format('Y-m-d\TH:i:s\Z'),
+                    'duration_ms' => $elapsedMs,
+                ]);
+            });
+
+            return CronRunResult::skippedLocked($elapsedMs);
         }
 
         $checkedDevices = 0;
@@ -150,18 +161,26 @@ final readonly class CronRunnerService
         $remindersSent = 0;
         $imapStatus = 'disabled';
         $imapProcessed = 0;
+        $imapDurationMs = 0;
+        $evaluatorDurationMs = 0;
         $watchdogStatus = 'disabled';
+        $watchdogDurationMs = 0;
         $digestStatus = 'disabled';
         $digestSent = 0;
+        $digestDurationMs = 0;
         $retentionStatus = 'skipped';
         $prunedTotal = 0;
+        $retentionDurationMs = 0;
         $updatesStatus = $this->updateCheckRunner === null ? 'disabled' : 'skipped';
+        $updatesDurationMs = 0;
         $hadErrors = false;
         $budgetExceeded = false;
 
         try {
             // Stufe 1: Optionales IMAP-Heartbeat-Polling (max. 5 s, Intervall-gesteuert)
+            $stageStart = ($this->monotonicClock)();
             [$imapStatus, $imapProcessed, $imapError, $imapBudgetHit] = $this->runImapStage($utcNow, $deadline);
+            $imapDurationMs = $this->elapsedMs($stageStart);
             if ($imapError) {
                 $hadErrors = true;
             }
@@ -170,6 +189,7 @@ final readonly class CronRunnerService
             }
 
             // Stufe 2: Fälligkeitsprüfung aller Geräte (Kernstufe – läuft stets bei erworbenem Lock)
+            $stageStart = ($this->monotonicClock)();
             try {
                 $evalResult = $this->checkEvaluatorService->evaluate($utcNow);
                 $checkedDevices = $evalResult->checkedDevices;
@@ -180,13 +200,13 @@ final readonly class CronRunnerService
                 }
             } catch (Throwable $exception) {
                 $hadErrors = true;
-                $this->logger->error('Fehler in Cron-Stufe CheckEvaluatorService.', [
-                    'exception' => $exception::class,
-                ]);
+                $this->logStageError('CheckEvaluatorService', $exception, $this->elapsedMs($stageStart));
             }
+            $evaluatorDurationMs = $this->elapsedMs($stageStart);
 
             // Stufe 3: Outbound-Watchdog (sofern Restbudget ausreicht)
             if ($this->remainingSeconds($deadline) >= self::MIN_BUDGET_FOR_WATCHDOG_SECONDS) {
+                $stageStart = ($this->monotonicClock)();
                 try {
                     $wdResult = $this->watchdogService->pingIfDue($utcNow);
                     if ($wdResult->attempted) {
@@ -200,10 +220,9 @@ final readonly class CronRunnerService
                 } catch (Throwable $exception) {
                     $watchdogStatus = 'error';
                     $hadErrors = true;
-                    $this->logger->error('Fehler in Cron-Stufe WatchdogService.', [
-                        'exception' => $exception::class,
-                    ]);
+                    $this->logStageError('WatchdogService', $exception, $this->elapsedMs($stageStart));
                 }
+                $watchdogDurationMs = $this->elapsedMs($stageStart);
             } else {
                 $watchdogStatus = 'skipped_budget';
                 $budgetExceeded = true;
@@ -211,6 +230,7 @@ final readonly class CronRunnerService
 
             // Stufe 4: Täglicher Statusbericht (idempotent 1×/Tag)
             if ($this->remainingSeconds($deadline) >= self::MIN_BUDGET_FOR_DIGEST_SECONDS) {
+                $stageStart = ($this->monotonicClock)();
                 try {
                     $digestResult = $this->dailyDigestService->sendIfDue($utcNow);
                     if ($digestResult->executed) {
@@ -225,10 +245,9 @@ final readonly class CronRunnerService
                 } catch (Throwable $exception) {
                     $digestStatus = 'error';
                     $hadErrors = true;
-                    $this->logger->error('Fehler in Cron-Stufe DailyDigestService.', [
-                        'exception' => $exception::class,
-                    ]);
+                    $this->logStageError('DailyDigestService', $exception, $this->elapsedMs($stageStart));
                 }
+                $digestDurationMs = $this->elapsedMs($stageStart);
             } else {
                 $digestStatus = 'skipped_budget';
                 $budgetExceeded = true;
@@ -236,6 +255,7 @@ final readonly class CronRunnerService
 
             // Stufe 5: Automatisches Datenbank-Pruning (idempotent 1×/UTC-Tag)
             if ($this->remainingSeconds($deadline) >= self::MIN_BUDGET_FOR_RETENTION_SECONDS) {
+                $stageStart = ($this->monotonicClock)();
                 try {
                     $retentionResult = $this->retentionService->pruneIfDue($utcNow);
                     if ($retentionResult->executed) {
@@ -247,10 +267,9 @@ final readonly class CronRunnerService
                 } catch (Throwable $exception) {
                     $retentionStatus = 'error';
                     $hadErrors = true;
-                    $this->logger->error('Fehler in Cron-Stufe RetentionService.', [
-                        'exception' => $exception::class,
-                    ]);
+                    $this->logStageError('RetentionService', $exception, $this->elapsedMs($stageStart));
                 }
+                $retentionDurationMs = $this->elapsedMs($stageStart);
             } else {
                 $retentionStatus = 'skipped_budget';
                 $budgetExceeded = true;
@@ -260,6 +279,7 @@ final readonly class CronRunnerService
             if ($this->updateCheckRunner !== null) {
                 $remaining = $this->remainingSeconds($deadline);
                 if ($remaining >= self::MIN_BUDGET_FOR_UPDATES_SECONDS) {
+                    $stageStart = ($this->monotonicClock)();
                     $stageTimeout = max(1, min(self::UPDATE_CHECK_STAGE_MAX_SECONDS, (int) floor($remaining)));
                     try {
                         $updateSummary = $this->updateCheckRunner->runIfDue($utcNow, $stageTimeout);
@@ -274,10 +294,9 @@ final readonly class CronRunnerService
                     } catch (Throwable $exception) {
                         $updatesStatus = 'error';
                         $hadErrors = true;
-                        $this->logger->error('Fehler in Cron-Stufe UpdateCheckRunner.', [
-                            'exception' => $exception::class,
-                        ]);
+                        $this->logStageError('UpdateCheckRunner', $exception, $this->elapsedMs($stageStart));
                     }
+                    $updatesDurationMs = $this->elapsedMs($stageStart);
                 } else {
                     $updatesStatus = 'skipped_budget';
                     $budgetExceeded = true;
@@ -315,9 +334,89 @@ final readonly class CronRunnerService
                     meta: $result->toCompactPayload(),
                 );
             } catch (Throwable $releaseException) {
-                $this->logger->error('Freigabe des Cron-Locks fehlgeschlagen.', [
-                    'exception' => $releaseException::class,
-                ]);
+                $this->logSafely(function () use ($releaseException): void {
+                    $this->logger->error('Freigabe des Cron-Locks fehlgeschlagen.', [
+                        'exception' => $releaseException::class,
+                        'exception_message' => LogSanitizer::sanitizeString(
+                            $releaseException->getMessage(),
+                            self::MAX_LOG_MESSAGE_LENGTH,
+                        ),
+                    ]);
+                });
+            }
+
+            $isSlowRun = $durationMs >= self::SLOW_RUN_WARNING_MS;
+            if ($finalStatus === CronRunResult::STATUS_PARTIAL || $isSlowRun) {
+                $eventName = $finalStatus === CronRunResult::STATUS_PARTIAL
+                    ? 'cron.run.partial'
+                    : 'cron.run.slow';
+
+                $this->logSafely(function () use (
+                    $eventName,
+                    $utcNow,
+                    $finalStatus,
+                    $durationMs,
+                    $isSlowRun,
+                    $budgetExceeded,
+                    $hadErrors,
+                    $checkedDevices,
+                    $markedDown,
+                    $remindersSent,
+                    $imapStatus,
+                    $imapProcessed,
+                    $imapDurationMs,
+                    $evaluatorDurationMs,
+                    $watchdogStatus,
+                    $watchdogDurationMs,
+                    $digestStatus,
+                    $digestSent,
+                    $digestDurationMs,
+                    $retentionStatus,
+                    $prunedTotal,
+                    $retentionDurationMs,
+                    $updatesStatus,
+                    $updatesDurationMs,
+                ): void {
+                    $this->logger->warning($eventName, [
+                        'occurred_at_utc' => $utcNow->format('Y-m-d\TH:i:s\Z'),
+                        'status' => $finalStatus,
+                        'duration_ms' => $durationMs,
+                        'slow_run' => $isSlowRun,
+                        'budget_limited' => $budgetExceeded,
+                        'had_errors' => $hadErrors,
+                        'checked' => $checkedDevices,
+                        'down' => $markedDown,
+                        'reminders' => $remindersSent,
+                        'stages' => [
+                            'imap' => [
+                                'status' => $imapStatus,
+                                'processed' => $imapProcessed,
+                                'duration_ms' => $imapDurationMs,
+                            ],
+                            'evaluator' => [
+                                'duration_ms' => $evaluatorDurationMs,
+                            ],
+                            'watchdog' => [
+                                'status' => $watchdogStatus,
+                                'duration_ms' => $watchdogDurationMs,
+                            ],
+                            'digest' => [
+                                'status' => $digestStatus,
+                                'sent' => $digestSent,
+                                'duration_ms' => $digestDurationMs,
+                            ],
+                            'retention' => [
+                                'status' => $retentionStatus,
+                                'pruned' => $prunedTotal,
+                                'duration_ms' => $retentionDurationMs,
+                            ],
+                            'updates' => [
+                                'status' => $updatesStatus,
+                                'duration_ms' => $updatesDurationMs,
+                            ],
+                        ],
+                    ]);
+                });
             }
         }
 
@@ -366,9 +465,7 @@ final readonly class CronRunnerService
 
             return [$pollResult->status, $pollResult->processedCount, $hadError, false];
         } catch (Throwable $exception) {
-            $this->logger->error('Fehler in Cron-Stufe ImapPollingService.', [
-                'exception' => $exception::class,
-            ]);
+            $this->logStageError('ImapPollingService', $exception);
 
             return ['error', 0, true, false];
         }
@@ -430,5 +527,37 @@ final readonly class CronRunnerService
     private function elapsedMs(float $startedAt): int
     {
         return max(0, (int) round((($this->monotonicClock)() - $startedAt) * 1000.0));
+    }
+
+    private function logStageError(string $stageName, Throwable $exception, ?int $stageDurationMs = null): void
+    {
+        $context = [
+            'stage' => $stageName,
+            'exception' => $exception::class,
+            'exception_message' => LogSanitizer::sanitizeString(
+                $exception->getMessage(),
+                self::MAX_LOG_MESSAGE_LENGTH,
+            ),
+        ];
+
+        if ($stageDurationMs !== null) {
+            $context['stage_duration_ms'] = $stageDurationMs;
+        }
+
+        $this->logSafely(function () use ($stageName, $context): void {
+            $this->logger->error(sprintf('Fehler in Cron-Stufe %s.', $stageName), $context);
+        });
+    }
+
+    /**
+     * @param callable(): void $writeLog
+     */
+    private function logSafely(callable $writeLog): void
+    {
+        try {
+            $writeLog();
+        } catch (Throwable) {
+            // ASVS V16.5.2: Ein Logger-Ausfall darf weder den Cron-Lauf noch die Lock-Freigabe abbrechen.
+        }
     }
 }

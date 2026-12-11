@@ -226,7 +226,7 @@ Um Fehlkonfigurationen, Hosting-Eigenheiten oder verpasste Alarme sicher auszusc
   - Push-Zustellung & Ruhezeiten (Quiet Hours inkl. Mitternacht-Übergang)
   - Automatischer E-Mail-Fallback (kurzzeitig ungültiges Ziel bei einem Test-Push-Kanal prüfen)
   - Recovery-Meldung (`DOWN → UP`)
-- [ ] `cron-job.org`-Verlauf kontrollieren: Keine unerwarteten Timeouts (> 15 s) oder `5xx`-Antworten.
+- [ ] `cron-job.org`-Verlauf und `var/log/app-YYYY-MM-DD.log` kontrollieren: Keine unerwarteten Timeouts (> 15 s), `5xx`-Antworten oder `cron.run.slow`/`cron.run.partial`/`cron.run.skipped_locked`-Warnungen.
 - [ ] Outbound-Watchdog kontrollieren: Externe Watchdog-Instanz empfängt regelmäßige Lebenszeichen.
 
 ### Woche 3 – Disaster-Recovery-Drill (Host-Umzugs-Probe)

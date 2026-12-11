@@ -51,6 +51,9 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\DBAL\Connection;
 use Doctrine\ORM\EntityManagerInterface;
+use Monolog\Handler\TestHandler;
+use Monolog\Level;
+use Monolog\Logger;
 use PHPUnit\Framework\TestCase;
 use Psr\Container\ContainerInterface;
 use Psr\Http\Message\ResponseInterface;
@@ -664,6 +667,154 @@ final class CronEndpointTest extends TestCase
         self::assertSame(CronRunResult::STATUS_PARTIAL, $degradedResult->status);
         self::assertSame('error', $degradedResult->updatesStatus);
         self::assertFalse($lockService->getStatus()->isCurrentlyLocked);
+    }
+
+    public function testCronLoggingRecordsSlowRunsPartialRunsLockSkipsAndSanitizedStageErrors(): void
+    {
+        [$app] = $this->bootstrap();
+        $container = $app->getContainer();
+        self::assertInstanceOf(ContainerInterface::class, $container);
+
+        /** @var SettingsService $settings */
+        $settings = $container->get(SettingsService::class);
+        /** @var CronLockService $lockService */
+        $lockService = $container->get(CronLockService::class);
+        /** @var CryptoService $crypto */
+        $crypto = $container->get(CryptoService::class);
+        /** @var TokenGenerator $tokenGenerator */
+        $tokenGenerator = $container->get(TokenGenerator::class);
+        /** @var ImapPollingService $imapPolling */
+        $imapPolling = $container->get(ImapPollingService::class);
+        /** @var CheckEvaluatorService $evaluator */
+        $evaluator = $container->get(CheckEvaluatorService::class);
+        /** @var WatchdogService $watchdog */
+        $watchdog = $container->get(WatchdogService::class);
+        /** @var DailyDigestService $digest */
+        $digest = $container->get(DailyDigestService::class);
+        /** @var RetentionService $retention */
+        $retention = $container->get(RetentionService::class);
+        /** @var AuditLogger $auditLogger */
+        $auditLogger = $container->get(AuditLogger::class);
+
+        $testHandler = new TestHandler(Level::Debug);
+        $testLogger = new Logger('cron-test', [$testHandler]);
+
+        // 1. Schneller OK-Lauf (< 5 s) -> kein cron.run.*-Warning (kein Log-Spam)
+        $fastRunner = new CronRunnerService(
+            $lockService,
+            $settings,
+            $crypto,
+            $tokenGenerator,
+            $imapPolling,
+            $evaluator,
+            $watchdog,
+            $digest,
+            $retention,
+            $auditLogger,
+            $testLogger,
+            null,
+            static fn (): float => 100.0,
+        );
+        $fastResult = $fastRunner->run();
+        self::assertSame(CronRunResult::STATUS_OK, $fastResult->status);
+        self::assertFalse($testHandler->hasWarningRecords());
+
+        // 2. Langsamer OK-Lauf (>= 5 s, innerhalb des 12-s-Budgets) -> cron.run.slow Warning mit Stufen-Details
+        $slowTick = 0;
+        $slowClock = static function () use (&$slowTick): float {
+            $slowTick++;
+
+            return $slowTick === 1 ? 100.0 : 106.2;
+        };
+        $slowRunner = new CronRunnerService(
+            $lockService,
+            $settings,
+            $crypto,
+            $tokenGenerator,
+            $imapPolling,
+            $evaluator,
+            $watchdog,
+            $digest,
+            $retention,
+            $auditLogger,
+            $testLogger,
+            null,
+            $slowClock,
+        );
+        $slowResult = $slowRunner->run();
+        self::assertSame(CronRunResult::STATUS_OK, $slowResult->status);
+        self::assertSame(6200, $slowResult->durationMs);
+
+        $slowWarnings = array_values(array_filter(
+            $testHandler->getRecords(),
+            static fn ($record): bool => $record->level === Level::Warning && $record->message === 'cron.run.slow',
+        ));
+        self::assertCount(1, $slowWarnings);
+        self::assertSame(6200, $slowWarnings[0]->context['duration_ms'] ?? null);
+        self::assertTrue($slowWarnings[0]->context['slow_run'] ?? false);
+        self::assertSame('ok', $slowWarnings[0]->context['status'] ?? null);
+        self::assertIsArray($slowWarnings[0]->context['stages'] ?? null);
+        self::assertArrayHasKey('evaluator', $slowWarnings[0]->context['stages']);
+        self::assertArrayHasKey('retention', $slowWarnings[0]->context['stages']);
+
+        // 3. Stage-Exception mit CRLF & Secret -> bereinigtes Error-Log + cron.run.partial Warning
+        $testHandler->clear();
+        $failingUpdateRunner = new class () implements CronUpdateCheckRunnerInterface {
+            public function runIfDue(?DateTimeImmutable $now = null, int $timeoutSeconds = 3): CronUpdateCheckSummary
+            {
+                throw new RuntimeException("API-Fehler\r\nAuthorization: Bearer geheimer-token-123456");
+            }
+        };
+        $partialRunner = new CronRunnerService(
+            $lockService,
+            $settings,
+            $crypto,
+            $tokenGenerator,
+            $imapPolling,
+            $evaluator,
+            $watchdog,
+            $digest,
+            $retention,
+            $auditLogger,
+            $testLogger,
+            $failingUpdateRunner,
+        );
+        $partialResult = $partialRunner->run();
+        self::assertSame(CronRunResult::STATUS_PARTIAL, $partialResult->status);
+
+        $stageErrors = array_values(array_filter(
+            $testHandler->getRecords(),
+            static fn ($record): bool => $record->level === Level::Error && str_contains($record->message, 'UpdateCheckRunner'),
+        ));
+        self::assertCount(1, $stageErrors);
+        $sanitizedMsg = $stageErrors[0]->context['exception_message'] ?? '';
+        self::assertIsString($sanitizedMsg);
+        self::assertStringContainsString('API-Fehler', $sanitizedMsg);
+        self::assertStringNotContainsString("\n", $sanitizedMsg);
+        self::assertStringNotContainsString("\r", $sanitizedMsg);
+        self::assertStringNotContainsString('geheimer-token-123456', $sanitizedMsg);
+        self::assertStringContainsString('[REDACTED]', $sanitizedMsg);
+
+        $partialWarnings = array_values(array_filter(
+            $testHandler->getRecords(),
+            static fn ($record): bool => $record->level === Level::Warning && $record->message === 'cron.run.partial',
+        ));
+        self::assertCount(1, $partialWarnings);
+        self::assertTrue($partialWarnings[0]->context['had_errors'] ?? false);
+        self::assertIsArray($partialWarnings[0]->context['stages'] ?? null);
+        self::assertIsArray($partialWarnings[0]->context['stages']['updates'] ?? null);
+        self::assertSame('error', $partialWarnings[0]->context['stages']['updates']['status'] ?? null);
+
+        // 4. Übersprungener Lauf wegen aktivem Lock -> cron.run.skipped_locked Warning
+        $testHandler->clear();
+        self::assertTrue($lockService->acquire(CronLockService::LOCK_MAIN, 60));
+        $lockedResult = $fastRunner->run();
+        self::assertSame(CronRunResult::STATUS_SKIPPED_LOCKED, $lockedResult->status);
+        $lockWarnings = array_values(array_filter(
+            $testHandler->getRecords(),
+            static fn ($record): bool => $record->level === Level::Warning && $record->message === 'cron.run.skipped_locked',
+        ));
+        self::assertCount(1, $lockWarnings);
     }
 
     /**
