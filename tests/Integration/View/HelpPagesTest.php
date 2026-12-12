@@ -196,8 +196,10 @@ final class HelpPagesTest extends TestCase
         self::assertStringContainsString('duration_ms', $apiHtml);
         self::assertStringContainsString('exit_code', $apiHtml);
         self::assertStringContainsString('run_id', $apiHtml);
-        // Alle 4 geforderten Beispiel-Skripte (Bash, PowerShell, Python, Home Assistant rest_command)
+        // Alle geforderten Beispiel-Skripte (Bash minimal + Linux-Metrik-Cron, PowerShell, Python, Home Assistant rest_command)
         self::assertStringContainsString('#!/usr/bin/env bash', $apiHtml);
+        self::assertStringContainsString('help-script-linux-metrics', $apiHtml);
+        self::assertStringContainsString('disk_root_percent', $apiHtml);
         self::assertStringContainsString('Invoke-RestMethod', $apiHtml);
         self::assertStringContainsString('urllib.request', $apiHtml);
         self::assertStringContainsString('rest_command:', $apiHtml);

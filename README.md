@@ -60,6 +60,8 @@ curl -fsS -X POST "https://hb.example.at/api/v1/heartbeat" \
   }'
 ```
 
+Ein fertiges, abhängigkeitsfreies Linux-Cron-Skript (`LC_ALL=C`, Env-Datei `/etc/heartbeat-monitor.env` mit `chmod 600`, Token-Übergabe über `curl -K -` ohne `ps`-Leak, CPU/Load/RAM/Swap/Disk/Inodes/Uptime/Prozesse + optionale Auto-Erkennung für CPU-Temp, `systemd`, `apt`, `docker` und `mdraid`) liegt unter [`scripts/linux-heartbeat-metrics.sh`](scripts/linux-heartbeat-metrics.sh) und steht zusätzlich in `/help/custom-api` zum Kopieren bereit.
+
 ### Beispiel: Externer Cron-Aufruf (`POST /cron/run`, z. B. via `cron-job.org`)
 
 ```bash
@@ -99,7 +101,8 @@ heartbeat-monitoring/
 │   └── lang/de.php                 # Deutsche Sprachdatei (i18n-fähig)
 ├── scripts/
 │   ├── build-release.ps1           # Gehärtetes SFTP-Release-Build-Skript (--no-dev + Post-Build-Audit)
-│   └── dev-up.sh                   # Ein-Befehl-Startskript für lokale WSL-Testumgebung (SQLite + Migrationen + PHP-Server)
+│   ├── dev-up.sh                   # Ein-Befehl-Startskript für lokale WSL-Testumgebung (SQLite + Migrationen + PHP-Server)
+│   └── linux-heartbeat-metrics.sh  # Fertiges Linux-Cron-Skript für POST /api/v1/heartbeat (Systemmetriken ohne jq/Python)
 ├── src/
 │   ├── Adapter/
 │   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry

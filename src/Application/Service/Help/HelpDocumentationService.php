@@ -443,6 +443,117 @@ curl -fsS -m 10 --retry 3 -X POST "\${HEARTBEAT_URL}" \
   -d "\${PAYLOAD}" >/dev/null
 BASH;
 
+        $linuxMetricsScript = <<<BASH
+#!/usr/bin/env bash
+set -euo pipefail
+export LC_ALL=C
+umask 077
+
+# Konfiguration aus geschützter Env-Datei laden (chmod 600):
+#   HEARTBEAT_URL="{$apiUrl}"
+#   HEARTBEAT_TOKEN="<DEVICE_PING_TOKEN>"
+#   EXTRA_MOUNTS="/var /home"
+CONFIG_FILE="\${HEARTBEAT_CONFIG:-/etc/heartbeat-monitor.env}"
+if [[ -r "\${CONFIG_FILE}" ]]; then
+  source "\${CONFIG_FILE}"
+fi
+
+: "\${HEARTBEAT_URL:={$apiUrl}}"
+: "\${HEARTBEAT_TOKEN:?HEARTBEAT_TOKEN muss gesetzt sein}"
+EXTRA_MOUNTS="\${EXTRA_MOUNTS:-}"
+CURL_TIMEOUT="\${CURL_TIMEOUT:-15}"
+
+now_ms() {
+  local ms
+  ms="\$(date +%s%3N 2>/dev/null || true)"
+  if [[ "\${ms}" =~ ^[0-9]+\$ ]]; then printf '%s' "\${ms}"; else printf '%s000' "\$(date +%s)"; fi
+}
+json_escape() {
+  printf '%s' "\$1" | tr '\r\n\t' '   ' | sed -e 's/\\\\/\\\\\\\\/g' -e 's/"/\\\\"/g'
+}
+
+START_MS="\$(now_ms)"
+RUN_ID="cron-\$(date -u +%Y%m%d-%H%M%S)"
+HOSTNAME_SHORT="\$(hostname -s 2>/dev/null || hostname 2>/dev/null || echo 'linux')"
+
+# CPU (1s-Delta aus /proc/stat) & Load
+read -r _ u1 n1 s1 i1 w1 q1 sq1 st1 _ < /proc/stat
+sleep 1
+read -r _ u2 n2 s2 i2 w2 q2 sq2 st2 _ < /proc/stat
+CPU_PCT="\$(awk -v u1="\$u1" -v n1="\$n1" -v s1="\$s1" -v i1="\$i1" -v w1="\$w1" -v q1="\$q1" -v sq1="\$sq1" -v st1="\$st1" \\
+                -v u2="\$u2" -v n2="\$n2" -v s2="\$s2" -v i2="\$i2" -v w2="\$w2" -v q2="\$q2" -v sq2="\$sq2" -v st2="\$st2" \\
+  'BEGIN { t1=u1+n1+s1+i1+w1+q1+sq1+st1; idle1=i1+w1; t2=u2+n2+s2+i2+w2+q2+sq2+st2; idle2=i2+w2; dt=t2-t1; di=idle2-idle1; printf "%.1f", (dt>0 ? ((dt-di)*100.0/dt) : 0.0); }')"
+CPU_CORES="\$(nproc 2>/dev/null || grep -c '^processor' /proc/cpuinfo)"
+read -r LOAD_1M LOAD_5M LOAD_15M _ < /proc/loadavg
+LOAD_1M_PER_CORE="\$(awk -v l="\${LOAD_1M}" -v c="\${CPU_CORES}" 'BEGIN { printf "%.2f", (c>0 ? l/c : 0) }')"
+
+# RAM & Swap (/proc/meminfo)
+read -r MEM_TOTAL_MB MEM_USED_MB MEM_AVAIL_MB MEM_PCT SWAP_USED_MB SWAP_PCT < <(
+  awk '/^MemTotal:/{mt=\$2}/^MemAvailable:/{ma=\$2;h=1}/^MemFree:/{mf=\$2}/^Buffers:/{b=\$2}/^Cached:/{c=\$2}/^SwapTotal:/{st=\$2}/^SwapFree:/{sf=\$2}
+       END{if(!h)ma=mf+b+c;mu=(mt>ma?mt-ma:0);mp=(mt>0?mu*100.0/mt:0);su=(st>sf?st-sf:0);sp=(st>0?su*100.0/st:0);printf "%.0f %.0f %.0f %.1f %.0f %.1f\\n",mt/1024,mu/1024,ma/1024,mp,su/1024,sp;}' /proc/meminfo
+)
+
+# Disk (/), Inodes, Uptime & Prozesse
+read -r DISK_ROOT_PCT DISK_ROOT_FREE_GB < <(df -P -k / | awk 'NR==2 { gsub(/%/,"",\$5); printf "%.1f %.2f\\n", \$5+0, \$4/1048576.0 }')
+INODE_ROOT_PCT="\$(df -P -i / | awk 'NR==2 { gsub(/%/,"",\$5); if (\$5 ~ /^[0-9]+(\\.[0-9]+)?\$/) print \$5 }')"
+UPTIME_HOURS="\$(awk '{ printf "%.2f", \$1/3600.0 }' /proc/uptime)"
+PROCS_TOTAL="\$(ps -e --no-headers 2>/dev/null | wc -l | tr -dc '0-9')"
+ZOMBIE_PROCS="\$(ps -eo stat= 2>/dev/null | awk '\$1 ~ /^Z/ { c++ } END { print c+0 }')"
+REBOOT_REQUIRED="false"; [[ -f /var/run/reboot-required ]] && REBOOT_REQUIRED="true"
+
+METRICS_PARTS=()
+add_num() { [[ -z "\$2" ]] && return 0; if [[ -n "\${3:-}" ]]; then METRICS_PARTS+=("\"\$1\":{\"value\":\$2,\"unit\":\"\$(json_escape "\$3")\"}"); else METRICS_PARTS+=("\"\$1\":\$2"); fi; }
+
+add_num "cpu_percent" "\${CPU_PCT}" "%"; add_num "cpu_cores" "\${CPU_CORES}"
+add_num "load_1m" "\${LOAD_1M}"; add_num "load_5m" "\${LOAD_5M}"; add_num "load_15m" "\${LOAD_15M}"; add_num "load_1m_per_core" "\${LOAD_1M_PER_CORE}"
+add_num "mem_percent" "\${MEM_PCT}" "%"; add_num "mem_used_mb" "\${MEM_USED_MB}" "MB"; add_num "mem_available_mb" "\${MEM_AVAIL_MB}" "MB"; add_num "mem_total_mb" "\${MEM_TOTAL_MB}" "MB"
+add_num "swap_percent" "\${SWAP_PCT}" "%"; add_num "swap_used_mb" "\${SWAP_USED_MB}" "MB"
+add_num "disk_root_percent" "\${DISK_ROOT_PCT}" "%"; add_num "disk_root_free_gb" "\${DISK_ROOT_FREE_GB}" "GB"
+[[ -n "\${INODE_ROOT_PCT}" ]] && add_num "inode_root_percent" "\${INODE_ROOT_PCT}" "%"
+add_num "uptime_hours" "\${UPTIME_HOURS}" "h"; add_num "processes_total" "\${PROCS_TOTAL:-0}"; add_num "zombie_processes" "\${ZOMBIE_PROCS:-0}"
+METRICS_PARTS+=("\"reboot_required\":\${REBOOT_REQUIRED}")
+
+for mp in \${EXTRA_MOUNTS}; do
+  [[ -d "\${mp}" ]] || continue
+  slug="\$(printf '%s' "\${mp}" | sed -E 's#^/+##; s#[^a-zA-Z0-9._-]+#_#g; s#^_+|_+\$##g' | cut -c1-40)"
+  [[ -z "\${slug}" ]] && continue
+  read -r mp_pct mp_free_gb < <(df -P -k "\${mp}" | awk 'NR==2 { gsub(/%/,"",\$5); printf "%.1f %.2f\\n", \$5+0, \$4/1048576.0 }')
+  add_num "disk_\${slug}_percent" "\${mp_pct}" "%"; add_num "disk_\${slug}_free_gb" "\${mp_free_gb}" "GB"
+done
+
+# Optionale Auto-Erkennung: CPU-Temp, systemd, APT, Docker, mdraid
+if [[ -r /sys/class/thermal/thermal_zone0/temp ]]; then
+  RAW_TEMP="\$(tr -dc '0-9-' < /sys/class/thermal/thermal_zone0/temp)"
+  [[ "\${RAW_TEMP}" =~ ^-?[0-9]+\$ ]] && add_num "cpu_temp" "\$(awk -v t="\${RAW_TEMP}" 'BEGIN { printf "%.1f", t/1000.0 }')" "°C"
+fi
+if command -v systemctl >/dev/null 2>&1 && [[ -d /run/systemd/system ]]; then
+  add_num "systemd_failed_units" "\$(systemctl --failed --no-legend --no-pager 2>/dev/null | awk 'NF { c++ } END { print c+0 }')"
+fi
+if [[ -x /usr/lib/update-notifier/apt-check ]]; then
+  IFS=';' read -r APT_TOTAL APT_SEC < <(/usr/lib/update-notifier/apt-check 2>&1 || true)
+  [[ "\${APT_TOTAL:-}" =~ ^[0-9]+\$ ]] && add_num "apt_updates_pending" "\${APT_TOTAL}"
+  [[ "\${APT_SEC:-}" =~ ^[0-9]+\$ ]] && add_num "apt_security_updates" "\${APT_SEC}"
+fi
+if command -v docker >/dev/null 2>&1 && docker info >/dev/null 2>&1; then
+  add_num "docker_containers_running" "\$(docker ps -q 2>/dev/null | wc -l | tr -dc '0-9')"
+  add_num "docker_containers_unhealthy" "\$(docker ps -q --filter health=unhealthy 2>/dev/null | wc -l | tr -dc '0-9')"
+fi
+if [[ -r /proc/mdstat ]] && grep -q '^md[0-9]' /proc/mdstat; then
+  add_num "mdraid_degraded" "\$(grep -cE '\\[[U_]*_[U_]*\\]' /proc/mdstat || true)"
+fi
+
+END_MS="\$(now_ms)"; DURATION_MS=\$(( END_MS >= START_MS ? END_MS - START_MS : 0 ))
+MESSAGE="\$(json_escape "\${HOSTNAME_SHORT}: CPU \${CPU_PCT}%, RAM \${MEM_PCT}%, Disk / \${DISK_ROOT_PCT}%, Load \${LOAD_1M}")"
+METRICS_JSON="\$(IFS=,; printf '%s' "\${METRICS_PARTS[*]}")"
+PAYLOAD="{\"status\":\"up\",\"message\":\"\${MESSAGE}\",\"duration_ms\":\${DURATION_MS},\"exit_code\":0,\"run_id\":\"\${RUN_ID}\",\"metrics\":{\${METRICS_JSON}}}"
+
+curl -fsS --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time "\${CURL_TIMEOUT}" --retry 2 --retry-delay 2 \\
+  -X POST "\${HEARTBEAT_URL}" -H "Content-Type: application/json" -H "Accept: application/json" -K - \\
+  --data-binary "\${PAYLOAD}" >/dev/null <<EOF
+header = "Authorization: Bearer \${HEARTBEAT_TOKEN}"
+EOF
+BASH;
+
         $powershellScript = <<<POWERSHELL
 #Requires -Version 5.1
 \$ErrorActionPreference = 'Stop'
@@ -611,10 +722,17 @@ YAML;
             ),
             'bash' => new HelpCodeSnippet(
                 id: 'help-script-bash',
-                title: 'Bash-Skript (Linux, NAS, Raspberry Pi, Proxmox)',
+                title: 'Bash-Skript (Minimal-Vorlage)',
                 language: 'Bash',
                 description: 'Sendet Laufzeit, Plattenbelegung und Systemlast geschützt im Authorization-Header via curl.',
                 code: $bashScript,
+            ),
+            'bash_linux_metrics' => new HelpCodeSnippet(
+                id: 'help-script-linux-metrics',
+                title: 'Vollständiges Linux-Server-Cron-Skript (scripts/linux-heartbeat-metrics.sh)',
+                language: 'Bash',
+                description: 'Erfasst CPU, Load, RAM/Swap, Disk/Inodes, Uptime, Prozesse, Reboot-Status sowie optional CPU-Temperatur, systemd, APT, Docker und mdraid ohne jq/Python. Übergibt das Bearer-Token via stdin (curl -K -) statt in der Prozessliste.',
+                code: $linuxMetricsScript,
             ),
             'powershell' => new HelpCodeSnippet(
                 id: 'help-script-powershell',
