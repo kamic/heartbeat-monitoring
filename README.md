@@ -361,4 +361,19 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
   -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -DryRun
 ```
 
+### `.hbbak`-Backup lokal auf Funktionalität testen (`E-016`)
+
+Mit [`scripts/verify-backup.sh`](scripts/verify-backup.sh) lässt sich jede verschlüsselte `.hbbak`-Backup-Datei lokal unter WSL gegen eine isolierte temporäre SQLite-Datenbank (echte Doctrine-Migrationen + echter `RestoreService`, ohne `config/bootstrap.php` oder `var/dev.sqlite` anzutasten) prüfen:
+
+```bash
+# 1. Integritäts-, Entschlüsselungs-, Schema-, FK- & Secret-Prüfung (Passphrase wird verdeckt abgefragt):
+./scripts/verify-backup.sh /pfad/zu/heartbeat-backup.hbbak
+
+# 2. Zusätzlich isolierten lokalen Test-Server starten, um die wiederhergestellte Instanz im Browser durchzuklicken:
+./scripts/verify-backup.sh /pfad/zu/heartbeat-backup.hbbak --serve --port 8081
+
+# 3. Direkt aus Windows PowerShell (Windows-Pfade werden per wslpath automatisch konvertiert):
+wsl ./scripts/verify-backup.sh "C:\Users\mkain\Downloads\heartbeat-backup.hbbak" --serve
+```
+
 Die vollständige Schritt-für-Schritt-Anleitung für 2-Subdomain-Setup, Let's Encrypt, optionale `.htpasswd`, `config/bootstrap.php`, `cron-job.org`, Qualys SSL Labs und den **2–4-wöchigen Parallelbetrieb neben `healthchecks.io`** befindet sich in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md).

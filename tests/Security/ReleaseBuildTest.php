@@ -455,5 +455,15 @@ final class ReleaseBuildTest extends TestCase
         foreach (['$WipeRemote', '$WithDbReset', '$YesWipeRemote', 'UNWIDERRUFLICHER WEBSPACE-WIPE', "exakt 'WIPE' eingeben"] as $ps1Wipe) {
             self::assertStringContainsString($ps1Wipe, $ps1, sprintf('deploy-update.ps1 muss %s für E-015 enthalten.', $ps1Wipe));
         }
+
+        // E-016: Lokales Backup-Prüfskript (LF-Zeilenenden, kein --password-CLI-Argument)
+        $verifyShPath = $this->rootDir . '/scripts/verify-backup.sh';
+        self::assertFileExists($verifyShPath);
+        $verifySh = file_get_contents($verifyShPath);
+        self::assertIsString($verifySh);
+        self::assertStringNotContainsString("\r", $verifySh, 'scripts/verify-backup.sh muss reine LF-Zeilenenden enthalten.');
+        self::assertStringNotContainsString('--password', $verifySh);
+        self::assertStringContainsString('tools/verify-backup.php', $verifySh);
+        self::assertStringContainsString('tools/verify-backup-router.php', $verifySh);
     }
 }
