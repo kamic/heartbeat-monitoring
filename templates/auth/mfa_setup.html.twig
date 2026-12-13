@@ -67,8 +67,21 @@
                 {{ csrf_input(csrf_token) }}
 
                 <div class="form-group">
-                    <label class="form-label" for="code">{{ t('auth.mfa_totp_code_label') }}</label>
-                    <input class="form-input text-mono" id="code" name="code" type="text" inputmode="numeric" maxlength="10" autocomplete="one-time-code" required>
+                    <label class="form-label" for="totp">{{ t('auth.mfa_totp_code_label') }}</label>
+                    <input
+                        class="form-input text-mono"
+                        id="totp"
+                        name="totp"
+                        type="text"
+                        inputmode="numeric"
+                        maxlength="10"
+                        autocomplete="one-time-code"
+                        autocapitalize="off"
+                        autocorrect="off"
+                        spellcheck="false"
+                        placeholder="123456"
+                        required
+                    >
                 </div>
 
                 <div class="form-actions">

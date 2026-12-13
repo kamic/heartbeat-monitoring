@@ -132,6 +132,7 @@ final readonly class AuthController
         $html = $this->twig->render('auth/mfa_verify.html.twig', [
             'csrf_token' => $this->getCsrfToken($request),
             'error' => null,
+            'recovery_open' => false,
         ]);
 
         $response = $response->withHeader('Content-Type', 'text/html; charset=UTF-8');
@@ -143,8 +144,16 @@ final readonly class AuthController
     public function verifyMfa(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $pendingToken = $this->getCookieValue($request, $this->cookieHelper->getMfaPendingCookieName());
-        $input = $this->extractBodyFields($request, ['code']);
-        $code = is_string($input['code'] ?? null) ? $input['code'] : '';
+        $input = $this->extractBodyFields($request, ['totp', 'recovery_code', 'code']);
+        $totpInput = is_string($input['totp'] ?? null) ? $input['totp'] : '';
+        $recoveryInput = is_string($input['recovery_code'] ?? null) ? $input['recovery_code'] : '';
+        $legacyCodeInput = is_string($input['code'] ?? null) ? $input['code'] : '';
+        $recoverySubmitted = trim($recoveryInput) !== '';
+        $code = match (true) {
+            trim($totpInput) !== '' => $totpInput,
+            $recoverySubmitted => $recoveryInput,
+            default => $legacyCodeInput,
+        };
 
         $result = $this->authService->verifyMfaLogin(
             pendingMfaToken: $pendingToken,
@@ -160,7 +169,7 @@ final readonly class AuthController
                 429,
                 $result->errorMessage ?? 'Zu viele MFA-Versuche.',
                 'auth/mfa_verify.html.twig',
-                [],
+                ['recovery_open' => $recoverySubmitted],
                 ['Retry-After' => (string) max(1, $result->retryAfterSeconds)],
             );
         }
@@ -201,6 +210,7 @@ final readonly class AuthController
             401,
             $result->errorMessage ?? 'Ungültiger oder bereits verwendeter Bestätigungscode.',
             'auth/mfa_verify.html.twig',
+            ['recovery_open' => $recoverySubmitted],
         );
     }
 
@@ -251,8 +261,10 @@ final readonly class AuthController
         }
 
         $setupCookie = $this->getCookieValue($request, $this->cookieHelper->getTotpSetupCookieName());
-        $input = $this->extractBodyFields($request, ['code']);
-        $code = is_string($input['code'] ?? null) ? $input['code'] : '';
+        $input = $this->extractBodyFields($request, ['totp', 'code']);
+        $code = is_string($input['totp'] ?? null) && trim($input['totp']) !== ''
+            ? $input['totp']
+            : (is_string($input['code'] ?? null) ? $input['code'] : '');
 
         $completed = $this->authService->completeTotpSetup(
             user: $user,
@@ -355,9 +367,11 @@ final readonly class AuthController
             return $response->withStatus(401);
         }
 
-        $input = $this->extractBodyFields($request, ['password', 'code', 'return']);
+        $input = $this->extractBodyFields($request, ['password', 'totp', 'code', 'return']);
         $password = is_string($input['password'] ?? null) ? $input['password'] : '';
-        $code = is_string($input['code'] ?? null) ? $input['code'] : null;
+        $code = is_string($input['totp'] ?? null) && trim($input['totp']) !== ''
+            ? $input['totp']
+            : (is_string($input['code'] ?? null) ? $input['code'] : null);
         $returnPath = $this->sanitizeRelativeReturnPath(is_string($input['return'] ?? null) ? $input['return'] : '/');
 
         $result = $this->authService->reauthenticate(

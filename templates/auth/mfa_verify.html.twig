@@ -25,7 +25,7 @@
 
     <section class="card">
         <h1>{{ t('auth.mfa_verify_title') }}</h1>
-        <p>Bitte den aktuellen 6-stelligen Code aus deiner Authenticator-App (TOTP) oder einen unbenutzten Einmal-Recovery-Code (<code>XXXXX-XXXXX</code>) eingeben.</p>
+        <p>{{ t('auth.mfa_verify_hint') }}</p>
 
         {% if error %}
             <div class="alert alert--danger" role="alert">
@@ -39,14 +39,56 @@
             {{ csrf_input(csrf_token) }}
 
             <div class="form-group">
-                <label class="form-label" for="code">{{ t('auth.mfa_code_label') }}</label>
-                <input class="form-input text-mono" id="code" name="code" type="text" maxlength="24" autocomplete="one-time-code" required>
+                <label class="form-label" for="totp">{{ t('auth.mfa_code_label') }}</label>
+                <input
+                    class="form-input text-mono"
+                    id="totp"
+                    name="totp"
+                    type="text"
+                    inputmode="numeric"
+                    maxlength="10"
+                    autocomplete="one-time-code"
+                    autocapitalize="off"
+                    autocorrect="off"
+                    spellcheck="false"
+                    placeholder="123456"
+                    autofocus
+                    required
+                >
             </div>
 
             <div class="form-actions">
                 <button type="submit" class="btn btn--primary btn--block">{{ t('auth.mfa_submit') }}</button>
             </div>
         </form>
+
+        <details class="inline-details section-spacer"{% if recovery_open|default(false) %} open{% endif %}>
+            <summary class="btn btn--ghost btn--sm">{{ t('auth.mfa_recovery_toggle') }}</summary>
+            <form method="post" action="/login/mfa" class="form-stack details-form">
+                {{ csrf_input(csrf_token) }}
+                <p class="form-help">{{ t('auth.mfa_recovery_hint') }}</p>
+
+                <div class="form-group">
+                    <label class="form-label" for="recovery_code">{{ t('auth.mfa_recovery_code_label') }}</label>
+                    <input
+                        class="form-input text-mono"
+                        id="recovery_code"
+                        name="recovery_code"
+                        type="text"
+                        maxlength="24"
+                        autocomplete="off"
+                        autocapitalize="characters"
+                        spellcheck="false"
+                        placeholder="XXXXX-XXXXX"
+                        required
+                    >
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--secondary btn--block">{{ t('auth.mfa_recovery_submit') }}</button>
+                </div>
+            </form>
+        </details>
 
         <div class="card__footer">
             <a class="cluster" href="/login">

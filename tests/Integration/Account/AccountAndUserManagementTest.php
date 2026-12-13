@@ -274,9 +274,16 @@ final class AccountAndUserManagementTest extends TestCase
 
         $reauthGetResponse = $app->handle($reauthGet);
         self::assertSame(200, $reauthGetResponse->getStatusCode());
-        self::assertStringContainsString('Identität bestätigen', (string) $reauthGetResponse->getBody());
+        $reauthHtml = (string) $reauthGetResponse->getBody();
+        self::assertStringContainsString('Identität bestätigen', $reauthHtml);
+        self::assertStringContainsString('for="totp">Authenticator-Code (TOTP)</label>', $reauthHtml);
+        self::assertStringContainsString('id="totp"', $reauthHtml);
+        self::assertStringContainsString('name="totp"', $reauthHtml);
+        self::assertStringContainsString('autocomplete="one-time-code"', $reauthHtml);
+        self::assertStringContainsString('inputmode="numeric"', $reauthHtml);
+        self::assertStringContainsString('placeholder="123456"', $reauthHtml);
 
-        // 3. POST /reauth mit gültigem Passwort + aktuellem TOTP-Code -> 302 + neues Session-Cookie
+        // 3. POST /reauth mit gültigem Passwort + aktuellem TOTP-Code (Feld 'totp') -> 302 + neues Session-Cookie
         $liveTotp = TOTP::createFromSecret($provisioning->secret, new FixedOrSystemClock(new DateTimeImmutable('now', new DateTimeZone('UTC'))));
         $liveTotp->setPeriod(TotpService::PERIOD_SECONDS);
         $liveTotp->setDigits(TotpService::DIGITS);
@@ -289,7 +296,7 @@ final class AccountAndUserManagementTest extends TestCase
             ->withParsedBody([
                 '_csrf' => $s1->session->getCsrfToken(),
                 'password' => 'InitialSecurePass#2026',
-                'code' => $liveTotp->now(),
+                'totp' => $liveTotp->now(),
                 'return' => '/account/sessions',
             ]);
 

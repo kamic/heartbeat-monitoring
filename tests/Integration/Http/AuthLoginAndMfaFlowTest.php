@@ -77,7 +77,21 @@ final class AuthLoginAndMfaFlowTest extends TestCase
         $onboardingSessionCookie = $this->extractCookieValue($firstLogin->getHeader('Set-Cookie'), '__Host-hb_session');
         self::assertNotNull($onboardingSessionCookie);
 
-        // 3. GET /mfa/setup liefert TOTP-Secret + lokalen SVG-QR-Code + verschlüsseltes Setup-Cookie
+        // 3a. GET /mfa/setup (HTML) nutzt universelle TOTP-Passwortmanager-Attribute
+        $mfaSetupHtml = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/mfa/setup')
+                ->withCookieParams(['__Host-hb_session' => $onboardingSessionCookie]),
+        );
+        self::assertSame(200, $mfaSetupHtml->getStatusCode());
+        $setupHtmlBody = (string) $mfaSetupHtml->getBody();
+        self::assertStringContainsString('for="totp">Authenticator-Code (TOTP)</label>', $setupHtmlBody);
+        self::assertStringContainsString('id="totp"', $setupHtmlBody);
+        self::assertStringContainsString('name="totp"', $setupHtmlBody);
+        self::assertStringContainsString('autocomplete="one-time-code"', $setupHtmlBody);
+        self::assertStringContainsString('inputmode="numeric"', $setupHtmlBody);
+        self::assertStringContainsString('placeholder="123456"', $setupHtmlBody);
+
+        // 3b. GET /mfa/setup liefert TOTP-Secret + lokalen SVG-QR-Code + verschlüsseltes Setup-Cookie
         $mfaSetupGet = $app->handle(
             $factory->createServerRequest('GET', 'https://ops.example.test/mfa/setup')
                 ->withCookieParams(['__Host-hb_session' => $onboardingSessionCookie])
@@ -164,7 +178,46 @@ final class AuthLoginAndMfaFlowTest extends TestCase
         self::assertNotNull($pendingMfaCookie);
         self::assertNull($this->extractCookieValue($secondLogin->getHeader('Set-Cookie'), '__Host-hb_session'));
 
-        // 7. MFA mit Recovery-Code #1: 1. Mal OK -> 2. Mal abgelehnt (401)!
+        // 6b. GET /login/mfa (HTML) trennt reines TOTP-Feld (Bitwarden/Passwortmanager-konform) & <details>-Recovery-Formular
+        $mfaVerifyHtml = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/login/mfa', ['REMOTE_ADDR' => '198.51.100.10'])
+                ->withCookieParams([
+                    '__Host-hb_csrf' => $csrfCookie,
+                    '__Host-hb_mfa_pending' => $pendingMfaCookie,
+                ]),
+        );
+        self::assertSame(200, $mfaVerifyHtml->getStatusCode());
+        $mfaHtmlBody = (string) $mfaVerifyHtml->getBody();
+        self::assertStringContainsString('<label class="form-label" for="totp">Authenticator-Code (TOTP)</label>', $mfaHtmlBody);
+        self::assertStringContainsString('id="totp"', $mfaHtmlBody);
+        self::assertStringContainsString('name="totp"', $mfaHtmlBody);
+        self::assertStringContainsString('inputmode="numeric"', $mfaHtmlBody);
+        self::assertStringContainsString('autocomplete="one-time-code"', $mfaHtmlBody);
+        self::assertStringContainsString('placeholder="123456"', $mfaHtmlBody);
+        self::assertStringContainsString('autofocus', $mfaHtmlBody);
+        self::assertStringContainsString('<details class="inline-details section-spacer">', $mfaHtmlBody);
+        self::assertStringContainsString('id="recovery_code"', $mfaHtmlBody);
+        self::assertStringContainsString('name="recovery_code"', $mfaHtmlBody);
+        self::assertStringContainsString('autocomplete="off"', $mfaHtmlBody);
+
+        // 6c. Fehlgeschlagener recovery_code-HTML-POST öffnet den <details>-Bereich automatisch erneut
+        $mfaRecoveryInvalidHtml = $app->handle(
+            $factory->createServerRequest('POST', 'https://ops.example.test/login/mfa', ['REMOTE_ADDR' => '198.51.100.10'])
+                ->withCookieParams([
+                    '__Host-hb_csrf' => $csrfCookie,
+                    '__Host-hb_mfa_pending' => $pendingMfaCookie,
+                ])
+                ->withHeader('Sec-Fetch-Site', 'same-origin')
+                ->withHeader('Origin', 'https://ops.example.test')
+                ->withParsedBody([
+                    '_csrf' => $csrfCookie,
+                    'recovery_code' => 'WRONG-12345',
+                ]),
+        );
+        self::assertSame(401, $mfaRecoveryInvalidHtml->getStatusCode());
+        self::assertStringContainsString('<details class="inline-details section-spacer" open>', (string) $mfaRecoveryInvalidHtml->getBody());
+
+        // 7. MFA mit Recovery-Code #1 (über neues Feld recovery_code): 1. Mal OK -> 2. Mal abgelehnt (401)!
         $recoveryCode = is_string($completeJson['recovery_codes'][0] ?? null) ? $completeJson['recovery_codes'][0] : '';
         self::assertNotSame('', $recoveryCode);
 
@@ -179,7 +232,7 @@ final class AuthLoginAndMfaFlowTest extends TestCase
                 ->withHeader('Accept', 'application/json')
                 ->withParsedBody([
                     '_csrf' => $csrfCookie,
-                    'code' => $recoveryCode,
+                    'recovery_code' => $recoveryCode,
                 ]),
         );
         self::assertSame(200, $mfaRecoveryOk->getStatusCode());
