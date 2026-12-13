@@ -7,14 +7,17 @@ namespace App\Application\Service\Dashboard;
 use App\Application\Service\Cron\CronLockService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Location\LocationService;
+use App\Application\Service\Metric\MetricDisplayConfigService;
 use App\Application\Service\SettingsService;
 use App\Application\Service\System\ComponentUpdateCheckService;
 use App\Config\BootstrapConfig;
 use App\Domain\Entity\Device;
+use App\Domain\Entity\MetricRule;
 use App\Domain\Entity\User;
 use App\Domain\Enum\DeviceStatus;
 use DateTimeImmutable;
 use DateTimeZone;
+use Doctrine\ORM\EntityManagerInterface;
 use Throwable;
 
 /**
@@ -29,8 +32,6 @@ final readonly class DashboardService
 {
     public const string FILTER_ALL = 'all';
     public const string FILTER_ISSUES = 'issues';
-
-    private const int MAX_METRIC_PREVIEWS_PER_DEVICE = 4;
 
     /** @var list<string> */
     public const array ALLOWED_STATUS_FILTERS = [
@@ -51,6 +52,8 @@ final readonly class DashboardService
         private ComponentUpdateCheckService $updateCheckService,
         private SettingsService $settingsService,
         private BootstrapConfig $config,
+        private EntityManagerInterface $entityManager,
+        private MetricDisplayConfigService $metricDisplayConfigService,
     ) {
     }
 
@@ -69,6 +72,7 @@ final readonly class DashboardService
 
         $locations = $this->locationService->listForUser($actor);
         $devices = $this->deviceService->listForUser($actor, null, $ipAddress);
+        $ruleSeveritiesByDevice = $this->loadActiveRuleSeveritiesByDevice($devices);
 
         /** @var array<int, list<Device>> $devicesByLocation */
         $devicesByLocation = [];
@@ -105,7 +109,11 @@ final readonly class DashboardService
             $counts = $this->emptyCounts();
             $allSummaries = [];
             foreach ($locationDevices as $device) {
-                $summary = $this->buildDeviceSummary($device, $utcNow);
+                $summary = $this->buildDeviceSummary(
+                    $device,
+                    $utcNow,
+                    $ruleSeveritiesByDevice[$device->getId() ?? 0] ?? [],
+                );
                 $allSummaries[] = $summary;
                 $this->incrementCounts($counts, $summary->effectiveStatus);
                 $this->incrementKpiDeviceCounts($kpis, $summary->effectiveStatus);
@@ -202,12 +210,17 @@ final readonly class DashboardService
         // IDOR-Prüfung (wirft AuthorizationException für Viewer bei fremdem/unbekanntem Standort, LocationNotFoundException für Admin)
         $location = $this->locationService->getForUser($actor, $locationId, $ipAddress);
         $devices = $this->deviceService->listForUser($actor, $locationId, $ipAddress);
+        $ruleSeveritiesByDevice = $this->loadActiveRuleSeveritiesByDevice($devices);
 
         $counts = $this->emptyCounts();
         $filteredSummaries = [];
 
         foreach ($devices as $device) {
-            $summary = $this->buildDeviceSummary($device, $utcNow);
+            $summary = $this->buildDeviceSummary(
+                $device,
+                $utcNow,
+                $ruleSeveritiesByDevice[$device->getId() ?? 0] ?? [],
+            );
             $this->incrementCounts($counts, $summary->effectiveStatus);
 
             if (!$this->matchesStatusFilter($summary->effectiveStatus, $cleanStatus)) {
@@ -250,8 +263,14 @@ final readonly class DashboardService
         );
     }
 
-    private function buildDeviceSummary(Device $device, DateTimeImmutable $utcNow): DashboardDeviceSummary
-    {
+    /**
+     * @param array<string, string> $ruleSeveritiesByKey
+     */
+    private function buildDeviceSummary(
+        Device $device,
+        DateTimeImmutable $utcNow,
+        array $ruleSeveritiesByKey = [],
+    ): DashboardDeviceSummary {
         $effectivelyPaused = $this->deviceService->isEffectivelyPaused($device, $utcNow);
         $rawStatus = $device->getStatus();
         $effectiveStatus = $effectivelyPaused ? DeviceStatus::Paused : $rawStatus;
@@ -269,17 +288,67 @@ final readonly class DashboardService
             pausedUntil: $device->getPausedUntil(),
             lastPingAt: $device->getLastPingAt(),
             nextDueAt: $device->getNextDueAt(),
-            metricPreviews: $this->extractMetricPreviews($device->getLastMetricsJson()),
+            metricPreviews: $this->extractMetricPreviews(
+                $device->getLastMetricsJson(),
+                $device->getMetricDisplayConfigJson(),
+                $ruleSeveritiesByKey,
+            ),
         );
     }
 
     /**
-     * Decodiert bis zu 4 kompakte Metrik-Vorschau-Einträge aus `devices.last_metrics_json`.
+     * Lädt aktive Metrik-Schwellwertregeln für alle übergebenen Geräte in einer einzigen Query (kein N+1).
+     *
+     * @param list<Device> $devices
+     *
+     * @return array<int, array<string, string>>
+     */
+    private function loadActiveRuleSeveritiesByDevice(array $devices): array
+    {
+        if ($devices === []) {
+            return [];
+        }
+
+        /** @var list<MetricRule> $rules */
+        $rules = $this->entityManager->createQueryBuilder()
+            ->select('r')
+            ->from(MetricRule::class, 'r')
+            ->where('r.device IN (:devices)')
+            ->andWhere('r.isEnabled = true')
+            ->setParameter('devices', $devices)
+            ->getQuery()
+            ->getResult();
+
+        /** @var array<int, list<MetricRule>> $rulesByDevice */
+        $rulesByDevice = [];
+        foreach ($rules as $rule) {
+            $deviceId = $rule->getDevice()->getId();
+            if ($deviceId === null) {
+                continue;
+            }
+            $rulesByDevice[$deviceId][] = $rule;
+        }
+
+        $result = [];
+        foreach ($rulesByDevice as $deviceId => $deviceRules) {
+            $result[$deviceId] = $this->metricDisplayConfigService->buildRuleSeverityMap($deviceRules);
+        }
+
+        return $result;
+    }
+
+    /**
+     * Decodiert bis zu 4 priorisierte bzw. konfigurierte Metrik-Vorschau-Einträge aus `devices.last_metrics_json` (E-013).
+     *
+     * @param array<string, string> $ruleSeveritiesByKey
      *
      * @return list<DashboardMetricPreview>
      */
-    private function extractMetricPreviews(?string $rawJson): array
-    {
+    private function extractMetricPreviews(
+        ?string $rawJson,
+        ?string $displayConfigJson,
+        array $ruleSeveritiesByKey = [],
+    ): array {
         if ($rawJson === null || trim($rawJson) === '') {
             return [];
         }
@@ -295,47 +364,82 @@ final readonly class DashboardService
             return [];
         }
 
-        $previews = [];
+        /** @var array<string, DashboardMetricPreview> $byKey */
+        $byKey = [];
+        /** @var array<string, bool> $numericKeys */
+        $numericKeys = [];
+
         foreach ($decoded as $key => $entry) {
             if (!is_string($key) || trim($key) === '') {
                 continue;
             }
+            $cleanKey = trim($key);
 
             $displayValue = null;
             $unit = null;
+            $isNumeric = false;
 
             if (is_array($entry)) {
                 if (isset($entry['value_numeric']) && (is_int($entry['value_numeric']) || is_float($entry['value_numeric']) || is_numeric($entry['value_numeric']))) {
                     $displayValue = $this->formatNumericMetric((float) $entry['value_numeric']);
+                    $isNumeric = true;
                 } elseif (isset($entry['value_text']) && is_string($entry['value_text']) && trim($entry['value_text']) !== '') {
                     $displayValue = mb_substr(trim($entry['value_text']), 0, 32, 'UTF-8');
                 } elseif (isset($entry['value']) && is_scalar($entry['value'])) {
-                    $displayValue = is_bool($entry['value'])
-                        ? ($entry['value'] ? 'Ja' : 'Nein')
-                        : (is_numeric($entry['value']) ? $this->formatNumericMetric((float) $entry['value']) : mb_substr(trim($entry['value']), 0, 32, 'UTF-8'));
+                    if (is_bool($entry['value'])) {
+                        $displayValue = $entry['value'] ? 'Ja' : 'Nein';
+                    } elseif (is_numeric($entry['value'])) {
+                        $displayValue = $this->formatNumericMetric((float) $entry['value']);
+                        $isNumeric = true;
+                    } else {
+                        $displayValue = mb_substr(trim($entry['value']), 0, 32, 'UTF-8');
+                    }
                 }
 
                 if (isset($entry['unit']) && is_string($entry['unit']) && trim($entry['unit']) !== '') {
                     $unit = mb_substr(trim($entry['unit']), 0, 16, 'UTF-8');
                 }
             } elseif (is_scalar($entry)) {
-                $displayValue = is_bool($entry)
-                    ? ($entry ? 'Ja' : 'Nein')
-                    : (is_numeric($entry) ? $this->formatNumericMetric((float) $entry) : mb_substr(trim($entry), 0, 32, 'UTF-8'));
+                if (is_bool($entry)) {
+                    $displayValue = $entry ? 'Ja' : 'Nein';
+                } elseif (is_numeric($entry)) {
+                    $displayValue = $this->formatNumericMetric((float) $entry);
+                    $isNumeric = true;
+                } else {
+                    $displayValue = mb_substr(trim($entry), 0, 32, 'UTF-8');
+                }
             }
 
             if ($displayValue === null || $displayValue === '') {
                 continue;
             }
 
-            $previews[] = new DashboardMetricPreview(
-                key: mb_substr(trim($key), 0, 40, 'UTF-8'),
+            $byKey[$cleanKey] = new DashboardMetricPreview(
+                key: mb_substr($cleanKey, 0, 40, 'UTF-8'),
                 displayValue: $displayValue,
                 unit: $unit,
             );
+            if ($isNumeric) {
+                $numericKeys[$cleanKey] = true;
+            }
+        }
 
-            if (count($previews) >= self::MAX_METRIC_PREVIEWS_PER_DEVICE) {
-                break;
+        if ($byKey === []) {
+            return [];
+        }
+
+        $displayConfig = $this->metricDisplayConfigService->parse($displayConfigJson);
+        $selectedKeys = $this->metricDisplayConfigService->selectPreviewKeys(
+            availableKeys: array_keys($byKey),
+            config: $displayConfig,
+            ruleSeveritiesByKey: $ruleSeveritiesByKey,
+            numericKeys: $numericKeys,
+        );
+
+        $previews = [];
+        foreach ($selectedKeys as $selectedKey) {
+            if (isset($byKey[$selectedKey])) {
+                $previews[] = $byKey[$selectedKey];
             }
         }
 

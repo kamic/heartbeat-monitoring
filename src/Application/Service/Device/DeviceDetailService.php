@@ -14,6 +14,8 @@ use App\Application\Service\Heartbeat\HeartbeatPayloadTooLargeException;
 use App\Application\Service\Heartbeat\HeartbeatRateLimitException;
 use App\Application\Service\Heartbeat\HeartbeatValidationException;
 use App\Application\Service\Location\LocationService;
+use App\Application\Service\Metric\MetricDisplayConfig;
+use App\Application\Service\Metric\MetricDisplayConfigService;
 use App\Application\Service\Metric\MetricRuleService;
 use App\Application\Service\Schedule\CronGermanTranslator;
 use App\Application\Service\SettingsService;
@@ -23,11 +25,13 @@ use App\Domain\Entity\DeviceMetric;
 use App\Domain\Entity\MetricRule;
 use App\Domain\Entity\Ping;
 use App\Domain\Entity\User;
+use App\Domain\Enum\AuditSeverity;
 use App\Domain\Enum\DeviceStatus;
 use App\Domain\Enum\HeartbeatAdapterType;
 use App\Domain\Enum\MetricOperator;
 use App\Domain\Enum\PingSignalType;
 use App\Domain\Enum\ScheduleType;
+use App\Infrastructure\Logging\AuditLogger;
 use App\View\SvgMetricChart;
 use App\View\SvgMetricChartBuilder;
 use App\View\SvgMetricChartPoint;
@@ -61,7 +65,9 @@ final readonly class DeviceDetailService
 
     private const int MAX_PING_HISTORY_ITEMS = 50;
     private const int MAX_METRIC_ROWS_QUERY = 2500;
-    private const int MAX_CHARTS = 8;
+    private const int MAX_DETAIL_METRIC_ROWS_QUERY = 6000;
+    private const int MAX_DETAIL_CHARTS = 30;
+    private const int HISTORY_PAGE_SIZE = 50;
     private const int MAX_BODY_EXCERPT_DISPLAY = 240;
 
     /** @var list<HeartbeatAdapterType> */
@@ -85,6 +91,8 @@ final readonly class DeviceDetailService
         private SettingsService $settingsService,
         private AuthorizationService $authorizationService,
         private BootstrapConfig $config,
+        private MetricDisplayConfigService $metricDisplayConfigService,
+        private AuditLogger $auditLogger,
     ) {
     }
 
@@ -111,9 +119,20 @@ final readonly class DeviceDetailService
         $effectiveStatus = $isEffectivelyPaused ? DeviceStatus::Paused : $rawStatus;
 
         $metricRules = $this->metricRuleService->listForDevice($actor, $deviceId, $ipAddress);
-        $currentMetrics = $this->extractCurrentMetrics($device->getLastMetricsJson());
+        $displayConfig = $this->metricDisplayConfigService->parse($device->getMetricDisplayConfigJson());
+        $ruleSeverities = $this->metricDisplayConfigService->buildRuleSeverityMap($metricRules);
+
+        $allCurrentMetrics = $this->extractCurrentMetrics($device->getLastMetricsJson());
+        $currentMetrics = $this->selectOverviewCurrentMetrics($allCurrentMetrics, $displayConfig, $ruleSeverities);
+
         $timezone = $this->resolveDisplayTimezone();
-        $metricCharts = $this->buildMetricCharts($device, $selectedRange, $metricRules, $utcNow, $timezone);
+        $seriesByKey = $this->loadNumericMetricSeries($device, $selectedRange, $utcNow, self::MAX_METRIC_ROWS_QUERY, self::MAX_DETAIL_CHARTS);
+        $selectedChartKeys = $this->metricDisplayConfigService->selectOverviewChartKeys(
+            availableNumericKeys: array_keys($seriesByKey),
+            config: $displayConfig,
+            ruleSeveritiesByKey: $ruleSeverities,
+        );
+        $metricCharts = $this->renderChartsForKeys($seriesByKey, $selectedChartKeys, $selectedRange, $metricRules, $timezone);
         $pingHistory = $this->loadPingHistory($device, $actor->isAdmin());
 
         // ASVS V8.2.3: Endpunkt-Tokens, URLs & Filter-Regeln strikt nur für Admins
@@ -167,7 +186,191 @@ final readonly class DeviceDetailService
             endpointGuides: $endpointGuides,
             disabledAdapterLabels: $disabledAdapterLabels,
             filterRulesSummary: $filterRulesSummary,
+            totalCurrentMetricsCount: count($allCurrentMetrics),
+            totalChartMetricsCount: count($seriesByKey),
+            hasCustomMetricDisplay: !$displayConfig->isDefault(),
         );
+    }
+
+    /**
+     * Vollansicht aller Metriken, Verlaufsgrafiken und paginierter Verlaufstabelle (`/devices/{id}/metrics`, E-013).
+     *
+     * @throws DeviceNotFoundException
+     */
+    public function getDeviceMetricsDetail(
+        User $actor,
+        int $deviceId,
+        string $range = self::RANGE_24H,
+        ?string $selectedMetric = null,
+        int $page = 1,
+        string $ipAddress = '127.0.0.1',
+        ?DateTimeImmutable $now = null,
+    ): DeviceMetricsDetailData {
+        $utcNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('UTC'));
+
+        $selectedRange = $this->normalizeRange($range);
+        $device = $this->deviceService->getForUser($actor, $deviceId, $ipAddress);
+        $location = $device->getLocation();
+        $locationId = $location->getId() ?? 0;
+
+        $isEffectivelyPaused = $this->deviceService->isEffectivelyPaused($device, $utcNow);
+        $effectiveStatus = $isEffectivelyPaused ? DeviceStatus::Paused : $device->getStatus();
+
+        $metricRules = $this->metricRuleService->listForDevice($actor, $deviceId, $ipAddress);
+        $displayConfig = $this->metricDisplayConfigService->parse($device->getMetricDisplayConfigJson());
+        $ruleSeverities = $this->metricDisplayConfigService->buildRuleSeverityMap($metricRules);
+        $ruleSummaries = $this->buildRuleSummaryMap($metricRules);
+
+        $allCurrentMetrics = $this->extractCurrentMetrics($device->getLastMetricsJson());
+        /** @var array<string, DeviceMetricCard> $currentByKey */
+        $currentByKey = [];
+        /** @var array<string, bool> $numericKeys */
+        $numericKeys = [];
+        foreach ($allCurrentMetrics as $card) {
+            $currentByKey[$card->key] = $card;
+            if ($card->isNumeric) {
+                $numericKeys[$card->key] = true;
+            }
+        }
+
+        $timezone = $this->resolveDisplayTimezone();
+        $seriesByKey = $this->loadNumericMetricSeries($device, $selectedRange, $utcNow, self::MAX_DETAIL_METRIC_ROWS_QUERY, self::MAX_DETAIL_CHARTS);
+        foreach (array_keys($seriesByKey) as $seriesKey) {
+            $numericKeys[$seriesKey] = true;
+        }
+
+        $allKnownKeys = array_values(array_unique(array_merge(array_keys($currentByKey), array_keys($seriesByKey))));
+        $rankedAllKeys = $this->metricDisplayConfigService->rankMetricKeys($allKnownKeys, $ruleSeverities, $numericKeys);
+
+        $cleanSelectedMetric = null;
+        if ($selectedMetric !== null && trim($selectedMetric) !== '') {
+            $candidate = trim($selectedMetric);
+            if (in_array($candidate, $rankedAllKeys, true)) {
+                $cleanSelectedMetric = $candidate;
+            }
+        }
+
+        $effectivePreviewKeys = array_fill_keys(
+            $this->metricDisplayConfigService->selectPreviewKeys(array_keys($currentByKey), $displayConfig, $ruleSeverities, $numericKeys),
+            true,
+        );
+        $effectiveOverviewChartKeys = array_fill_keys(
+            $this->metricDisplayConfigService->selectOverviewChartKeys(array_keys($seriesByKey), $displayConfig, $ruleSeverities),
+            true,
+        );
+        $pinnedPreviewSet = array_fill_keys($displayConfig->previewKeys, true);
+        $pinnedChartSet = array_fill_keys($displayConfig->chartKeys, true);
+
+        $overviewRows = [];
+        foreach ($rankedAllKeys as $key) {
+            $card = $currentByKey[$key] ?? null;
+            $hasSeries = isset($seriesByKey[$key]);
+            $isNumeric = $card !== null ? $card->isNumeric : $hasSeries;
+            $displayValue = $card !== null
+                ? $card->displayValue
+                : ($hasSeries && $seriesByKey[$key]['points'] !== [] ? $this->formatNumeric($seriesByKey[$key]['points'][0]->value) : '–');
+            $unit = $card !== null ? $card->unit : ($seriesByKey[$key]['unit'] ?? null);
+            $recordedAt = $card !== null
+                ? $card->recordedAt
+                : ($hasSeries && $seriesByKey[$key]['points'] !== [] ? $seriesByKey[$key]['points'][0]->recordedAt : null);
+
+            $overviewRows[] = new DeviceMetricOverviewRow(
+                key: $key,
+                displayValue: $displayValue,
+                unit: $unit,
+                isNumeric: $isNumeric,
+                recordedAt: $recordedAt,
+                hasHistorySeries: $hasSeries,
+                activeRuleSeverity: $ruleSeverities[$key] ?? null,
+                activeRuleSummary: $ruleSummaries[$key] ?? null,
+                inPreview: isset($effectivePreviewKeys[$key]),
+                inOverviewCharts: isset($effectiveOverviewChartKeys[$key]),
+                isPinnedPreview: isset($pinnedPreviewSet[$key]),
+                isPinnedChart: isset($pinnedChartSet[$key]),
+            );
+        }
+
+        $chartKeysToRender = $cleanSelectedMetric !== null
+            ? (isset($seriesByKey[$cleanSelectedMetric]) ? [$cleanSelectedMetric] : [])
+            : array_values(array_filter($rankedAllKeys, static fn (string $k): bool => isset($seriesByKey[$k])));
+        $metricCharts = $this->renderChartsForKeys($seriesByKey, $chartKeysToRender, $selectedRange, $metricRules, $timezone);
+
+        $safePage = max(1, $page);
+        $history = $this->loadPaginatedMetricHistory($device, $selectedRange, $cleanSelectedMetric, $safePage, $utcNow);
+
+        return new DeviceMetricsDetailData(
+            appName: $this->resolveAppName(),
+            deviceId: $device->getId() ?? $deviceId,
+            locationId: $locationId,
+            locationName: $location->getName(),
+            deviceName: $device->getName(),
+            slug: $device->getSlug(),
+            effectiveStatus: $effectiveStatus,
+            selectedRange: $selectedRange,
+            selectedMetric: $cleanSelectedMetric,
+            availableMetricKeys: $rankedAllKeys,
+            displayConfig: $displayConfig,
+            maxPreviewKeys: MetricDisplayConfigService::MAX_PREVIEW_KEYS,
+            maxOverviewChartKeys: MetricDisplayConfigService::MAX_OVERVIEW_CHART_KEYS,
+            overviewRows: $overviewRows,
+            metricCharts: $metricCharts,
+            historyRows: $history['rows'],
+            historyTotal: $history['total'],
+            historyPage: $history['page'],
+            historyPageSize: self::HISTORY_PAGE_SIZE,
+            historyTotalPages: $history['totalPages'],
+            isAdmin: $actor->isAdmin(),
+        );
+    }
+
+    /**
+     * Speichert die gerätespezifische Metrik-Anzeige-Konfiguration (Admin-only, ASVS V8.2.1 / V5.2.1 / V16.1.1).
+     *
+     * @param list<mixed> $rawPreviewKeys
+     * @param list<mixed> $rawChartKeys
+     *
+     * @throws DeviceNotFoundException
+     * @throws DeviceValidationException
+     */
+    public function updateMetricDisplayConfig(
+        User $actor,
+        int $deviceId,
+        array $rawPreviewKeys,
+        array $rawChartKeys,
+        bool $resetToDefault = false,
+        string $ipAddress = '127.0.0.1',
+        ?DateTimeImmutable $now = null,
+    ): MetricDisplayConfig {
+        $this->authorizationService->assertAdmin($actor, 'device.metric_display.update', $ipAddress);
+        $device = $this->deviceService->getForUser($actor, $deviceId, $ipAddress);
+
+        $config = $resetToDefault
+            ? new MetricDisplayConfig()
+            : $this->metricDisplayConfigService->validateAndNormalize($rawPreviewKeys, $rawChartKeys);
+
+        $utcNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
+            ->setTimezone(new DateTimeZone('UTC'));
+
+        $device->setMetricDisplayConfigJson($this->metricDisplayConfigService->encode($config), $utcNow);
+        $this->entityManager->flush();
+
+        $this->auditLogger->log(
+            eventType: 'device.metric_display.updated',
+            severity: AuditSeverity::Info,
+            actorUserId: $actor->getId(),
+            ipAddress: $ipAddress,
+            targetType: 'device',
+            targetId: (string) ($device->getId() ?? $deviceId),
+            details: [
+                'reset' => $resetToDefault,
+                'preview_count' => count($config->previewKeys),
+                'chart_count' => count($config->chartKeys),
+            ],
+            occurredAt: $utcNow,
+        );
+
+        return $config;
     }
 
     /**
@@ -224,16 +427,59 @@ final readonly class DeviceDetailService
     }
 
     /**
-     * @param list<MetricRule> $metricRules
+     * @param list<DeviceMetricCard> $allCurrentMetrics
+     * @param array<string, string> $ruleSeverities
      *
-     * @return list<SvgMetricChart>
+     * @return list<DeviceMetricCard>
      */
-    private function buildMetricCharts(
+    private function selectOverviewCurrentMetrics(
+        array $allCurrentMetrics,
+        MetricDisplayConfig $displayConfig,
+        array $ruleSeverities,
+    ): array {
+        if ($allCurrentMetrics === []) {
+            return [];
+        }
+
+        /** @var array<string, DeviceMetricCard> $byKey */
+        $byKey = [];
+        /** @var array<string, bool> $numericKeys */
+        $numericKeys = [];
+        foreach ($allCurrentMetrics as $card) {
+            $byKey[$card->key] = $card;
+            if ($card->isNumeric) {
+                $numericKeys[$card->key] = true;
+            }
+        }
+
+        $selectedKeys = $this->metricDisplayConfigService->selectOverviewCurrentMetricKeys(
+            availableKeys: array_keys($byKey),
+            config: $displayConfig,
+            ruleSeveritiesByKey: $ruleSeverities,
+            numericKeys: $numericKeys,
+        );
+
+        $result = [];
+        foreach ($selectedKeys as $key) {
+            if (isset($byKey[$key])) {
+                $result[] = $byKey[$key];
+            }
+        }
+
+        return $result;
+    }
+
+    /**
+     * Lädt numerische Messreihen im Zeitraum als Map `metric_key => ['unit' => ?string, 'points' => list<SvgMetricChartPoint>]`.
+     *
+     * @return array<string, array{unit: ?string, points: list<SvgMetricChartPoint>}>
+     */
+    private function loadNumericMetricSeries(
         Device $device,
         string $rangeKey,
-        array $metricRules,
         DateTimeImmutable $utcNow,
-        string $timezone,
+        int $maxRows,
+        int $maxSeries,
     ): array {
         $modifier = self::RANGE_MODIFIERS[$rangeKey] ?? self::RANGE_MODIFIERS[self::RANGE_24H];
         $since = $utcNow->modify($modifier);
@@ -249,7 +495,7 @@ final readonly class DeviceDetailService
             ->setParameter('since', $since)
             ->orderBy('m.recordedAt', 'DESC')
             ->addOrderBy('m.id', 'DESC')
-            ->setMaxResults(self::MAX_METRIC_ROWS_QUERY)
+            ->setMaxResults($maxRows)
             ->getQuery()
             ->getResult();
 
@@ -266,7 +512,7 @@ final readonly class DeviceDetailService
             }
             $key = $row->getMetricKey();
             if (!isset($seriesByKey[$key])) {
-                if (count($seriesByKey) >= self::MAX_CHARTS) {
+                if (count($seriesByKey) >= $maxSeries) {
                     continue;
                 }
                 $seriesByKey[$key] = [
@@ -280,8 +526,23 @@ final readonly class DeviceDetailService
             $seriesByKey[$key]['points'][] = new SvgMetricChartPoint($row->getRecordedAt(), $numVal);
         }
 
-        ksort($seriesByKey, SORT_NATURAL | SORT_FLAG_CASE);
+        return $seriesByKey;
+    }
 
+    /**
+     * @param array<string, array{unit: ?string, points: list<SvgMetricChartPoint>}> $seriesByKey
+     * @param list<string> $orderedKeys
+     * @param list<MetricRule> $metricRules
+     *
+     * @return list<SvgMetricChart>
+     */
+    private function renderChartsForKeys(
+        array $seriesByKey,
+        array $orderedKeys,
+        string $rangeKey,
+        array $metricRules,
+        string $timezone,
+    ): array {
         // Aktive numerische Schwellwertregeln je Metrik-Schlüssel für optionale Referenzlinien aufbereiten
         /** @var array<string, list<SvgMetricChartThreshold>> $thresholdsByKey */
         $thresholdsByKey = [];
@@ -321,7 +582,11 @@ final readonly class DeviceDetailService
         }
 
         $charts = [];
-        foreach ($seriesByKey as $metricKey => $series) {
+        foreach ($orderedKeys as $metricKey) {
+            if (!isset($seriesByKey[$metricKey])) {
+                continue;
+            }
+            $series = $seriesByKey[$metricKey];
             $chart = $this->chartBuilder->build(
                 metricKey: $metricKey,
                 unit: $series['unit'],
@@ -336,6 +601,106 @@ final readonly class DeviceDetailService
         }
 
         return $charts;
+    }
+
+    /**
+     * @param list<MetricRule> $metricRules
+     *
+     * @return array<string, string>
+     */
+    private function buildRuleSummaryMap(array $metricRules): array
+    {
+        $map = [];
+        foreach ($metricRules as $rule) {
+            if (!$rule->isEnabled()) {
+                continue;
+            }
+            $key = $rule->getMetricKey();
+            $entry = sprintf('%s %s', $rule->getOperator()->value, $rule->getThresholdValue());
+            $map[$key] = isset($map[$key]) ? $map[$key] . ', ' . $entry : $entry;
+        }
+
+        return $map;
+    }
+
+    /**
+     * Lädt paginierte Roh-Messpunkte für die Metrik-Verlaufstabelle (E-013).
+     *
+     * @return array{rows: list<DeviceMetricHistoryRow>, total: int, page: int, totalPages: int}
+     */
+    private function loadPaginatedMetricHistory(
+        Device $device,
+        string $rangeKey,
+        ?string $selectedMetric,
+        int $page,
+        DateTimeImmutable $utcNow,
+    ): array {
+        $modifier = self::RANGE_MODIFIERS[$rangeKey] ?? self::RANGE_MODIFIERS[self::RANGE_24H];
+        $since = $utcNow->modify($modifier);
+
+        $countQb = $this->entityManager->createQueryBuilder()
+            ->select('COUNT(m.id)')
+            ->from(DeviceMetric::class, 'm')
+            ->where('m.device = :device')
+            ->andWhere('m.recordedAt >= :since')
+            ->setParameter('device', $device)
+            ->setParameter('since', $since);
+
+        if ($selectedMetric !== null) {
+            $countQb->andWhere('m.metricKey = :metricKey')
+                ->setParameter('metricKey', $selectedMetric);
+        }
+
+        $total = (int) $countQb->getQuery()->getSingleScalarResult();
+        $totalPages = max(1, (int) ceil($total / self::HISTORY_PAGE_SIZE));
+        $effectivePage = min(max(1, $page), $totalPages);
+        $offset = ($effectivePage - 1) * self::HISTORY_PAGE_SIZE;
+
+        $dataQb = $this->entityManager->createQueryBuilder()
+            ->select('m')
+            ->from(DeviceMetric::class, 'm')
+            ->where('m.device = :device')
+            ->andWhere('m.recordedAt >= :since')
+            ->setParameter('device', $device)
+            ->setParameter('since', $since)
+            ->orderBy('m.recordedAt', 'DESC')
+            ->addOrderBy('m.id', 'DESC')
+            ->setFirstResult($offset)
+            ->setMaxResults(self::HISTORY_PAGE_SIZE);
+
+        if ($selectedMetric !== null) {
+            $dataQb->andWhere('m.metricKey = :metricKey')
+                ->setParameter('metricKey', $selectedMetric);
+        }
+
+        /** @var list<DeviceMetric> $entities */
+        $entities = $dataQb->getQuery()->getResult();
+
+        $rows = [];
+        foreach ($entities as $metric) {
+            $numVal = $metric->getValueNumeric();
+            $textVal = $metric->getValueText();
+            $isNumeric = $numVal !== null && is_finite($numVal);
+            $displayValue = $isNumeric
+                ? $this->formatNumeric($numVal)
+                : ($textVal !== null && trim($textVal) !== '' ? trim($textVal) : '–');
+
+            $rows[] = new DeviceMetricHistoryRow(
+                id: $metric->getId() ?? 0,
+                recordedAt: $metric->getRecordedAt(),
+                metricKey: $metric->getMetricKey(),
+                displayValue: $displayValue,
+                unit: $metric->getUnit(),
+                isNumeric: $isNumeric,
+            );
+        }
+
+        return [
+            'rows' => $rows,
+            'total' => $total,
+            'page' => $effectivePage,
+            'totalPages' => $totalPages,
+        ];
     }
 
     /**

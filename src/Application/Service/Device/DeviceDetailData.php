@@ -63,6 +63,9 @@ final readonly class DeviceDetailData
         public array $endpointGuides,
         public array $disabledAdapterLabels,
         public array $filterRulesSummary,
+        public int $totalCurrentMetricsCount = 0,
+        public int $totalChartMetricsCount = 0,
+        public bool $hasCustomMetricDisplay = false,
     ) {
     }
 }

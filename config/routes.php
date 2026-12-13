@@ -148,6 +148,9 @@ return static function (App $app): void {
             $auth->get('/devices/new', [DeviceController::class, 'showCreateForm'])
                 ->add(RequireAdminMiddleware::class);
             $auth->get('/devices/{id:[0-9]+}', [DeviceController::class, 'getDevice']);
+            $auth->get('/devices/{id:[0-9]+}/metrics', [DeviceController::class, 'getDeviceMetrics']);
+            $auth->post('/devices/{id:[0-9]+}/metrics/display', [DeviceController::class, 'updateMetricDisplayConfig'])
+                ->add(RequireAdminMiddleware::class);
             $auth->get('/devices/{id:[0-9]+}/edit', [DeviceController::class, 'showEditForm'])
                 ->add(RequireAdminMiddleware::class);
             $auth->post('/devices/suggest-slug', [DeviceController::class, 'suggestSlug'])

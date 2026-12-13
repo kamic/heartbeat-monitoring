@@ -132,10 +132,28 @@
 {# Aktuelle Metrik-Karten #}
 <section class="section-block" aria-label="{{ t('device.current_metrics_heading') }}">
     <div class="section-header">
-        <h2 class="cluster">
-            {{ svg_icon('activity', 'sm') }}
-            <span>{{ t('device.current_metrics_heading') }}</span>
-        </h2>
+        <div>
+            <h2 class="cluster">
+                {{ svg_icon('activity', 'sm') }}
+                <span>{{ t('device.current_metrics_heading') }}</span>
+                {% if detail.totalCurrentMetricsCount > detail.currentMetrics|length %}
+                    <span class="badge badge--neutral">{{ t('device.metrics_shown_of', {'shown': detail.currentMetrics|length, 'total': detail.totalCurrentMetricsCount}) }}</span>
+                {% endif %}
+            </h2>
+        </div>
+        {% if detail.totalCurrentMetricsCount > 0 or detail.totalChartMetricsCount > 0 %}
+            <div class="cluster">
+                {% if current_user is not null and current_user.isAdmin() %}
+                    <a class="btn btn--ghost btn--sm" href="/devices/{{ detail.deviceId }}/metrics?range={{ detail.selectedRange }}#metric-display-config">
+                        {{ svg_icon('sliders', 'xs') }}
+                        <span>{{ t('device.configure_metrics_btn') }}</span>
+                    </a>
+                {% endif %}
+                <a class="btn btn--secondary btn--sm" href="/devices/{{ detail.deviceId }}/metrics?range={{ detail.selectedRange }}">
+                    <span>{{ t('device.all_metrics_btn', {'count': detail.totalCurrentMetricsCount > 0 ? detail.totalCurrentMetricsCount : detail.totalChartMetricsCount}) }}</span>
+                </a>
+            </div>
+        {% endif %}
     </div>
 
     {% if detail.currentMetrics is empty %}
@@ -168,20 +186,30 @@
         <h2 class="cluster">
             {{ svg_icon('clock', 'sm') }}
             <span>{{ t('device.charts_heading') }}</span>
+            {% if detail.totalChartMetricsCount > detail.metricCharts|length %}
+                <span class="badge badge--neutral">{{ t('device.metrics_shown_of', {'shown': detail.metricCharts|length, 'total': detail.totalChartMetricsCount}) }}</span>
+            {% endif %}
         </h2>
-        <div class="range-tabs" role="navigation" aria-label="{{ t('device.charts_range_label') }}">
-            <a
-                class="range-tab {% if detail.selectedRange == '24h' %}range-tab--active{% endif %}"
-                href="/devices/{{ detail.deviceId }}?range=24h"
-            >{{ t('device.range_24h') }}</a>
-            <a
-                class="range-tab {% if detail.selectedRange == '7d' %}range-tab--active{% endif %}"
-                href="/devices/{{ detail.deviceId }}?range=7d"
-            >{{ t('device.range_7d') }}</a>
-            <a
-                class="range-tab {% if detail.selectedRange == '30d' %}range-tab--active{% endif %}"
-                href="/devices/{{ detail.deviceId }}?range=30d"
-            >{{ t('device.range_30d') }}</a>
+        <div class="cluster">
+            <div class="range-tabs" role="navigation" aria-label="{{ t('device.charts_range_label') }}">
+                <a
+                    class="range-tab {% if detail.selectedRange == '24h' %}range-tab--active{% endif %}"
+                    href="/devices/{{ detail.deviceId }}?range=24h"
+                >{{ t('device.range_24h') }}</a>
+                <a
+                    class="range-tab {% if detail.selectedRange == '7d' %}range-tab--active{% endif %}"
+                    href="/devices/{{ detail.deviceId }}?range=7d"
+                >{{ t('device.range_7d') }}</a>
+                <a
+                    class="range-tab {% if detail.selectedRange == '30d' %}range-tab--active{% endif %}"
+                    href="/devices/{{ detail.deviceId }}?range=30d"
+                >{{ t('device.range_30d') }}</a>
+            </div>
+            {% if detail.totalChartMetricsCount > 0 %}
+                <a class="btn btn--ghost btn--sm" href="/devices/{{ detail.deviceId }}/metrics?range={{ detail.selectedRange }}#metric-charts">
+                    {{ t('device.all_charts_btn', {'count': detail.totalChartMetricsCount}) }}
+                </a>
+            {% endif %}
         </div>
     </div>
 

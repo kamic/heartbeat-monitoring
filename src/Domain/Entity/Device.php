@@ -97,6 +97,9 @@ class Device
     #[ORM\Column(name: 'last_metrics_json', type: Types::TEXT, nullable: true)]
     private ?string $lastMetricsJson = null;
 
+    #[ORM\Column(name: 'metric_display_config_json', type: Types::TEXT, nullable: true)]
+    private ?string $metricDisplayConfigJson = null;
+
     #[ORM\Column(name: 'created_at', type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $createdAt;
 
@@ -341,6 +344,17 @@ class Device
     public function setLastMetricsJson(?string $lastMetricsJson): void
     {
         $this->lastMetricsJson = $lastMetricsJson;
+    }
+
+    public function getMetricDisplayConfigJson(): ?string
+    {
+        return $this->metricDisplayConfigJson;
+    }
+
+    public function setMetricDisplayConfigJson(?string $metricDisplayConfigJson, ?DateTimeImmutable $now = null): void
+    {
+        $this->metricDisplayConfigJson = $metricDisplayConfigJson;
+        $this->touch($now);
     }
 
     public function getCreatedAt(): DateTimeImmutable

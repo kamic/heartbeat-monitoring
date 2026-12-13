@@ -254,6 +254,175 @@ final readonly class DeviceController
         ]);
     }
 
+    /**
+     * Metriken-Detailseite (`/devices/{id}/metrics`, E-013):
+     * Aktuelle Metrik-Tabelle, Admin-Konfigurationsmatrix, alle Grafiken & paginierte Verlaufstabelle.
+     *
+     * @param array<string, string> $args
+     */
+    public function getDeviceMetrics(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$actor instanceof User) {
+            return $this->wantsJson($request)
+                ? $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401])
+                : $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        $deviceId = $this->parseId($args['id'] ?? '');
+        if ($deviceId === null) {
+            return $this->wantsJson($request)
+                ? $this->json($response, 400, ['error' => 'Ungültige Geräte-ID.', 'status' => 400])
+                : throw new HttpNotFoundException($request);
+        }
+
+        $query = $request->getQueryParams();
+        $range = is_string($query['range'] ?? null) ? $query['range'] : DeviceDetailService::RANGE_24H;
+        $selectedMetric = is_string($query['metric'] ?? null) ? trim($query['metric']) : null;
+        if ($selectedMetric === '') {
+            $selectedMetric = null;
+        }
+        $page = $this->parseIntField($query['page'] ?? null) ?? 1;
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $metrics = $this->deviceDetailService->getDeviceMetricsDetail(
+                actor: $actor,
+                deviceId: $deviceId,
+                range: $range,
+                selectedMetric: $selectedMetric,
+                page: $page,
+                ipAddress: $ip,
+            );
+        } catch (DeviceNotFoundException $exception) {
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, [
+                'device_id' => $metrics->deviceId,
+                'range' => $metrics->selectedRange,
+                'selected_metric' => $metrics->selectedMetric,
+                'display_config' => [
+                    'preview_keys' => $metrics->displayConfig->previewKeys,
+                    'chart_keys' => $metrics->displayConfig->chartKeys,
+                    'is_default' => $metrics->displayConfig->isDefault(),
+                ],
+                'charts_count' => count($metrics->metricCharts),
+                'history_total' => $metrics->historyTotal,
+                'history_page' => $metrics->historyPage,
+                'history_total_pages' => $metrics->historyTotalPages,
+            ]);
+        }
+
+        return $this->html($response, 200, 'devices/metrics.html.twig', [
+            'app_name' => $metrics->appName,
+            'current_user' => $actor,
+            'current_path' => '/devices/' . $deviceId . '/metrics',
+            'csrf_token' => $this->getCsrfToken($request),
+            'metrics' => $metrics,
+            'flash_messages' => $this->resolveFlashFromQuery($request),
+            'config_errors' => [],
+        ]);
+    }
+
+    /**
+     * Speichert die gerätespezifische Metrik-Anzeige-Konfiguration (`POST /devices/{id}/metrics/display`, Admin-only, E-013).
+     *
+     * @param array<string, string> $args
+     */
+    public function updateMetricDisplayConfig(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        if (!$actor instanceof User) {
+            return $this->wantsJson($request)
+                ? $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401])
+                : $response->withStatus(302)->withHeader('Location', '/login');
+        }
+
+        $deviceId = $this->parseId($args['id'] ?? '');
+        if ($deviceId === null) {
+            return $this->wantsJson($request)
+                ? $this->json($response, 400, ['error' => 'Ungültige Geräte-ID.', 'status' => 400])
+                : throw new HttpNotFoundException($request);
+        }
+
+        $input = $this->extractAllowed($request, ['preview_keys', 'chart_keys', 'reset_default', 'range', 'metric']);
+        $rawPreview = is_array($input['preview_keys'] ?? null) ? array_values($input['preview_keys']) : [];
+        $rawCharts = is_array($input['chart_keys'] ?? null) ? array_values($input['chart_keys']) : [];
+        $resetDefault = isset($input['reset_default']) && in_array((string) $input['reset_default'], ['1', 'true', 'yes', 'on'], true);
+        $range = is_string($input['range'] ?? null) && $input['range'] !== '' ? $input['range'] : DeviceDetailService::RANGE_24H;
+        $selectedMetric = is_string($input['metric'] ?? null) && trim($input['metric']) !== '' ? trim($input['metric']) : null;
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $savedConfig = $this->deviceDetailService->updateMetricDisplayConfig(
+                actor: $actor,
+                deviceId: $deviceId,
+                rawPreviewKeys: $rawPreview,
+                rawChartKeys: $rawCharts,
+                resetToDefault: $resetDefault,
+                ipAddress: $ip,
+            );
+        } catch (DeviceNotFoundException $exception) {
+            return $this->wantsJson($request)
+                ? $this->json($response, 404, ['error' => $exception->getMessage(), 'status' => 404])
+                : throw new HttpNotFoundException($request);
+        } catch (DeviceValidationException $exception) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, [
+                    'error' => 'Metrik-Konfiguration ungültig.',
+                    'errors' => $exception->getErrors(),
+                    'status' => 422,
+                ]);
+            }
+
+            $metrics = $this->deviceDetailService->getDeviceMetricsDetail(
+                actor: $actor,
+                deviceId: $deviceId,
+                range: $range,
+                selectedMetric: $selectedMetric,
+                page: 1,
+                ipAddress: $ip,
+            );
+
+            return $this->html($response, 422, 'devices/metrics.html.twig', [
+                'app_name' => $metrics->appName,
+                'current_user' => $actor,
+                'current_path' => '/devices/' . $deviceId . '/metrics',
+                'csrf_token' => $this->getCsrfToken($request),
+                'metrics' => $metrics,
+                'flash_messages' => [],
+                'config_errors' => $exception->getErrors(),
+            ]);
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, [
+                'status' => $resetDefault ? 'reset' : 'saved',
+                'display_config' => [
+                    'preview_keys' => $savedConfig->previewKeys,
+                    'chart_keys' => $savedConfig->chartKeys,
+                    'is_default' => $savedConfig->isDefault(),
+                ],
+            ]);
+        }
+
+        $params = [
+            'range' => $range,
+            'notice' => $resetDefault ? 'metrics_reset' : 'metrics_saved',
+        ];
+        if ($selectedMetric !== null) {
+            $params['metric'] = $selectedMetric;
+        }
+
+        return $response
+            ->withStatus(302)
+            ->withHeader('Location', '/devices/' . $deviceId . '/metrics?' . http_build_query($params));
+    }
+
     public function suggestSlug(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
@@ -653,6 +822,8 @@ final readonly class DeviceController
             'rule_updated' => [['type' => 'success', 'message' => 'Metrik-Schwellwertregel wurde aktualisiert.']],
             'rule_toggled' => [['type' => 'info', 'message' => 'Status der Metrik-Schwellwertregel wurde umgeschaltet.']],
             'rule_deleted' => [['type' => 'info', 'message' => 'Metrik-Schwellwertregel wurde gelöscht.']],
+            'metrics_saved' => [['type' => 'success', 'message' => 'Metrik-Anzeige für Vorschau und Übersicht wurde gespeichert.']],
+            'metrics_reset' => [['type' => 'info', 'message' => 'Metrik-Anzeige wurde auf den automatischen Smart-Default zurückgesetzt.']],
             default => [],
         };
     }

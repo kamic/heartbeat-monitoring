@@ -46,6 +46,7 @@ use App\Application\Service\Heartbeat\HeartbeatIngestionService;
 use App\Application\Service\Heartbeat\ImapPollingService;
 use App\Application\Service\Help\HelpDocumentationService;
 use App\Application\Service\Location\LocationService;
+use App\Application\Service\Metric\MetricDisplayConfigService;
 use App\Application\Service\Metric\MetricRuleService;
 use App\Application\Service\Notification\NotificationChannelService;
 use App\Application\Service\Notification\NotificationDispatcher;
@@ -563,6 +564,8 @@ final class ContainerFactory
                 $auditLogger,
             ),
 
+            MetricDisplayConfigService::class => static fn (): MetricDisplayConfigService => new MetricDisplayConfigService(),
+
             DashboardService::class => static fn (
                 LocationService $locationService,
                 DeviceService $deviceService,
@@ -570,6 +573,8 @@ final class ContainerFactory
                 ComponentUpdateCheckService $updateCheckService,
                 SettingsService $settingsService,
                 BootstrapConfig $cfg,
+                EntityManagerInterface $em,
+                MetricDisplayConfigService $metricDisplayConfigService,
             ): DashboardService => new DashboardService(
                 $locationService,
                 $deviceService,
@@ -577,6 +582,8 @@ final class ContainerFactory
                 $updateCheckService,
                 $settingsService,
                 $cfg,
+                $em,
+                $metricDisplayConfigService,
             ),
 
             DashboardController::class => static fn (
@@ -660,6 +667,8 @@ final class ContainerFactory
                 SettingsService $settingsService,
                 AuthorizationService $authorizationService,
                 BootstrapConfig $cfg,
+                MetricDisplayConfigService $metricDisplayConfigService,
+                AuditLogger $auditLogger,
             ): DeviceDetailService => new DeviceDetailService(
                 $em,
                 $deviceService,
@@ -672,6 +681,8 @@ final class ContainerFactory
                 $settingsService,
                 $authorizationService,
                 $cfg,
+                $metricDisplayConfigService,
+                $auditLogger,
             ),
 
             DeviceController::class => static fn (

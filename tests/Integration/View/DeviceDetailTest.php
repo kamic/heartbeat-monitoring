@@ -376,4 +376,237 @@ final class DeviceDetailTest extends TestCase
         self::assertSame(422, $ruleInvalidRes->getStatusCode());
         self::assertStringContainsString('text/html', $ruleInvalidRes->getHeaderLine('Content-Type'));
     }
+
+    public function testMetricsDetailPageConfigurableDisplayAndPrioritizedPreviews(): void
+    {
+        $config = TestDatabaseFactory::createTestConfig(singleHostMode: false, requireHttps: true);
+        $app = ApplicationFactory::create($config);
+        $container = $app->getContainer();
+
+        /** @var EntityManagerInterface $em */
+        $em = $container->get(EntityManagerInterface::class);
+        MigrationRunnerFactory::migrate($em, $config->rootPath . '/migrations', 'latest');
+
+        /** @var SettingsService $settingsService */
+        $settingsService = $container->get(SettingsService::class);
+        $settingsService->seedDefaults();
+        $settingsService->set('setup.completed_at', '2026-12-13T10:00:00Z');
+        $settingsService->set('app.name', 'Heartbeat Monitor');
+
+        /** @var PasswordService $passwordService */
+        $passwordService = $container->get(PasswordService::class);
+        $now = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $admin = new User('admin-m', 'admin-m@example.test', $passwordService->hash('CorrectHorseBatteryStaple#2026'), UserRole::Admin, $now);
+        $admin->setMustSetupMfa(false, $now);
+        $viewer = new User('viewer-m', 'viewer-m@example.test', $passwordService->hash('CorrectHorseBatteryStaple#2026'), UserRole::Viewer, $now);
+        $viewer->setMustSetupMfa(false, $now);
+        $em->persist($admin);
+        $em->persist($viewer);
+        $em->flush();
+
+        /** @var LocationService $locationService */
+        $locationService = $container->get(LocationService::class);
+        $locAllowed = $locationService->create($admin, 'Rechenzentrum', '127.0.0.1', $now);
+        $locForeign = $locationService->create($admin, 'Fremd-Standort', '127.0.0.1', $now);
+        $viewer->assignLocation($locAllowed);
+        $em->flush();
+
+        $locAllowedId = $locAllowed->getId() ?? 0;
+        $locForeignId = $locForeign->getId() ?? 0;
+
+        /** @var DeviceService $deviceService */
+        $deviceService = $container->get(DeviceService::class);
+        $dev = $deviceService->create($admin, new DeviceInput(
+            locationId: $locAllowedId,
+            name: 'Proxmox Node 1',
+            placement: 'Rack A',
+            slug: 'pve-node-1',
+            scheduleType: ScheduleType::Simple,
+            intervalSeconds: 300,
+            graceSeconds: 120,
+        ), '127.0.0.1', $now);
+        $devForeign = $deviceService->create($admin, new DeviceInput(
+            locationId: $locForeignId,
+            name: 'Geheimer Host',
+            slug: 'secret-host',
+        ), '127.0.0.1', $now);
+
+        $devId = $dev->getId() ?? 0;
+        $devForeignId = $devForeign->getId() ?? 0;
+
+        // 10 Metriken einspeisen: alphabetisch vordere aaa_* + wichtige Kern-Metriken (cpu/memory/disk/load/temp)
+        /** @var HeartbeatIngestionService $ingestion */
+        $ingestion = $container->get(HeartbeatIngestionService::class);
+        foreach ([120, 60] as $offsetMinutes) {
+            $ts = $now->modify('-' . $offsetMinutes . ' minutes');
+            $ingestion->ingest($dev, new HeartbeatPayload(
+                adapter: HeartbeatAdapterType::CustomApi,
+                signal: PingSignalType::Success,
+                remoteIp: '198.51.100.77',
+                httpMethod: 'POST',
+                metrics: [
+                    MetricValue::fromScalar('aaa_metric_1', 1.0, 'stk'),
+                    MetricValue::fromScalar('aaa_metric_2', 2.0, 'stk'),
+                    MetricValue::fromScalar('aaa_metric_3', 3.0, 'stk'),
+                    MetricValue::fromScalar('aaa_metric_4', 4.0, 'stk'),
+                    MetricValue::fromScalar('aaa_metric_5', 5.0, 'stk'),
+                    MetricValue::fromScalar('cpu_percent', 34.5, '%'),
+                    MetricValue::fromScalar('memory_percent', 61.2, '%'),
+                    MetricValue::fromScalar('disk_percent', 48.0, '%'),
+                    MetricValue::fromScalar('load_1m', 0.85),
+                    MetricValue::fromScalar('cpu_temp_c', 52.0, '°C'),
+                ],
+                receivedAt: $ts,
+            ));
+        }
+
+        /** @var SessionService $sessionService */
+        $sessionService = $container->get(SessionService::class);
+        $adminSession = $sessionService->createSession($admin, '127.0.0.1', 'PHPUnit', false, $now);
+        $viewerSession = $sessionService->createSession($viewer, '127.0.0.1', 'PHPUnit', false, $now);
+        $factory = new ServerRequestFactory();
+
+        // 1. Standort-Vorschau zeigt die wichtigsten 4 Metriken (cpu, memory, disk, load) statt aaa_metric_1..4
+        $locRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/locations/' . $locAllowedId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        self::assertSame(200, $locRes->getStatusCode());
+        $locHtml = (string) $locRes->getBody();
+        self::assertStringContainsString('cpu_percent', $locHtml);
+        self::assertStringContainsString('memory_percent', $locHtml);
+        self::assertStringContainsString('disk_percent', $locHtml);
+        self::assertStringContainsString('load_1m', $locHtml);
+        self::assertStringNotContainsString('aaa_metric_1', $locHtml);
+
+        // 2. Geräte-Detailseite (/devices/{id}) ist kompakt (6 von 10 Karten, 4 von 10 Charts) + Link auf /metrics
+        $detailRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        self::assertSame(200, $detailRes->getStatusCode());
+        $detailHtml = (string) $detailRes->getBody();
+        self::assertStringContainsString('/devices/' . $devId . '/metrics', $detailHtml);
+        self::assertStringContainsString('6 von 10', $detailHtml);
+        self::assertStringContainsString('4 von 10', $detailHtml);
+
+        // 3. Neue Metriken-Detailseite (/devices/{id}/metrics) zeigt alle 10 Charts, Matrix & Verlaufstabelle
+        $metricsRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devId . '/metrics?range=24h', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        self::assertSame(200, $metricsRes->getStatusCode());
+        $metricsHtml = (string) $metricsRes->getBody();
+        self::assertStringContainsString('Metriken &amp; Verlauf', $metricsHtml);
+        self::assertStringContainsString('aaa_metric_1', $metricsHtml);
+        self::assertStringContainsString('cpu_temp_c', $metricsHtml);
+        self::assertStringContainsString('name="preview_keys[]"', $metricsHtml);
+        self::assertStringContainsString('name="chart_keys[]"', $metricsHtml);
+
+        // JSON-Endpunkt bestätigt alle 10 Charts & 20 Verlaufseinträge
+        $metricsJsonRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devId . '/metrics?range=24h', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Accept', 'application/json')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        self::assertSame(200, $metricsJsonRes->getStatusCode());
+        /** @var array<string, mixed> $metricsJson */
+        $metricsJson = json_decode((string) $metricsJsonRes->getBody(), true, 16, JSON_THROW_ON_ERROR);
+        self::assertSame(10, $metricsJson['charts_count']);
+        self::assertSame(20, $metricsJson['history_total']);
+
+        // Filter nach einzelner Metrik (?metric=aaa_metric_1) -> 1 Chart & 2 Verlaufseinträge
+        $filteredJsonRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devId . '/metrics?range=24h&metric=aaa_metric_1', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Accept', 'application/json')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        self::assertSame(200, $filteredJsonRes->getStatusCode());
+        /** @var array<string, mixed> $filteredJson */
+        $filteredJson = json_decode((string) $filteredJsonRes->getBody(), true, 16, JSON_THROW_ON_ERROR);
+        self::assertSame(1, $filteredJson['charts_count']);
+        self::assertSame(2, $filteredJson['history_total']);
+
+        // 4. Admin speichert benutzerdefinierte Vorschau- & Chart-Auswahl (POST /devices/{id}/metrics/display)
+        $saveRes = $app->handle(
+            $factory->createServerRequest('POST', 'https://ops.example.test/devices/' . $devId . '/metrics/display', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Origin', 'https://ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken])
+                ->withParsedBody([
+                    '_csrf' => $adminSession->session->getCsrfToken(),
+                    'preview_keys' => ['aaa_metric_1', 'cpu_temp_c'],
+                    'chart_keys' => ['aaa_metric_2', 'cpu_temp_c'],
+                    'range' => '24h',
+                ]),
+        );
+        self::assertSame(302, $saveRes->getStatusCode());
+        self::assertStringContainsString('notice=metrics_saved', $saveRes->getHeaderLine('Location'));
+
+        // Standort-Vorschau übernimmt sofort die konfigurierte Auswahl
+        $locCustomRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/locations/' . $locAllowedId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        $locCustomHtml = (string) $locCustomRes->getBody();
+        self::assertStringContainsString('aaa_metric_1', $locCustomHtml);
+        self::assertStringContainsString('cpu_temp_c', $locCustomHtml);
+        self::assertStringNotContainsString('memory_percent', $locCustomHtml);
+
+        // Geräte-Detailseite zeigt jetzt 2 von 10 Charts (aaa_metric_2 & cpu_temp_c)
+        $detailCustomRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]),
+        );
+        self::assertStringContainsString('2 von 10', (string) $detailCustomRes->getBody());
+
+        // 5. Viewer darf /metrics für erlaubten Standort lesen (ohne Admin-Formular), erhält 403 für fremdes Gerät & 403 für POST
+        $viewerMetricsRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devId . '/metrics', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $viewerSession->rawSessionToken]),
+        );
+        self::assertSame(200, $viewerMetricsRes->getStatusCode());
+        self::assertStringNotContainsString('name="preview_keys[]"', (string) $viewerMetricsRes->getBody());
+
+        $viewerForeignRes = $app->handle(
+            $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devForeignId . '/metrics', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $viewerSession->rawSessionToken]),
+        );
+        self::assertSame(403, $viewerForeignRes->getStatusCode());
+
+        $viewerPostRes = $app->handle(
+            $factory->createServerRequest('POST', 'https://ops.example.test/devices/' . $devId . '/metrics/display', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Origin', 'https://ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $viewerSession->rawSessionToken])
+                ->withParsedBody([
+                    '_csrf' => $viewerSession->session->getCsrfToken(),
+                    'preview_keys' => ['aaa_metric_1'],
+                ]),
+        );
+        self::assertSame(403, $viewerPostRes->getStatusCode());
+
+        // 6. Reset auf Smart-Default funktioniert
+        $resetRes = $app->handle(
+            $factory->createServerRequest('POST', 'https://ops.example.test/devices/' . $devId . '/metrics/display', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Origin', 'https://ops.example.test')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken])
+                ->withParsedBody([
+                    '_csrf' => $adminSession->session->getCsrfToken(),
+                    'reset_default' => '1',
+                ]),
+        );
+        self::assertSame(302, $resetRes->getStatusCode());
+        self::assertStringContainsString('notice=metrics_reset', $resetRes->getHeaderLine('Location'));
+    }
 }

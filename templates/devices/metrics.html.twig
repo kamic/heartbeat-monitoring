@@ -1,0 +1,392 @@
+{% extends 'layout/base.html.twig' %}
+
+{% block title %}{{ t('metrics_detail.title', {'name': metrics.deviceName}) }} – {{ app_name }}{% endblock %}
+
+{% block content %}
+<nav class="breadcrumbs" aria-label="{{ t('nav.breadcrumb_label') }}">
+    <a href="/">{{ t('nav.dashboard') }}</a>
+    <span aria-hidden="true">/</span>
+    <a href="/locations/{{ metrics.locationId }}">{{ metrics.locationName }}</a>
+    <span aria-hidden="true">/</span>
+    <a href="/devices/{{ metrics.deviceId }}">{{ metrics.deviceName }}</a>
+    <span aria-hidden="true">/</span>
+    <span aria-current="page">{{ t('metrics_detail.breadcrumb') }}</span>
+</nav>
+
+<section class="card device-banner device-banner--{{ metrics.effectiveStatus.value }}" aria-label="{{ t('metrics_detail.header_label') }}">
+    <div class="device-banner__top">
+        <div class="device-banner__identity">
+            <div class="cluster">
+                <span class="badge badge--{{ metrics.effectiveStatus.value }} badge--lg">
+                    {{ status_label(metrics.effectiveStatus) }}
+                </span>
+                <span class="text-mono text-muted">{{ metrics.slug }}</span>
+            </div>
+            <h1>{{ t('metrics_detail.heading', {'name': metrics.deviceName}) }}</h1>
+            <p class="form-help">{{ t('metrics_detail.subtitle') }}</p>
+        </div>
+
+        <div class="cluster">
+            <a class="btn btn--secondary btn--sm" href="/devices/{{ metrics.deviceId }}?range={{ metrics.selectedRange }}">
+                {{ svg_icon('arrow-left', 'xs') }}
+                <span>{{ t('metrics_detail.back_to_device') }}</span>
+            </a>
+        </div>
+    </div>
+
+    <div class="metrics-toolbar">
+        <div class="range-tabs" role="navigation" aria-label="{{ t('device.charts_range_label') }}">
+            {% for r in ['24h', '7d', '30d'] %}
+                {% set rangeUrl = '/devices/' ~ metrics.deviceId ~ '/metrics?range=' ~ r ~ (metrics.selectedMetric ? '&metric=' ~ metrics.selectedMetric|url_encode : '') %}
+                <a
+                    class="range-tab {% if metrics.selectedRange == r %}range-tab--active{% endif %}"
+                    href="{{ rangeUrl }}"
+                >{{ t('device.range_' ~ r) }}</a>
+            {% endfor %}
+        </div>
+
+        {% if metrics.availableMetricKeys is not empty %}
+            <form method="get" action="/devices/{{ metrics.deviceId }}/metrics" class="metrics-filter-form">
+                <input type="hidden" name="range" value="{{ metrics.selectedRange }}">
+                <label class="sr-only" for="metric-filter-select">{{ t('metrics_detail.filter_label') }}</label>
+                <select id="metric-filter-select" name="metric" class="form-input form-input--sm">
+                    <option value="">{{ t('metrics_detail.filter_all', {'count': metrics.availableMetricKeys|length}) }}</option>
+                    {% for key in metrics.availableMetricKeys %}
+                        <option value="{{ key }}"{% if metrics.selectedMetric == key %} selected{% endif %}>{{ key }}</option>
+                    {% endfor %}
+                </select>
+                <button type="submit" class="btn btn--secondary btn--sm">{{ t('metrics_detail.filter_submit') }}</button>
+                {% if metrics.selectedMetric is not null %}
+                    <a class="btn btn--ghost btn--sm" href="/devices/{{ metrics.deviceId }}/metrics?range={{ metrics.selectedRange }}">{{ t('metrics_detail.filter_reset') }}</a>
+                {% endif %}
+            </form>
+        {% endif %}
+    </div>
+</section>
+
+{% if config_errors is defined and config_errors is not empty %}
+    <div class="alert alert--danger section-spacer" role="alert">
+        <div class="alert__body">
+            <ul class="error-list">
+                {% for err in config_errors %}
+                    <li>{{ err }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+    </div>
+{% endif %}
+
+{# 1. Kompakte Übersichtstabelle aller aktuellen Metriken + Admin-Konfigurationsmatrix #}
+<section id="metric-display-config" class="section-block" aria-label="{{ t('metrics_detail.overview_heading') }}">
+    <div class="section-header">
+        <div>
+            <h2 class="cluster">
+                {{ svg_icon('activity', 'sm') }}
+                <span>{{ t('metrics_detail.overview_heading') }}</span>
+            </h2>
+            <p class="form-help">
+                {% if metrics.displayConfig.isDefault() %}
+                    {{ t('metrics_detail.mode_smart_default') }}
+                {% else %}
+                    {{ t('metrics_detail.mode_custom') }}
+                {% endif %}
+            </p>
+        </div>
+    </div>
+
+    {% if metrics.overviewRows is empty %}
+        <div class="card">
+            <p class="text-muted">{{ t('device.current_metrics_empty') }}</p>
+        </div>
+    {% else %}
+        {% if metrics.isAdmin %}
+            <form method="post" action="/devices/{{ metrics.deviceId }}/metrics/display" class="card stack stack--md">
+                {{ csrf_input(csrf_token) }}
+                <input type="hidden" name="range" value="{{ metrics.selectedRange }}">
+                {% if metrics.selectedMetric is not null %}
+                    <input type="hidden" name="metric" value="{{ metrics.selectedMetric }}">
+                {% endif %}
+
+                <p class="form-help">
+                    {{ t('metrics_detail.config_help', {'max_preview': metrics.maxPreviewKeys, 'max_charts': metrics.maxOverviewChartKeys}) }}
+                </p>
+
+                <div class="table-wrap">
+                    <table class="table table--compact">
+                        <thead>
+                            <tr>
+                                <th>{{ t('metrics_detail.col_metric') }}</th>
+                                <th>{{ t('metrics_detail.col_value') }}</th>
+                                <th>{{ t('metrics_detail.col_rule') }}</th>
+                                <th>{{ t('metrics_detail.col_updated') }}</th>
+                                <th class="text-center">{{ t('metrics_detail.col_preview', {'max': metrics.maxPreviewKeys}) }}</th>
+                                <th class="text-center">{{ t('metrics_detail.col_chart', {'max': metrics.maxOverviewChartKeys}) }}</th>
+                                <th>{{ t('metrics_detail.col_action') }}</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for row in metrics.overviewRows %}
+                                <tr{% if metrics.selectedMetric == row.key %} class="table-row--active"{% endif %}>
+                                    <td class="text-mono">
+                                        <strong>{{ row.key }}</strong>
+                                    </td>
+                                    <td class="text-mono">
+                                        {{ row.displayValue }}{% if row.unit %} <span class="text-muted">{{ row.unit }}</span>{% endif %}
+                                    </td>
+                                    <td>
+                                        {% if row.activeRuleSeverity is not null %}
+                                            <span class="badge badge--{{ row.activeRuleSeverity == 'critical' ? 'down' : (row.activeRuleSeverity == 'warning' ? 'warning' : 'neutral') }}">
+                                                {{ row.activeRuleSummary }}
+                                            </span>
+                                        {% else %}
+                                            <span class="text-muted">–</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        {% if row.recordedAt is not null %}
+                                            <span title="{{ row.recordedAt|format_datetime }}">{{ row.recordedAt|relative_time }}</span>
+                                        {% else %}
+                                            <span class="text-muted">–</span>
+                                        {% endif %}
+                                    </td>
+                                    <td class="text-center">
+                                        <label class="metrics-matrix-check">
+                                            <input
+                                                type="checkbox"
+                                                name="preview_keys[]"
+                                                value="{{ row.key }}"
+                                                aria-label="{{ t('metrics_detail.check_preview_aria', {'key': row.key}) }}"
+                                                {% if metrics.displayConfig.hasCustomPreview() ? row.isPinnedPreview : row.inPreview %} checked{% endif %}
+                                            >
+                                            {% if not metrics.displayConfig.hasCustomPreview() and row.inPreview %}
+                                                <span class="badge badge--neutral badge--xs">{{ t('metrics_detail.badge_auto') }}</span>
+                                            {% endif %}
+                                        </label>
+                                    </td>
+                                    <td class="text-center">
+                                        {% if row.isNumeric %}
+                                            <label class="metrics-matrix-check">
+                                                <input
+                                                    type="checkbox"
+                                                    name="chart_keys[]"
+                                                    value="{{ row.key }}"
+                                                    aria-label="{{ t('metrics_detail.check_chart_aria', {'key': row.key}) }}"
+                                                    {% if metrics.displayConfig.hasCustomCharts() ? row.isPinnedChart : row.inOverviewCharts %} checked{% endif %}
+                                                >
+                                                {% if not metrics.displayConfig.hasCustomCharts() and row.inOverviewCharts %}
+                                                    <span class="badge badge--neutral badge--xs">{{ t('metrics_detail.badge_auto') }}</span>
+                                                {% endif %}
+                                            </label>
+                                        {% else %}
+                                            <span class="text-muted" title="{{ t('metrics_detail.non_numeric_hint') }}">–</span>
+                                        {% endif %}
+                                    </td>
+                                    <td>
+                                        <a
+                                            class="btn btn--ghost btn--sm"
+                                            href="/devices/{{ metrics.deviceId }}/metrics?range={{ metrics.selectedRange }}&metric={{ row.key|url_encode }}#metric-history"
+                                        >{{ t('metrics_detail.action_filter') }}</a>
+                                    </td>
+                                </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+                <div class="cluster">
+                    <button type="submit" class="btn btn--primary btn--sm">{{ t('metrics_detail.save_config') }}</button>
+                    {% if not metrics.displayConfig.isDefault() %}
+                        <button type="submit" name="reset_default" value="1" class="btn btn--secondary btn--sm">
+                            {{ t('metrics_detail.reset_config') }}
+                        </button>
+                    {% endif %}
+                </div>
+            </form>
+        {% else %}
+            <div class="card table-wrap">
+                <table class="table table--compact">
+                    <thead>
+                        <tr>
+                            <th>{{ t('metrics_detail.col_metric') }}</th>
+                            <th>{{ t('metrics_detail.col_value') }}</th>
+                            <th>{{ t('metrics_detail.col_rule') }}</th>
+                            <th>{{ t('metrics_detail.col_updated') }}</th>
+                            <th>{{ t('metrics_detail.col_display') }}</th>
+                            <th>{{ t('metrics_detail.col_action') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in metrics.overviewRows %}
+                            <tr{% if metrics.selectedMetric == row.key %} class="table-row--active"{% endif %}>
+                                <td class="text-mono"><strong>{{ row.key }}</strong></td>
+                                <td class="text-mono">
+                                    {{ row.displayValue }}{% if row.unit %} <span class="text-muted">{{ row.unit }}</span>{% endif %}
+                                </td>
+                                <td>
+                                    {% if row.activeRuleSeverity is not null %}
+                                        <span class="badge badge--{{ row.activeRuleSeverity == 'critical' ? 'down' : (row.activeRuleSeverity == 'warning' ? 'warning' : 'neutral') }}">
+                                            {{ row.activeRuleSummary }}
+                                        </span>
+                                    {% else %}
+                                        <span class="text-muted">–</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    {% if row.recordedAt is not null %}
+                                        <span title="{{ row.recordedAt|format_datetime }}">{{ row.recordedAt|relative_time }}</span>
+                                    {% else %}
+                                        <span class="text-muted">–</span>
+                                    {% endif %}
+                                </td>
+                                <td>
+                                    <div class="cluster">
+                                        {% if row.inPreview %}
+                                            <span class="badge badge--neutral">{{ t('metrics_detail.badge_preview') }}</span>
+                                        {% endif %}
+                                        {% if row.inOverviewCharts %}
+                                            <span class="badge badge--neutral">{{ t('metrics_detail.badge_chart') }}</span>
+                                        {% endif %}
+                                        {% if not row.inPreview and not row.inOverviewCharts %}
+                                            <span class="text-muted">–</span>
+                                        {% endif %}
+                                    </div>
+                                </td>
+                                <td>
+                                    <a
+                                        class="btn btn--ghost btn--sm"
+                                        href="/devices/{{ metrics.deviceId }}/metrics?range={{ metrics.selectedRange }}&metric={{ row.key|url_encode }}#metric-history"
+                                    >{{ t('metrics_detail.action_filter') }}</a>
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        {% endif %}
+    {% endif %}
+</section>
+
+{# 2. Alle numerischen Verlaufsgrafiken (ohne 8er-Limit) #}
+<section id="metric-charts" class="section-block" aria-label="{{ t('metrics_detail.charts_heading') }}">
+    <div class="section-header">
+        <h2 class="cluster">
+            {{ svg_icon('clock', 'sm') }}
+            <span>{{ t('metrics_detail.charts_heading') }}</span>
+            <span class="badge badge--neutral">{{ metrics.metricCharts|length }}</span>
+        </h2>
+    </div>
+
+    {% if metrics.metricCharts is empty %}
+        <div class="card">
+            <p class="text-muted">{{ t('device.charts_empty') }}</p>
+        </div>
+    {% else %}
+        <div class="charts-grid">
+            {% for chart in metrics.metricCharts %}
+                <article class="card chart-card">
+                    <div class="chart-card__header">
+                        <div>
+                            <h3 class="chart-card__title">{{ chart.metricKey }}</h3>
+                            <span class="form-help">{{ t('device.chart_points_count', {'count': chart.pointCount}) }}</span>
+                        </div>
+                        <div class="chart-card__latest">
+                            <strong>{{ chart.latestValueFormatted }}</strong>
+                            {% if chart.unit %}
+                                <span class="metric-card__unit">{{ chart.unit }}</span>
+                            {% endif %}
+                        </div>
+                    </div>
+
+                    <div class="metric-chart__wrap">
+                        {{ metric_chart_svg(chart) }}
+                    </div>
+
+                    <dl class="chart-card__stats">
+                        <div>
+                            <dt>{{ t('device.chart_min') }}</dt>
+                            <dd>{{ chart.minValueFormatted }}{% if chart.unit %} {{ chart.unit }}{% endif %}</dd>
+                        </div>
+                        <div>
+                            <dt>{{ t('device.chart_avg') }}</dt>
+                            <dd>{{ chart.avgValueFormatted }}{% if chart.unit %} {{ chart.unit }}{% endif %}</dd>
+                        </div>
+                        <div>
+                            <dt>{{ t('device.chart_max') }}</dt>
+                            <dd>{{ chart.maxValueFormatted }}{% if chart.unit %} {{ chart.unit }}{% endif %}</dd>
+                        </div>
+                    </dl>
+                </article>
+            {% endfor %}
+        </div>
+    {% endif %}
+</section>
+
+{# 3. Filterbare & paginierte Metrik-Verlaufstabelle #}
+<section id="metric-history" class="section-block" aria-label="{{ t('metrics_detail.history_heading') }}">
+    <div class="section-header">
+        <h2 class="cluster">
+            {{ svg_icon('layers', 'sm') }}
+            <span>{{ t('metrics_detail.history_heading') }}</span>
+            <span class="badge badge--neutral">{{ metrics.historyTotal }}</span>
+        </h2>
+        {% if metrics.selectedMetric is not null %}
+            <span class="form-help">
+                {{ t('metrics_detail.history_filtered_by', {'metric': metrics.selectedMetric}) }}
+            </span>
+        {% endif %}
+    </div>
+
+    {% if metrics.historyRows is empty %}
+        <div class="card">
+            <p class="text-muted">{{ t('metrics_detail.history_empty') }}</p>
+        </div>
+    {% else %}
+        <div class="card stack stack--md">
+            <div class="table-wrap">
+                <table class="table table--compact">
+                    <thead>
+                        <tr>
+                            <th>{{ t('metrics_detail.history_col_time') }}</th>
+                            <th>{{ t('metrics_detail.col_metric') }}</th>
+                            <th>{{ t('metrics_detail.col_value') }}</th>
+                            <th>{{ t('metrics_detail.history_col_unit') }}</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {% for row in metrics.historyRows %}
+                            <tr>
+                                <td>
+                                    <span class="text-mono">{{ row.recordedAt|format_datetime }}</span>
+                                    <span class="form-help">({{ row.recordedAt|relative_time }})</span>
+                                </td>
+                                <td class="text-mono">{{ row.metricKey }}</td>
+                                <td class="text-mono"><strong>{{ row.displayValue }}</strong></td>
+                                <td class="text-muted">{{ row.unit ?? '–' }}</td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            {% if metrics.historyTotalPages > 1 %}
+                <nav class="pagination" aria-label="{{ t('metrics_detail.pagination_label') }}">
+                    {% set baseParams = 'range=' ~ metrics.selectedRange ~ (metrics.selectedMetric ? '&metric=' ~ metrics.selectedMetric|url_encode : '') %}
+                    {% if metrics.historyPage > 1 %}
+                        <a class="btn btn--secondary btn--sm" href="/devices/{{ metrics.deviceId }}/metrics?{{ baseParams }}&page={{ metrics.historyPage - 1 }}#metric-history">
+                            {{ t('metrics_detail.page_prev') }}
+                        </a>
+                    {% endif %}
+                    <span class="form-help">
+                        {{ t('metrics_detail.page_status', {'page': metrics.historyPage, 'total': metrics.historyTotalPages}) }}
+                    </span>
+                    {% if metrics.historyPage < metrics.historyTotalPages %}
+                        <a class="btn btn--secondary btn--sm" href="/devices/{{ metrics.deviceId }}/metrics?{{ baseParams }}&page={{ metrics.historyPage + 1 }}#metric-history">
+                            {{ t('metrics_detail.page_next') }}
+                        </a>
+                    {% endif %}
+                </nav>
+            {% endif %}
+        </div>
+    {% endif %}
+</section>
+{% endblock %}

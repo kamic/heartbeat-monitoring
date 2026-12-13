@@ -238,6 +238,7 @@ final class BackupSchemaDefinition
             'next_due_at' => ['type' => self::COL_DATETIME, 'nullable' => true],
             'last_alert_at' => ['type' => self::COL_DATETIME, 'nullable' => true],
             'last_metrics_json' => ['type' => self::COL_STRING, 'nullable' => true],
+            'metric_display_config_json' => ['type' => self::COL_STRING, 'nullable' => true],
             'created_at' => ['type' => self::COL_DATETIME, 'nullable' => false],
             'updated_at' => ['type' => self::COL_DATETIME, 'nullable' => false],
         ],
