@@ -62,6 +62,19 @@ curl -fsS -X POST "https://hb.example.at/api/v1/heartbeat" \
 
 Ein fertiges, abhängigkeitsfreies Linux-Cron-Skript (`LC_ALL=C`, Env-Datei `/etc/heartbeat-monitor.env` mit `chmod 600`, Token-Übergabe über `curl -K -` ohne `ps`-Leak, CPU/Load/RAM/Swap/Disk/Inodes/Uptime/Prozesse + optionale Auto-Erkennung für CPU-Temp, `systemd`, `apt`, `docker` und `mdraid`) liegt unter [`scripts/linux-heartbeat-metrics.sh`](scripts/linux-heartbeat-metrics.sh) und steht zusätzlich in `/help/custom-api` zum Kopieren bereit.
 
+**Empfehlung bei mehreren Servern (Crontab-Jitter / Lastverteilung):** Damit nicht alle Clients exakt zur selben Sekunde (`:00`) pingen (wichtig bei Shared-Hosting-Prozesslimits), empfiehlt sich ein fester Host-Offset oder zufälliger Jitter im Cron-Job sowie bei Mehr-Minuten-Intervallen eine Minutenstaffelung (`0-59/5`, `1-59/5`, `2-59/5`, …):
+
+```cron
+SHELL=/bin/bash
+# Empfohlen: deterministischer Host-Offset (0-44 s, konstanter Abstand, identisch auf allen Servern ausrollbar)
+*/5 * * * * root sleep $(( 0x$(hostname | md5sum | cut -c1-4) \% 45 )) && /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+
+# Alternative: zufälliger Jitter (POSIX-sicher ohne bash/%-Escaping; Grace-Period >= Intervall + max. Jitter wählen)
+*/5 * * * * root sleep $(shuf -i 0-45 -n 1) && /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+```
+
+*(Bei `systemd`-Timern statt `crontab` lässt sich der deterministische Offset nativ über `RandomizedDelaySec=45s` + `FixedRandomDelay=true` setzen.)*
+
 ### Beispiel: Externer Cron-Aufruf (`POST /cron/run`, z. B. via `cron-job.org`)
 
 ```bash

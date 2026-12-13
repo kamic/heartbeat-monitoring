@@ -705,6 +705,28 @@ actions:
 mode: single
 YAML;
 
+        $crontabJitterSnippet = <<<'CRON'
+# /etc/cron.d/heartbeat-metrics – Lastverteilung bei mehreren Servern
+SHELL=/bin/bash
+
+# 1. Empfohlen: Deterministischer Host-Offset (0-44 s, konstanter Ping-Abstand pro Server,
+#    identische Datei auf allen Servern ausrollbar; % muss in Crontabs als \% escaped werden)
+*/5 * * * * root sleep $(( 0x$(hostname | md5sum | cut -c1-4) \% 45 )) && /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+
+# 2. Alternative: Zufälliger Jitter pro Lauf (POSIX-sicher ohne bash/%-Escaping;
+#    Grace-Period im Monitoring >= Intervall + max. Jitter wählen)
+# */5 * * * * root sleep $(shuf -i 0-45 -n 1) && /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+
+# 3. Bei Mehr-Minuten-Intervallen zusätzlich Startminuten staffeln:
+#    Server A: 0-59/5 * * * *   |   Server B: 1-59/5 * * * *   |   Server C: 2-59/5 * * * *
+#
+# 4. Alternative mit systemd-Timer (setzt den festen Host-Offset nativ ohne sleep um):
+#    [Timer]
+#    OnCalendar=*:0/5
+#    RandomizedDelaySec=45s
+#    FixedRandomDelay=true
+CRON;
+
         return [
             'request_json' => new HelpCodeSnippet(
                 id: 'help-api-request-json',
@@ -733,6 +755,13 @@ YAML;
                 language: 'Bash',
                 description: 'Erfasst CPU, Load, RAM/Swap, Disk/Inodes, Uptime, Prozesse, Reboot-Status sowie optional CPU-Temperatur, systemd, APT, Docker und mdraid ohne jq/Python. Übergibt das Bearer-Token via stdin (curl -K -) statt in der Prozessliste.',
                 code: $linuxMetricsScript,
+            ),
+            'crontab_jitter' => new HelpCodeSnippet(
+                id: 'help-script-crontab-jitter',
+                title: 'Crontab-Einrichtung mit Jitter / Host-Offset (Lastverteilung)',
+                language: 'Cron',
+                description: 'Verhindert gleichzeitige Ping-Spitzen zur vollen Minute (wichtig bei Shared-Hosting-Prozesslimits). Der deterministische Host-Offset hält den Ping-Abstand je Server konstant.',
+                code: $crontabJitterSnippet,
             ),
             'powershell' => new HelpCodeSnippet(
                 id: 'help-script-powershell',

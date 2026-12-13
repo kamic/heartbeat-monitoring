@@ -15,8 +15,13 @@
 #      EXTRA_MOUNTS="/var /home"
 #      EOF
 #      sudo chmod 600 /etc/heartbeat-monitor.env
-#   3. Cron-Job (/etc/cron.d/heartbeat-metrics):
-#      */5 * * * * root /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+#   3. Cron-Job (/etc/cron.d/heartbeat-metrics) – empfohlen mit Jitter / Host-Offset:
+#      SHELL=/bin/bash
+#      # Deterministischer Host-Offset (0-44 s, konstanter Abstand pro Server, identisch ausrollbar):
+#      */5 * * * * root sleep $(( 0x$(hostname | md5sum | cut -c1-4) \% 45 )) && /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+#      # Alternative (zufälliger Jitter ohne bash/%-Escaping):
+#      # */5 * * * * root sleep $(shuf -i 0-45 -n 1) && /usr/bin/flock -n /run/heartbeat-metrics.lock /usr/local/bin/heartbeat-metrics.sh
+#      # Tipp bei vielen Servern: zusätzlich Startminuten staffeln (0-59/5, 1-59/5, 2-59/5, ...).
 # ==============================================================================
 
 set -euo pipefail
