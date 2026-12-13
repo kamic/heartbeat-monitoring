@@ -9,13 +9,17 @@ use App\Application\Service\Backup\BackupException;
 use App\Application\Service\Backup\BackupSchemaDefinition;
 use App\Application\Service\Backup\BackupService;
 use App\Application\Service\Backup\BackupValidationException;
+use App\Application\Service\Backup\CloudBackupOAuthService;
+use App\Application\Service\Backup\CloudBackupService;
 use App\Application\Service\Backup\RestoreService;
 use App\Application\Service\SessionService;
 use App\Application\Service\SettingsService;
 use App\Domain\Entity\User;
 use App\Domain\Entity\UserSession;
+use App\Domain\Enum\CloudBackupProvider;
 use App\Http\CookieHelper;
 use App\Http\Middleware\SessionMiddleware;
+use App\Infrastructure\CloudBackup\CloudBackupException;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Message\UploadedFileInterface;
@@ -42,6 +46,8 @@ final readonly class AdminBackupController
         private AuthorizationService $authorizationService,
         private CookieHelper $cookieHelper,
         private TwigEnvironment $twig,
+        private ?CloudBackupService $cloudBackupService = null,
+        private ?CloudBackupOAuthService $cloudBackupOAuthService = null,
     ) {
     }
 
@@ -55,7 +61,15 @@ final readonly class AdminBackupController
 
         $stats = $this->backupService->getOverviewStats($actor, $this->getRemoteIp($request));
         if ($this->wantsJson($request)) {
-            return $this->json($response, 200, ['backup' => $stats]);
+            $payload = ['backup' => $stats];
+            if ($this->cloudBackupService !== null) {
+                $payload['cloud_backup'] = [
+                    'settings' => $this->cloudBackupService->getSettings(),
+                    'targets' => $this->cloudBackupService->listTargets($actor, $this->getRemoteIp($request)),
+                ];
+            }
+
+            return $this->json($response, 200, $payload);
         }
 
         return $this->renderPage($request, $response, 200, $actor, $session, $stats);
@@ -258,11 +272,388 @@ final readonly class AdminBackupController
         return $response;
     }
 
+    public function saveCloudSettings(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $input = $this->extractAllowed($request, [
+            'cloud_backup_enabled',
+            'cloud_backup_schedule',
+            'cloud_backup_weekday',
+            'cloud_backup_time',
+            'cloud_backup_notify_on_failure',
+            'cloud_backup_passphrase',
+            'cloud_backup_passphrase_confirm',
+        ]);
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $this->cloudBackupService->saveSettings($actor, $input, $ip);
+        } catch (BackupValidationException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, ['error' => $e->getMessage(), 'errors' => $e->getErrors()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 422, $actor, $session, $stats, cloudErrors: $e->getErrors());
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['ok' => true, 'settings' => $this->cloudBackupService->getSettings()]);
+        }
+
+        $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+        return $this->renderPage(
+            $request,
+            $response,
+            200,
+            $actor,
+            $session,
+            $stats,
+            cloudSuccess: 'Cloud-Backup-Einstellungen wurden gespeichert.',
+        );
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function saveCloudTarget(ServerRequestInterface $request, ResponseInterface $response, array $args = []): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $targetId = isset($args['id']) && ctype_digit($args['id']) ? (int) $args['id'] : null;
+        $input = $this->extractAllowed($request, [
+            'name',
+            'provider',
+            'is_enabled',
+            'retention_count',
+            'client_id',
+            'client_secret',
+            'refresh_token',
+            'folder_id',
+            'folder_path',
+            'endpoint',
+            'region',
+            'bucket',
+            'prefix',
+            'access_key_id',
+            'secret_access_key',
+            'url',
+            'username',
+            'password',
+        ]);
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $target = $this->cloudBackupService->saveTarget($actor, $targetId, $input, $ip);
+        } catch (BackupValidationException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, ['error' => $e->getMessage(), 'errors' => $e->getErrors()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 422, $actor, $session, $stats, cloudErrors: $e->getErrors());
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, $targetId === null ? 201 : 200, [
+                'ok' => true,
+                'target_id' => $target->getId(),
+            ]);
+        }
+
+        $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+        return $this->renderPage(
+            $request,
+            $response,
+            200,
+            $actor,
+            $session,
+            $stats,
+            cloudSuccess: sprintf('Cloud-Backup-Ziel „%s“ wurde gespeichert.', $target->getName()),
+        );
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function deleteCloudTarget(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $targetId = isset($args['id']) && ctype_digit($args['id']) ? (int) $args['id'] : 0;
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $this->cloudBackupService->deleteTarget($actor, $targetId, $ip);
+        } catch (BackupValidationException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 404, ['error' => $e->getMessage(), 'errors' => $e->getErrors()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 404, $actor, $session, $stats, cloudErrors: $e->getErrors());
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['ok' => true]);
+        }
+
+        $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+        return $this->renderPage(
+            $request,
+            $response,
+            200,
+            $actor,
+            $session,
+            $stats,
+            cloudSuccess: 'Cloud-Backup-Ziel wurde gelöscht.',
+        );
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function testCloudTarget(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $targetId = isset($args['id']) && ctype_digit($args['id']) ? (int) $args['id'] : 0;
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $message = $this->cloudBackupService->testTargetConnection($actor, $targetId, $ip);
+        } catch (BackupValidationException|CloudBackupException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 422, $actor, $session, $stats, cloudErrors: [$e->getMessage()]);
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['ok' => true, 'message' => $message]);
+        }
+
+        $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+        return $this->renderPage($request, $response, 200, $actor, $session, $stats, cloudSuccess: $message);
+    }
+
+    public function runCloudBackup(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $ip = $this->getRemoteIp($request);
+
+        try {
+            $result = $this->cloudBackupService->runManualBackup($actor, $ip);
+        } catch (BackupValidationException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, ['ok' => false, 'error' => $e->getMessage(), 'errors' => $e->getErrors()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 422, $actor, $session, $stats, cloudErrors: $e->getErrors());
+        } catch (BackupException|CloudBackupException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 500, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 500, $actor, $session, $stats, cloudErrors: [$e->getMessage()]);
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, [
+                'ok' => $result->failedTargets === 0,
+                'filename' => $result->archiveFilename,
+                'size_bytes' => $result->archiveBytes,
+                'succeeded_targets' => $result->succeededTargets,
+                'failed_targets' => $result->failedTargets,
+                'deleted_old' => $result->deletedOldCount,
+                'results' => $result->targetResults,
+            ]);
+        }
+
+        $stats = $this->backupService->getOverviewStats($actor, $ip);
+        if ($result->failedTargets > 0) {
+            $errs = [];
+            foreach ($result->targetResults as $tr) {
+                if ($tr['status'] !== 'ok') {
+                    $errs[] = sprintf('%s: %s', $tr['name'], $tr['message']);
+                }
+            }
+
+            return $this->renderPage(
+                $request,
+                $response,
+                200,
+                $actor,
+                $session,
+                $stats,
+                cloudErrors: $errs,
+                cloudSuccess: $result->succeededTargets > 0
+                    ? sprintf('Backup „%s“ teilweise erfolgreich (%d ok, %d fehlgeschlagen).', $result->archiveFilename, $result->succeededTargets, $result->failedTargets)
+                    : null,
+            );
+        }
+
+        return $this->renderPage(
+            $request,
+            $response,
+            200,
+            $actor,
+            $session,
+            $stats,
+            cloudSuccess: sprintf(
+                'Cloud-Backup „%s“ erfolgreich auf %d Ziel(e) hochgeladen (%d alte Backups entfernt).',
+                $result->archiveFilename,
+                $result->succeededTargets,
+                $result->deletedOldCount,
+            ),
+        );
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function startCloudOAuth(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupOAuthService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $provider = CloudBackupProvider::tryFrom($args['provider'] ?? '');
+        if (!$provider instanceof CloudBackupProvider || !$provider->supportsOAuth()) {
+            return $this->json($response, 404, ['error' => 'Unbekannter OAuth2-Provider.']);
+        }
+
+        $input = $this->extractAllowed($request, ['target_id']);
+        $targetId = is_numeric($input['target_id'] ?? null) ? (int) $input['target_id'] : 0;
+        $ip = $this->getRemoteIp($request);
+        $redirectUri = $this->buildOAuthRedirectUri($request, $provider);
+
+        try {
+            $authorizeUrl = $this->cloudBackupOAuthService->startAuthorization($actor, $targetId, $redirectUri, $ip);
+        } catch (BackupValidationException|CloudBackupException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 422, $actor, $session, $stats, cloudErrors: [$e->getMessage()]);
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['ok' => true, 'authorize_url' => $authorizeUrl]);
+        }
+
+        return $response
+            ->withStatus(302)
+            ->withHeader('Location', $authorizeUrl)
+            ->withHeader('Cache-Control', 'no-store');
+    }
+
+    /**
+     * @param array<string, string> $args
+     */
+    public function handleCloudOAuthCallback(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
+    {
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupOAuthService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
+        $provider = CloudBackupProvider::tryFrom($args['provider'] ?? '');
+        if (!$provider instanceof CloudBackupProvider || !$provider->supportsOAuth()) {
+            return $this->json($response, 404, ['error' => 'Unbekannter OAuth2-Provider.']);
+        }
+
+        $query = $request->getQueryParams();
+        $code = is_string($query['code'] ?? null) ? $query['code'] : null;
+        $state = is_string($query['state'] ?? null) ? $query['state'] : null;
+        $oauthError = is_string($query['error'] ?? null) ? $query['error'] : null;
+        $ip = $this->getRemoteIp($request);
+        $redirectUri = $this->buildOAuthRedirectUri($request, $provider);
+
+        try {
+            $target = $this->cloudBackupOAuthService->handleCallback(
+                actor: $actor,
+                provider: $provider,
+                code: $code,
+                state: $state,
+                oauthError: $oauthError,
+                redirectUri: $redirectUri,
+                ipAddress: $ip,
+            );
+        } catch (CloudBackupException $e) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 422, ['ok' => false, 'error' => $e->getMessage()]);
+            }
+
+            $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+            return $this->renderPage($request, $response, 422, $actor, $session, $stats, cloudErrors: [$e->getMessage()]);
+        }
+
+        if ($this->wantsJson($request)) {
+            return $this->json($response, 200, ['ok' => true, 'target_id' => $target->getId()]);
+        }
+
+        $stats = $this->backupService->getOverviewStats($actor, $ip);
+
+        return $this->renderPage(
+            $request,
+            $response,
+            200,
+            $actor,
+            $session,
+            $stats,
+            cloudSuccess: sprintf('%s-Konto erfolgreich mit Ziel „%s“ verbunden.', $provider->shortLabel(), $target->getName()),
+        );
+    }
+
     /**
      * @param array<string, mixed> $stats
      * @param list<string> $exportErrors
      * @param list<string> $sqlErrors
      * @param list<string> $restoreErrors
+     * @param list<string> $cloudErrors
      */
     private function renderPage(
         ServerRequestInterface $request,
@@ -274,8 +665,15 @@ final readonly class AdminBackupController
         array $exportErrors = [],
         array $sqlErrors = [],
         array $restoreErrors = [],
+        array $cloudErrors = [],
+        ?string $cloudSuccess = null,
     ): ResponseInterface {
         $appName = $this->settingsService->get(SettingsService::KEY_APP_NAME) ?? 'Heartbeat Monitoring';
+        $ip = $this->getRemoteIp($request);
+        $cloudSettings = $this->cloudBackupService?->getSettings();
+        $cloudTargets = $this->cloudBackupService !== null
+            ? $this->cloudBackupService->listTargets($actor, $ip)
+            : [];
 
         $html = $this->twig->render('admin/backup.html.twig', [
             'app_name' => $appName,
@@ -287,6 +685,12 @@ final readonly class AdminBackupController
             'export_errors' => $exportErrors,
             'sql_errors' => $sqlErrors,
             'restore_errors' => $restoreErrors,
+            'cloud_settings' => $cloudSettings,
+            'cloud_targets' => $cloudTargets,
+            'cloud_errors' => $cloudErrors,
+            'cloud_success' => $cloudSuccess,
+            'cloud_oauth_redirect_google' => $this->buildOAuthRedirectUri($request, CloudBackupProvider::GoogleDrive),
+            'cloud_oauth_redirect_dropbox' => $this->buildOAuthRedirectUri($request, CloudBackupProvider::Dropbox),
         ]);
 
         $response = $response
@@ -296,6 +700,23 @@ final readonly class AdminBackupController
         $response->getBody()->write($html);
 
         return $response;
+    }
+
+    private function buildOAuthRedirectUri(ServerRequestInterface $request, CloudBackupProvider $provider): string
+    {
+        $uri = $request->getUri();
+        $host = $uri->getHost();
+        if ($host === '') {
+            $host = 'localhost';
+        }
+        $port = $uri->getPort();
+        $isLocal = in_array(strtolower($host), ['localhost', '127.0.0.1'], true);
+        $scheme = $isLocal && $uri->getScheme() === 'http' ? 'http' : 'https';
+        $portPart = ($port !== null && !($scheme === 'https' && $port === 443) && !($scheme === 'http' && $port === 80))
+            ? ':' . (string) $port
+            : '';
+
+        return sprintf('%s://%s%s/admin/backup/cloud/oauth/%s/callback', $scheme, $host, $portPart, $provider->value);
     }
 
     /**

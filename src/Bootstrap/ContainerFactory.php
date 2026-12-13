@@ -33,7 +33,10 @@ use App\Application\Service\Background\DigestUpdateSectionProviderInterface;
 use App\Application\Service\Background\RetentionService;
 use App\Application\Service\Background\WatchdogService;
 use App\Application\Service\Backup\BackupService;
+use App\Application\Service\Backup\CloudBackupOAuthService;
+use App\Application\Service\Backup\CloudBackupService;
 use App\Application\Service\Backup\RestoreService;
+use App\Application\Service\Cron\CronCloudBackupRunnerInterface;
 use App\Application\Service\Cron\CronLockService;
 use App\Application\Service\Cron\CronRunnerService;
 use App\Application\Service\Cron\CronUpdateCheckRunnerInterface;
@@ -95,6 +98,11 @@ use App\Http\Middleware\RequireAuthMiddleware;
 use App\Http\Middleware\RequireRecentAuthMiddleware;
 use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Http\Middleware\SessionMiddleware;
+use App\Infrastructure\CloudBackup\CloudBackupAdapterRegistry;
+use App\Infrastructure\CloudBackup\DropboxBackupAdapter;
+use App\Infrastructure\CloudBackup\GoogleDriveBackupAdapter;
+use App\Infrastructure\CloudBackup\S3CompatibleBackupAdapter;
+use App\Infrastructure\CloudBackup\WebDavBackupAdapter;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
@@ -254,6 +262,61 @@ final class ContainerFactory
             ): BackupService => new BackupService(
                 $em,
                 $crypto,
+                $authorizationService,
+                $auditLogger,
+            ),
+
+            CloudBackupAdapterRegistry::class => static fn (
+                SafeHttpClientInterface $httpClient,
+            ): CloudBackupAdapterRegistry => new CloudBackupAdapterRegistry([
+                new GoogleDriveBackupAdapter($httpClient),
+                new S3CompatibleBackupAdapter($httpClient),
+                new WebDavBackupAdapter($httpClient),
+                new DropboxBackupAdapter($httpClient),
+            ]),
+
+            CloudBackupService::class => static fn (
+                EntityManagerInterface $em,
+                SettingsService $settingsService,
+                BackupService $backupService,
+                CryptoService $crypto,
+                CloudBackupAdapterRegistry $adapterRegistry,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+                LoggerInterface $logger,
+                EmailNotificationAdapter $emailAdapter,
+            ): CloudBackupService => new CloudBackupService(
+                $em,
+                $settingsService,
+                $backupService,
+                $crypto,
+                $adapterRegistry,
+                $authorizationService,
+                $auditLogger,
+                $logger,
+                $emailAdapter,
+            ),
+
+            CronCloudBackupRunnerInterface::class => static fn (
+                CloudBackupService $cloudBackupService,
+            ): CronCloudBackupRunnerInterface => $cloudBackupService,
+
+            CloudBackupOAuthService::class => static fn (
+                EntityManagerInterface $em,
+                SettingsService $settingsService,
+                CloudBackupService $cloudBackupService,
+                CryptoService $crypto,
+                TokenGenerator $tokenGenerator,
+                SafeHttpClientInterface $httpClient,
+                AuthorizationService $authorizationService,
+                AuditLogger $auditLogger,
+            ): CloudBackupOAuthService => new CloudBackupOAuthService(
+                $em,
+                $settingsService,
+                $cloudBackupService,
+                $crypto,
+                $tokenGenerator,
+                $httpClient,
                 $authorizationService,
                 $auditLogger,
             ),
@@ -542,6 +605,8 @@ final class ContainerFactory
                 AuthorizationService $authorizationService,
                 CookieHelper $cookieHelper,
                 TwigEnvironment $twig,
+                CloudBackupService $cloudBackupService,
+                CloudBackupOAuthService $cloudBackupOAuthService,
             ): AdminBackupController => new AdminBackupController(
                 $backupService,
                 $restoreService,
@@ -550,6 +615,8 @@ final class ContainerFactory
                 $authorizationService,
                 $cookieHelper,
                 $twig,
+                $cloudBackupService,
+                $cloudBackupOAuthService,
             ),
 
             LocationService::class => static fn (
@@ -964,6 +1031,7 @@ final class ContainerFactory
                 AuditLogger $auditLogger,
                 LoggerInterface $logger,
                 CronUpdateCheckRunnerInterface $updateCheckRunner,
+                CronCloudBackupRunnerInterface $cloudBackupRunner,
             ): CronRunnerService => new CronRunnerService(
                 $lockService,
                 $settingsService,
@@ -977,6 +1045,8 @@ final class ContainerFactory
                 $auditLogger,
                 $logger,
                 $updateCheckRunner,
+                null,
+                $cloudBackupRunner,
             ),
 
             CronController::class => static fn (

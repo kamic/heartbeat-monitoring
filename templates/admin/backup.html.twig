@@ -200,6 +200,343 @@
         </section>
     </div>
 
+    {# 2b. Automatisierte Multi-Cloud-Backups (E-017) #}
+    {% if cloud_settings is defined and cloud_settings is not null %}
+        <section class="card stack stack--md" id="cloud-backups" aria-labelledby="cloud-backup-heading">
+            <div class="cluster cluster--between">
+                <h2 id="cloud-backup-heading" class="card__title cluster">
+                    {{ svg_icon('upload', 'sm') }}
+                    <span>Automatisierte Cloud-Backups</span>
+                </h2>
+                <form method="post" action="/admin/backup/cloud/run">
+                    {{ csrf_input(csrf_token) }}
+                    <button type="submit" class="btn btn--primary btn--sm" {% if not cloud_settings.has_passphrase or cloud_targets is empty %}disabled{% endif %}>
+                        {{ svg_icon('upload', 'xs') }}
+                        <span>Jetzt alle aktiven Ziele sichern</span>
+                    </button>
+                </form>
+            </div>
+
+            <p class="text-muted">
+                Erstellt nach Zeitplan über <code>/cron/run</code> einmalig ein verschlüsseltes <code>.hbbak</code>-Komplettarchiv und lädt es parallel auf alle aktiven Cloud-Ziele (Google Drive, S3, WebDAV, Dropbox) hoch. Ältere Backups werden je Ziel automatisch rotiert.
+            </p>
+
+            {% if cloud_success is defined and cloud_success %}
+                <div class="alert alert--success" role="status">
+                    <div class="alert__body">{{ cloud_success }}</div>
+                </div>
+            {% endif %}
+
+            {% if cloud_errors is defined and cloud_errors is not empty %}
+                <div class="alert alert--danger" role="alert">
+                    <div class="alert__body">
+                        <ul>
+                            {% for error in cloud_errors %}
+                                <li>{{ error }}</li>
+                            {% endfor %}
+                        </ul>
+                    </div>
+                </div>
+            {% endif %}
+
+            {# Zeitplan & Verschlüsselung #}
+            <form method="post" action="/admin/backup/cloud/settings" class="form-stack">
+                {{ csrf_input(csrf_token) }}
+
+                <div class="form-grid">
+                    <div class="form-group">
+                        <label class="checkbox-field" for="cloud-backup-enabled">
+                            <input id="cloud-backup-enabled" name="cloud_backup_enabled" type="checkbox" value="1" {% if cloud_settings.enabled %}checked{% endif %}>
+                            <span>Automatische Cloud-Backups aktivieren</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="checkbox-field" for="cloud-backup-notify">
+                            <input id="cloud-backup-notify" name="cloud_backup_notify_on_failure" type="checkbox" value="1" {% if cloud_settings.notify_on_failure %}checked{% endif %}>
+                            <span>Admin-E-Mail bei fehlgeschlagenem Upload senden</span>
+                        </label>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="cloud-backup-schedule">Zeitplan</label>
+                        <select id="cloud-backup-schedule" name="cloud_backup_schedule" class="form-input" data-cloud-schedule-select>
+                            <option value="daily" {% if cloud_settings.schedule == 'daily' %}selected{% endif %}>Täglich</option>
+                            <option value="weekly" {% if cloud_settings.schedule == 'weekly' %}selected{% endif %}>Wöchentlich</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group" data-cloud-weekday-wrap {% if cloud_settings.schedule != 'weekly' %}hidden{% endif %}>
+                        <label class="form-label" for="cloud-backup-weekday">Wochentag</label>
+                        <select id="cloud-backup-weekday" name="cloud_backup_weekday" class="form-input">
+                            <option value="1" {% if cloud_settings.weekday == 1 %}selected{% endif %}>Montag</option>
+                            <option value="2" {% if cloud_settings.weekday == 2 %}selected{% endif %}>Dienstag</option>
+                            <option value="3" {% if cloud_settings.weekday == 3 %}selected{% endif %}>Mittwoch</option>
+                            <option value="4" {% if cloud_settings.weekday == 4 %}selected{% endif %}>Donnerstag</option>
+                            <option value="5" {% if cloud_settings.weekday == 5 %}selected{% endif %}>Freitag</option>
+                            <option value="6" {% if cloud_settings.weekday == 6 %}selected{% endif %}>Samstag</option>
+                            <option value="7" {% if cloud_settings.weekday == 7 %}selected{% endif %}>Sonntag</option>
+                        </select>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="cloud-backup-time">Uhrzeit ({{ cloud_settings.timezone }})</label>
+                        <input id="cloud-backup-time" name="cloud_backup_time" type="time" class="form-input" value="{{ cloud_settings.time }}" required>
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="cloud-backup-passphrase">
+                            Backup-Passphrase {% if cloud_settings.has_passphrase %}<span class="badge badge--up">Gespeichert</span>{% else %}<span class="badge badge--warning">Erforderlich</span>{% endif %}
+                        </label>
+                        <input id="cloud-backup-passphrase" name="cloud_backup_passphrase" type="password" class="form-input" minlength="12" maxlength="128" autocomplete="new-password" placeholder="{% if cloud_settings.has_passphrase %}Leer lassen, um bestehende zu behalten{% else %}Mindestens 12 Zeichen{% endif %}">
+                    </div>
+
+                    <div class="form-group">
+                        <label class="form-label" for="cloud-backup-passphrase-confirm">Backup-Passphrase bestätigen</label>
+                        <input id="cloud-backup-passphrase-confirm" name="cloud_backup_passphrase_confirm" type="password" class="form-input" minlength="12" maxlength="128" autocomplete="new-password" placeholder="Passphrase wiederholen">
+                    </div>
+                </div>
+
+                <div class="form-actions">
+                    <button type="submit" class="btn btn--secondary">
+                        <span>Zeitplan &amp; Passphrase speichern</span>
+                    </button>
+                </div>
+            </form>
+
+            {# Konfigurierte Cloud-Ziele #}
+            <div class="stack stack--sm">
+                <h3 class="card__title">Konfigurierte Cloud-Ziele</h3>
+                {% if cloud_targets is empty %}
+                    <p class="text-muted">Noch kein Cloud-Ziel eingerichtet. Füge unten Google Drive, S3, WebDAV oder Dropbox hinzu.</p>
+                {% else %}
+                    <div class="table-wrap">
+                        <table class="table">
+                            <thead>
+                                <tr>
+                                    <th>Name</th>
+                                    <th>Provider</th>
+                                    <th>Status</th>
+                                    <th>Aufbewahrung</th>
+                                    <th>Letzter Lauf</th>
+                                    <th>Aktionen</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                {% for target in cloud_targets %}
+                                    <tr>
+                                        <td>
+                                            <strong>{{ target.name }}</strong>
+                                            {% if not target.is_enabled %}
+                                                <span class="badge badge--neutral">Pausiert</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>{{ target.provider_label }}</td>
+                                        <td>
+                                            {% if target.supports_oauth and not target.config.has_refresh_token %}
+                                                <span class="badge badge--warning">Nicht verbunden</span>
+                                            {% elseif target.last_status == 'ok' %}
+                                                <span class="badge badge--up">OK</span>
+                                            {% elseif target.last_status == 'error' %}
+                                                <span class="badge badge--down">Fehler</span>
+                                            {% else %}
+                                                <span class="badge badge--neutral">Bereit</span>
+                                            {% endif %}
+                                            {% if target.last_error %}
+                                                <div class="text-muted"><small>{{ target.last_error }}</small></div>
+                                            {% endif %}
+                                        </td>
+                                        <td>Letzte {{ target.retention_count }}</td>
+                                        <td>
+                                            {% if target.last_run_at %}
+                                                {{ target.last_run_at }}
+                                                {% if target.last_backup_bytes %}
+                                                    <div class="text-muted"><small>{{ (target.last_backup_bytes / 1024)|round(1) }} KiB</small></div>
+                                                {% endif %}
+                                            {% else %}
+                                                <span class="text-muted">–</span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <div class="cluster">
+                                                {% if target.supports_oauth %}
+                                                    <form method="post" action="/admin/backup/cloud/oauth/{{ target.provider }}/start">
+                                                        {{ csrf_input(csrf_token) }}
+                                                        <input type="hidden" name="target_id" value="{{ target.id }}">
+                                                        <button type="submit" class="btn btn--primary btn--sm">
+                                                            {% if target.config.has_refresh_token %}Neu verbinden{% else %}Verbinden{% endif %}
+                                                        </button>
+                                                    </form>
+                                                {% endif %}
+                                                <form method="post" action="/admin/backup/cloud/targets/{{ target.id }}/test">
+                                                    {{ csrf_input(csrf_token) }}
+                                                    <button type="submit" class="btn btn--secondary btn--sm">Testen</button>
+                                                </form>
+                                                <form method="post" action="/admin/backup/cloud/targets/{{ target.id }}/delete" data-confirm="Cloud-Backup-Ziel wirklich löschen?">
+                                                    {{ csrf_input(csrf_token) }}
+                                                    <button type="submit" class="btn btn--danger btn--sm">Löschen</button>
+                                                </form>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                {% endfor %}
+                            </tbody>
+                        </table>
+                    </div>
+                {% endif %}
+            </div>
+
+            {# Neues Cloud-Ziel anlegen #}
+            <details class="stack stack--sm">
+                <summary class="btn btn--secondary btn--sm">Neues Cloud-Backup-Ziel hinzufügen</summary>
+
+                <form method="post" action="/admin/backup/cloud/targets" class="form-stack">
+                    {{ csrf_input(csrf_token) }}
+
+                    <div class="form-grid">
+                        <div class="form-group">
+                            <label class="form-label" for="cloud-target-name">Zielname</label>
+                            <input id="cloud-target-name" name="name" type="text" class="form-input" maxlength="100" placeholder="z. B. Google Drive Privat" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="cloud-target-provider">Cloud-Provider</label>
+                            <select id="cloud-target-provider" name="provider" class="form-input" data-cloud-provider-select>
+                                <option value="google_drive">Google Drive (OAuth2)</option>
+                                <option value="s3">S3-kompatibel (AWS / R2 / B2 / Hetzner / MinIO)</option>
+                                <option value="webdav">WebDAV (Nextcloud / Storage Box / HiDrive)</option>
+                                <option value="dropbox">Dropbox (OAuth2)</option>
+                            </select>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="form-label" for="cloud-target-retention">Aufbewahrung (Anzahl Backups)</label>
+                            <input id="cloud-target-retention" name="retention_count" type="number" class="form-input" min="1" max="365" value="14" required>
+                        </div>
+
+                        <div class="form-group">
+                            <label class="checkbox-field" for="cloud-target-enabled">
+                                <input id="cloud-target-enabled" name="is_enabled" type="checkbox" value="1" checked>
+                                <span>Ziel aktivieren</span>
+                            </label>
+                        </div>
+                    </div>
+
+                    {# Google Drive Felder #}
+                    <div class="form-grid" data-cloud-provider-fields="google_drive">
+                        <div class="form-group">
+                            <label class="form-label" for="gd-client-id">Google OAuth2 Client-ID</label>
+                            <input id="gd-client-id" name="client_id" type="text" class="form-input" placeholder="123456-abc.apps.googleusercontent.com">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="gd-client-secret">Google OAuth2 Client-Secret</label>
+                            <input id="gd-client-secret" name="client_secret" type="password" class="form-input" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="gd-folder-id">Zielordner-ID (optional)</label>
+                            <input id="gd-folder-id" name="folder_id" type="text" class="form-input" placeholder="Leer = Drive-Stammordner">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="gd-refresh-token">Refresh-Token (optional, sonst per „Verbinden“-Button)</label>
+                            <input id="gd-refresh-token" name="refresh_token" type="password" class="form-input" autocomplete="off" placeholder="Wird über „Verbinden“ automatisch gesetzt">
+                        </div>
+                    </div>
+
+                    {# S3-kompatible Felder #}
+                    <div class="form-grid" data-cloud-provider-fields="s3" hidden>
+                        <div class="form-group">
+                            <label class="form-label" for="s3-endpoint">S3 HTTPS-Endpoint</label>
+                            <input id="s3-endpoint" name="endpoint" type="url" class="form-input" placeholder="HTTPS-Endpoint (z. B. s3.eu-central-1.amazonaws.com)">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="s3-region">Region</label>
+                            <input id="s3-region" name="region" type="text" class="form-input" placeholder="eu-central-1 oder auto">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="s3-bucket">Bucket-Name</label>
+                            <input id="s3-bucket" name="bucket" type="text" class="form-input" placeholder="mein-backup-bucket">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="s3-prefix">Ordner-Präfix (optional)</label>
+                            <input id="s3-prefix" name="prefix" type="text" class="form-input" placeholder="heartbeat-backups">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="s3-access-key">Access Key ID</label>
+                            <input id="s3-access-key" name="access_key_id" type="text" class="form-input" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="s3-secret-key">Secret Access Key</label>
+                            <input id="s3-secret-key" name="secret_access_key" type="password" class="form-input" autocomplete="off">
+                        </div>
+                    </div>
+
+                    {# WebDAV Felder #}
+                    <div class="form-grid" data-cloud-provider-fields="webdav" hidden>
+                        <div class="form-group">
+                            <label class="form-label" for="wd-url">WebDAV Zielordner-URL (HTTPS)</label>
+                            <input id="wd-url" name="url" type="url" class="form-input" placeholder="HTTPS-Ordner-URL (z. B. cloud.example.com/remote.php/dav/...)">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="wd-username">Benutzername</label>
+                            <input id="wd-username" name="username" type="text" class="form-input" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="wd-password">Passwort / App-Passwort</label>
+                            <input id="wd-password" name="password" type="password" class="form-input" autocomplete="off">
+                        </div>
+                    </div>
+
+                    {# Dropbox Felder #}
+                    <div class="form-grid" data-cloud-provider-fields="dropbox" hidden>
+                        <div class="form-group">
+                            <label class="form-label" for="dbx-client-id">Dropbox App-Key (Client-ID)</label>
+                            <input id="dbx-client-id" name="client_id" type="text" class="form-input" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="dbx-client-secret">Dropbox App-Secret</label>
+                            <input id="dbx-client-secret" name="client_secret" type="password" class="form-input" autocomplete="off">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="dbx-folder-path">Zielpfad (optional)</label>
+                            <input id="dbx-folder-path" name="folder_path" type="text" class="form-input" placeholder="/heartbeat-backups">
+                        </div>
+                        <div class="form-group">
+                            <label class="form-label" for="dbx-refresh-token">Refresh-Token (optional, sonst per „Verbinden“-Button)</label>
+                            <input id="dbx-refresh-token" name="refresh_token" type="password" class="form-input" autocomplete="off">
+                        </div>
+                    </div>
+
+                    <div class="form-actions">
+                        <button type="submit" class="btn btn--primary">
+                            <span>Cloud-Ziel speichern</span>
+                        </button>
+                    </div>
+                </form>
+            </details>
+
+            {# OAuth2 Redirect-URIs & Kurzanleitung #}
+            <details class="stack stack--sm">
+                <summary class="text-muted">Einrichtungshilfe &amp; OAuth2-Redirect-URIs (Google Drive / Dropbox)</summary>
+                <div class="stack stack--sm">
+                    <p class="text-muted">
+                        <strong>Google Drive (Least-Privilege-Scope <code>drive.file</code>):</strong> In der Google Cloud Console unter <em>APIs &amp; Dienste → Anmeldedaten</em> einen OAuth-2.0-Client (Typ „Webanwendung“) anlegen, die <em>Google Drive API</em> aktivieren und folgende Redirect-URI eintragen. Danach Ziel speichern und in der Tabelle auf <strong>Verbinden</strong> klicken.
+                    </p>
+                    <div class="cluster">
+                        <code id="oauth-redirect-google">{{ cloud_oauth_redirect_google }}</code>
+                        <button type="button" class="btn btn--secondary btn--sm" data-copy-target="oauth-redirect-google">Kopieren</button>
+                    </div>
+                    <p class="text-muted">
+                        <strong>Dropbox:</strong> In der Dropbox App Console eine App mit „App Folder“-Zugriff erstellen und diese Redirect-URI hinterlegen:
+                    </p>
+                    <div class="cluster">
+                        <code id="oauth-redirect-dropbox">{{ cloud_oauth_redirect_dropbox }}</code>
+                        <button type="button" class="btn btn--secondary btn--sm" data-copy-target="oauth-redirect-dropbox">Kopieren</button>
+                    </div>
+                </div>
+            </details>
+        </section>
+    {% endif %}
+
     {# 3. Optionaler SQL-Export mit Sicherheitswarnung #}
     <section class="card stack stack--md" aria-labelledby="backup-sql-heading">
         <h2 id="backup-sql-heading" class="card__title cluster">

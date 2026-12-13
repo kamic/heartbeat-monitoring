@@ -224,6 +224,20 @@ return static function (App $app): void {
                     ->add(RequireRecentAuthMiddleware::class);
                 $admin->post('/backup/restore', [AdminBackupController::class, 'restore'])
                     ->add(RequireRecentAuthMiddleware::class);
+
+                // Automatisierte Multi-Cloud-Backups (E-017)
+                $admin->post('/backup/cloud/settings', [AdminBackupController::class, 'saveCloudSettings'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/cloud/targets', [AdminBackupController::class, 'saveCloudTarget'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/cloud/targets/{id:[0-9]+}', [AdminBackupController::class, 'saveCloudTarget'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/cloud/targets/{id:[0-9]+}/test', [AdminBackupController::class, 'testCloudTarget']);
+                $admin->post('/backup/cloud/targets/{id:[0-9]+}/delete', [AdminBackupController::class, 'deleteCloudTarget'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/cloud/run', [AdminBackupController::class, 'runCloudBackup']);
+                $admin->post('/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/start', [AdminBackupController::class, 'startCloudOAuth']);
+                $admin->get('/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/callback', [AdminBackupController::class, 'handleCloudOAuthCallback']);
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })

@@ -58,6 +58,7 @@ final class SchemaAndMigrationTest extends TestCase
     private const array EXPECTED_TABLES = [
         'app_settings',
         'audit_logs',
+        'cloud_backup_targets',
         'component_updates',
         'cron_locks',
         'device_metrics',

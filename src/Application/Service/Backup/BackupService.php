@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace App\Application\Service\Backup;
 
 use App\Application\Security\AuthorizationService;
+use App\Domain\Entity\CloudBackupTarget;
 use App\Domain\Entity\User;
 use App\Domain\Enum\AuditSeverity;
+use App\Domain\Enum\CloudBackupProvider;
 use App\Domain\Enum\NotificationChannelType;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Logging\AuditLogger;
@@ -66,6 +68,48 @@ final readonly class BackupService
             throw new BackupValidationException($errors);
         }
 
+        return $this->buildEncryptedBackupArchive(
+            backupPassword: $backupPassword,
+            actorUserId: $actor->getId(),
+            ipAddress: $ipAddress,
+            trigger: 'manual_download',
+            now: $now,
+        );
+    }
+
+    /**
+     * Erzeugt ein verschlüsseltes `.hbbak`-Archiv für automatisierte/geplante Cloud-Backups (E-017).
+     *
+     * Läuft entweder aus dem Cron-Kontext (`actorUserId = null`) oder aus einem manuell
+     * gestarteten Admin-Cloud-Backup (`actorUserId = $actor->getId()`).
+     */
+    public function createScheduledEncryptedBackup(
+        string $backupPassword,
+        ?int $actorUserId = null,
+        ?string $ipAddress = null,
+        ?DateTimeImmutable $now = null,
+    ): BackupArchiveResult {
+        $errors = $this->validateBackupPassword($backupPassword, $backupPassword);
+        if ($errors !== []) {
+            throw new BackupValidationException($errors);
+        }
+
+        return $this->buildEncryptedBackupArchive(
+            backupPassword: $backupPassword,
+            actorUserId: $actorUserId,
+            ipAddress: $ipAddress,
+            trigger: $actorUserId === null ? 'cloud_scheduled' : 'cloud_manual',
+            now: $now,
+        );
+    }
+
+    private function buildEncryptedBackupArchive(
+        string $backupPassword,
+        ?int $actorUserId,
+        ?string $ipAddress,
+        string $trigger,
+        ?DateTimeImmutable $now = null,
+    ): BackupArchiveResult {
         $utcNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
             ->setTimezone(new DateTimeZone('UTC'));
         $createdAtIso = $utcNow->format('Y-m-d\TH:i:s\Z');
@@ -190,12 +234,13 @@ final readonly class BackupService
         $this->auditLogger->log(
             eventType: 'backup.exported',
             severity: AuditSeverity::Info,
-            actorUserId: $actor->getId(),
+            actorUserId: $actorUserId,
             ipAddress: $ipAddress,
             targetType: 'backup',
             targetId: BackupSchemaDefinition::CURRENT_SCHEMA_VERSION,
             details: [
                 'format' => 'encrypted_hbbak',
+                'trigger' => $trigger,
                 'size_bytes' => $sizeBytes,
                 'uncompressed_bytes' => $uncompressedBytes,
                 'compression' => $compression,
@@ -516,6 +561,21 @@ final readonly class BackupService
                 }
 
                 $aad = sprintf('notification_channels:user:%d:type:%s', $userId, $channelType->value);
+                $normalized['config_plain'] = $this->cryptoService->decrypt($encConfig, $aad);
+            } elseif ($table === 'cloud_backup_targets') {
+                $providerRaw = is_string($normalized['provider']) ? $normalized['provider'] : '';
+                $provider = CloudBackupProvider::tryFrom($providerRaw);
+                if ($provider === null) {
+                    throw new BackupException('Unbekannter Cloud-Backup-Provider in cloud_backup_targets: ' . $providerRaw);
+                }
+
+                $encConfig = $normalized['config_enc'];
+                unset($normalized['config_enc']);
+                if (!is_string($encConfig) || $encConfig === '') {
+                    throw new BackupException('Fehlende verschlüsselte Konfiguration in cloud_backup_targets.');
+                }
+
+                $aad = CloudBackupTarget::buildConfigAad($provider);
                 $normalized['config_plain'] = $this->cryptoService->decrypt($encConfig, $aad);
             } elseif ($table === 'cron_locks') {
                 // Niemals einen aktiven Lock vom Quell-Host in ein Backup übernehmen.

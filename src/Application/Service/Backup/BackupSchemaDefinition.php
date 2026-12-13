@@ -78,6 +78,7 @@ final class BackupSchemaDefinition
         'cron_locks',
         'audit_logs',
         'component_updates',
+        'cloud_backup_targets',
     ];
 
     /**
@@ -86,6 +87,7 @@ final class BackupSchemaDefinition
      * @var list<string>
      */
     public const array DELETE_ORDER = [
+        'cloud_backup_targets',
         'component_updates',
         'notification_logs',
         'notification_channels',
@@ -139,6 +141,7 @@ final class BackupSchemaDefinition
         'cron_locks' => 'lock_name ASC',
         'audit_logs' => 'id ASC',
         'component_updates' => 'id ASC',
+        'cloud_backup_targets' => 'id ASC',
     ];
 
     /**
@@ -344,6 +347,21 @@ final class BackupSchemaDefinition
             'last_notified_at' => ['type' => self::COL_DATETIME, 'nullable' => true],
             'acknowledged_version' => ['type' => self::COL_STRING, 'nullable' => true],
             'snoozed_until' => ['type' => self::COL_DATETIME, 'nullable' => true],
+        ],
+        'cloud_backup_targets' => [
+            'id' => ['type' => self::COL_INT, 'nullable' => false],
+            'name' => ['type' => self::COL_STRING, 'nullable' => false],
+            'provider' => ['type' => self::COL_STRING, 'nullable' => false],
+            'is_enabled' => ['type' => self::COL_BOOL, 'nullable' => false],
+            'config_enc' => ['type' => self::COL_STRING, 'nullable' => false],
+            'retention_count' => ['type' => self::COL_INT, 'nullable' => false],
+            'last_status' => ['type' => self::COL_STRING, 'nullable' => true],
+            'last_run_at' => ['type' => self::COL_DATETIME, 'nullable' => true],
+            'last_backup_filename' => ['type' => self::COL_STRING, 'nullable' => true],
+            'last_backup_bytes' => ['type' => self::COL_INT, 'nullable' => true],
+            'last_error' => ['type' => self::COL_STRING, 'nullable' => true],
+            'created_at' => ['type' => self::COL_DATETIME, 'nullable' => false],
+            'updated_at' => ['type' => self::COL_DATETIME, 'nullable' => false],
         ],
     ];
 

@@ -9,8 +9,10 @@ use App\Application\Service\SettingsService;
 use App\Application\Service\Setup\SetupAlreadyCompletedException;
 use App\Application\Service\Setup\SetupService;
 use App\Config\BootstrapConfig;
+use App\Domain\Entity\CloudBackupTarget;
 use App\Domain\Entity\User;
 use App\Domain\Enum\AuditSeverity;
+use App\Domain\Enum\CloudBackupProvider;
 use App\Domain\Enum\NotificationChannelType;
 use App\Domain\Enum\UserRole;
 use App\Infrastructure\Crypto\CryptoException;
@@ -622,6 +624,23 @@ final readonly class RestoreService
                         continue;
                     }
 
+                    if ($table === 'cloud_backup_targets' && $colName === 'config_enc') {
+                        $plainConfig = $row['config_plain'] ?? null;
+                        if (!is_string($plainConfig) || $plainConfig === '') {
+                            throw new BackupValidationException(['Fehlende Ziel-Konfiguration in Tabelle "cloud_backup_targets".']);
+                        }
+                        try {
+                            $parsedConfig = json_decode($plainConfig, true, 16, JSON_THROW_ON_ERROR);
+                        } catch (JsonException) {
+                            throw new BackupValidationException(['Ungültiges JSON in einer Cloud-Backup-Konfiguration.']);
+                        }
+                        if (!is_array($parsedConfig)) {
+                            throw new BackupValidationException(['Cloud-Backup-Konfiguration muss ein JSON-Objekt sein.']);
+                        }
+                        $normalizedRow['config_plain'] = $plainConfig;
+                        continue;
+                    }
+
                     if (!array_key_exists($colName, $row)) {
                         if ($colMeta['nullable']) {
                             $normalizedRow[$colName] = null;
@@ -653,6 +672,11 @@ final readonly class RestoreService
                     $typeRaw = is_string($normalizedRow['type'] ?? null) ? $normalizedRow['type'] : '';
                     if (NotificationChannelType::tryFrom($typeRaw) === null) {
                         throw new BackupValidationException(['Ungültiger Alarmkanaltyp im Backup-Archiv.']);
+                    }
+                } elseif ($table === 'cloud_backup_targets') {
+                    $providerRaw = is_string($normalizedRow['provider'] ?? null) ? $normalizedRow['provider'] : '';
+                    if (CloudBackupProvider::tryFrom($providerRaw) === null) {
+                        throw new BackupValidationException(['Ungültiger Cloud-Backup-Provider im Backup-Archiv.']);
                     }
                 } elseif ($table === 'cron_locks') {
                     $normalizedRow['locked_until'] = null;
@@ -786,6 +810,15 @@ final readonly class RestoreService
                 $typeRaw = is_string($row['type'] ?? null) ? $row['type'] : '';
                 $aad = sprintf('notification_channels:user:%d:type:%s', $userId, $typeRaw);
                 $dbRow['config_enc'] = $targetCrypto->encrypt($plainConfig, $aad);
+                $reEncryptedChannels++;
+                continue;
+            }
+
+            if ($table === 'cloud_backup_targets' && $colName === 'config_enc') {
+                $plainConfig = is_string($row['config_plain'] ?? null) ? $row['config_plain'] : '{}';
+                $providerRaw = is_string($row['provider'] ?? null) ? $row['provider'] : '';
+                $provider = CloudBackupProvider::from($providerRaw);
+                $dbRow['config_enc'] = $targetCrypto->encrypt($plainConfig, CloudBackupTarget::buildConfigAad($provider));
                 $reEncryptedChannels++;
                 continue;
             }

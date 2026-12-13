@@ -78,6 +78,14 @@ final class SettingsService
     public const string KEY_UPDATE_CHECK_CVE_REMINDER_DAYS = 'update_check.cve_reminder_days';
     public const string KEY_UPDATE_CHECK_LAST_CHECKED_AT = 'update_check.last_checked_at';
 
+    public const string KEY_CLOUD_BACKUP_ENABLED = 'cloud_backup.enabled';
+    public const string KEY_CLOUD_BACKUP_SCHEDULE = 'cloud_backup.schedule';
+    public const string KEY_CLOUD_BACKUP_WEEKDAY = 'cloud_backup.weekday';
+    public const string KEY_CLOUD_BACKUP_TIME = 'cloud_backup.time';
+    public const string KEY_CLOUD_BACKUP_PASSPHRASE = 'cloud_backup.passphrase';
+    public const string KEY_CLOUD_BACKUP_LAST_SCHEDULED_SLOT = 'cloud_backup.last_scheduled_slot';
+    public const string KEY_CLOUD_BACKUP_NOTIFY_ON_FAILURE = 'cloud_backup.notify_on_failure';
+
     /**
      * Explizit als vertraulich eingestufte Einstellungs-Schlüssel (immer verschlüsselt).
      *
@@ -87,6 +95,7 @@ final class SettingsService
         self::KEY_SMTP_PASSWORD,
         self::KEY_IMAP_PASSWORD,
         self::KEY_WATCHDOG_URL,
+        self::KEY_CLOUD_BACKUP_PASSPHRASE,
     ];
 
     /**
@@ -127,6 +136,11 @@ final class SettingsService
         self::KEY_UPDATE_CHECK_NOTIFY_MINOR => '1',
         self::KEY_UPDATE_CHECK_NOTIFY_MAJOR => '1',
         self::KEY_UPDATE_CHECK_CVE_REMINDER_DAYS => '7',
+        self::KEY_CLOUD_BACKUP_ENABLED => '0',
+        self::KEY_CLOUD_BACKUP_SCHEDULE => 'daily',
+        self::KEY_CLOUD_BACKUP_WEEKDAY => '7',
+        self::KEY_CLOUD_BACKUP_TIME => '03:00',
+        self::KEY_CLOUD_BACKUP_NOTIFY_ON_FAILURE => '1',
     ];
 
     /**

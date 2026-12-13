@@ -378,6 +378,47 @@
     });
   }
 
+  /**
+   * Schaltet Provider-spezifische Felder und das Wochentagsfeld im Cloud-Backup-Formular um (E-017).
+   */
+  function initCloudBackupForms() {
+    const providerSelect = document.querySelector('[data-cloud-provider-select]');
+    if (providerSelect instanceof HTMLSelectElement) {
+      const updateProviderFields = function updateProviderFields() {
+        const selected = providerSelect.value;
+        document.querySelectorAll('[data-cloud-provider-fields]').forEach(function toggleGroup(el) {
+          const isMatch = el.getAttribute('data-cloud-provider-fields') === selected;
+          if (isMatch) {
+            el.removeAttribute('hidden');
+          } else {
+            el.setAttribute('hidden', '');
+          }
+          el.querySelectorAll('input, select, textarea').forEach(function toggleInput(input) {
+            if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) {
+              input.disabled = !isMatch;
+            }
+          });
+        });
+      };
+      providerSelect.addEventListener('change', updateProviderFields);
+      updateProviderFields();
+    }
+
+    const scheduleSelect = document.querySelector('[data-cloud-schedule-select]');
+    const weekdayWrap = document.querySelector('[data-cloud-weekday-wrap]');
+    if (scheduleSelect instanceof HTMLSelectElement && weekdayWrap instanceof HTMLElement) {
+      const updateScheduleFields = function updateScheduleFields() {
+        if (scheduleSelect.value === 'weekly') {
+          weekdayWrap.removeAttribute('hidden');
+        } else {
+          weekdayWrap.setAttribute('hidden', '');
+        }
+      };
+      scheduleSelect.addEventListener('change', updateScheduleFields);
+      updateScheduleFields();
+    }
+  }
+
   // Gespeichertes Theme sofort anwenden
   applyTheme(readStoredTheme());
 
@@ -388,12 +429,14 @@
       initNavDropdowns();
       initDelegatedInteractions();
       initAutoSlugFields();
+      initCloudBackupForms();
     });
   } else {
     initMobileNavigation();
     initNavDropdowns();
     initDelegatedInteractions();
     initAutoSlugFields();
+    initCloudBackupForms();
   }
 
   // Eingefrorene Hilfsfunktionen für spätere Module (T6.3 / T6.4)

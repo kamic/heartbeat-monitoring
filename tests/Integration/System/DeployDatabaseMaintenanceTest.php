@@ -131,7 +131,7 @@ final class DeployDatabaseMaintenanceTest extends TestCase
         self::assertTrue($migrateBody['ok'] ?? false);
         self::assertGreaterThanOrEqual(2, $migrateBody['applied_count'] ?? 0);
         self::assertSame([], $migrateBody['pending_migrations'] ?? null);
-        self::assertSame(17, $migrateBody['tables_count'] ?? null);
+        self::assertSame(18, $migrateBody['tables_count'] ?? null);
 
         // 3. Erneutes Migrate ist idempotent (0 neue Migrationen)
         $token3 = bin2hex(random_bytes(32));

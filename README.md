@@ -376,4 +376,15 @@ Mit [`scripts/verify-backup.sh`](scripts/verify-backup.sh) lässt sich jede vers
 wsl ./scripts/verify-backup.sh "C:\Users\mkain\Downloads\heartbeat-backup.hbbak" --serve
 ```
 
+### Automatisierte Multi-Cloud-Backups (`/admin/backup`, `E-017`)
+
+Unter **Admin → Backup & Restore** lassen sich beliebig viele Cloud-Speicherziele parallel einrichten und nach Zeitplan (täglich oder wöchentlich in `app.timezone` über `/cron/run`) automatisch mit verschlüsselten `.hbbak`-Komplettarchiven versorgen:
+
+- **Unterstützte Provider (reines `ext-curl` über `SafeHttpClient`, 0 schwere SDKs):**
+  - **Google Drive** (OAuth2 mit In-App-„Verbinden“-Button, Least-Privilege-Scope `https://www.googleapis.com/auth/drive.file`, optional Zielordner-ID)
+  - **S3-kompatibel** (AWS Signature Version 4: AWS S3, Cloudflare R2, Backblaze B2, Hetzner Object Storage, MinIO)
+  - **WebDAV** (HTTPS Basic Auth: Nextcloud, ownCloud, Hetzner Storage Box, Strato HiDrive)
+  - **Dropbox** (OAuth2 mit In-App-„Verbinden“-Button oder manuellem Refresh-Token)
+- **Sicherheit & Betrieb:** Alle Zugangsdaten (`cloud_backup_targets.config_enc`) und die Backup-Passphrase (`app_settings`) werden ausschließlich libsodium-AEAD-verschlüsselt gespeichert, beim `.hbbak`-Restore automatisch mitumgeschlüsselt und niemals im Klartext an die UI zurückgegeben. Pro Lauf wird das Archiv einmalig erzeugt, mit Fehler-Isolation an alle aktiven Ziele hochgeladen, je Ziel automatisch rotiert (`retention_count`, 1–365) und bei Fehlern per System-E-Mail an alle aktiven Admins gemeldet.
+
 Die vollständige Schritt-für-Schritt-Anleitung für 2-Subdomain-Setup, Let's Encrypt, optionale `.htpasswd`, `config/bootstrap.php`, `cron-job.org`, Qualys SSL Labs und den **2–4-wöchigen Parallelbetrieb neben `healthchecks.io`** befindet sich in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md).

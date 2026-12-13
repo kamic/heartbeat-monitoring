@@ -193,6 +193,20 @@ try {
         }
     }
 
+    /** @var list<array{id: int|string, provider: string, config_enc: string}> $cloudRows */
+    $cloudRows = $connection->fetchAllAssociative(
+        "SELECT id, provider, config_enc FROM cloud_backup_targets WHERE config_enc IS NOT NULL AND config_enc != ''",
+    );
+    foreach ($cloudRows as $row) {
+        try {
+            $aad = 'cloud_backup_targets:provider:' . $row['provider'];
+            $cryptoService->decrypt($row['config_enc'], $aad);
+            $verifiedSecrets++;
+        } catch (Throwable $e) {
+            $secretDecryptErrors[] = 'cloud_backup_targets#' . $row['id'] . ': ' . $e->getMessage();
+        }
+    }
+
     $ok = $integrityOk && $fkViolations === [] && $secretDecryptErrors === [];
 
     $summary = [

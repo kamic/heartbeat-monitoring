@@ -32,7 +32,7 @@ final readonly class SafeHttpClient implements SafeHttpClientInterface
      *
      * @var list<string>
      */
-    private const array ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD'];
+    private const array ALLOWED_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'PROPFIND'];
 
     /**
      * Blockierte lokale/interne Domain-Suffixe (noch vor DNS-Auflösung).

@@ -30,6 +30,7 @@ final readonly class CronRunResult
         public string $retentionStatus = 'skipped',
         public int $prunedTotal = 0,
         public string $updatesStatus = 'disabled',
+        public string $cloudBackupStatus = 'disabled',
         public bool $budgetExceeded = false,
     ) {
     }
@@ -44,6 +45,7 @@ final readonly class CronRunResult
             digestStatus: 'skipped',
             retentionStatus: 'skipped',
             updatesStatus: 'skipped',
+            cloudBackupStatus: 'skipped',
         );
     }
 
@@ -82,6 +84,7 @@ final readonly class CronRunResult
             'retention' => $this->retentionStatus,
             'pruned' => $this->prunedTotal,
             'updates' => $this->updatesStatus,
+            'cloud_backup' => $this->cloudBackupStatus,
             'budget_limited' => $this->budgetExceeded,
         ];
     }

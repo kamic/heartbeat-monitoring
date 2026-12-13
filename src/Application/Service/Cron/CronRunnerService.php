@@ -45,12 +45,14 @@ final readonly class CronRunnerService
     public const int LOCK_TTL_SECONDS = CronLockService::DEFAULT_TTL_SECONDS;
     public const int IMAP_STAGE_MAX_SECONDS = 5;
     public const int UPDATE_CHECK_STAGE_MAX_SECONDS = 3;
+    public const int CLOUD_BACKUP_STAGE_MAX_SECONDS = 6;
     private const int MAX_LOG_MESSAGE_LENGTH = 300;
 
     private const float MIN_BUDGET_FOR_WATCHDOG_SECONDS = 1.0;
     private const float MIN_BUDGET_FOR_DIGEST_SECONDS = 1.0;
     private const float MIN_BUDGET_FOR_RETENTION_SECONDS = 0.5;
     private const float MIN_BUDGET_FOR_UPDATES_SECONDS = 1.5;
+    private const float MIN_BUDGET_FOR_CLOUD_BACKUP_SECONDS = 2.0;
 
     private const int DEFAULT_IMAP_POLL_INTERVAL_MINUTES = 2;
     private const int MIN_IMAP_POLL_INTERVAL_MINUTES = 1;
@@ -76,6 +78,7 @@ final readonly class CronRunnerService
         private LoggerInterface $logger,
         private ?CronUpdateCheckRunnerInterface $updateCheckRunner = null,
         ?callable $monotonicClock = null,
+        private ?CronCloudBackupRunnerInterface $cloudBackupRunner = null,
     ) {
         $this->monotonicClock = $monotonicClock !== null
             ? $monotonicClock(...)
@@ -173,6 +176,8 @@ final readonly class CronRunnerService
         $retentionDurationMs = 0;
         $updatesStatus = $this->updateCheckRunner === null ? 'disabled' : 'skipped';
         $updatesDurationMs = 0;
+        $cloudBackupStatus = $this->cloudBackupRunner === null ? 'disabled' : 'skipped';
+        $cloudBackupDurationMs = 0;
         $hadErrors = false;
         $budgetExceeded = false;
 
@@ -302,6 +307,34 @@ final readonly class CronRunnerService
                     $budgetExceeded = true;
                 }
             }
+
+            // Stufe 7: Optionale geplante Multi-Cloud-Backups (E-017)
+            if ($this->cloudBackupRunner !== null) {
+                $remaining = $this->remainingSeconds($deadline);
+                if ($remaining >= self::MIN_BUDGET_FOR_CLOUD_BACKUP_SECONDS) {
+                    $stageStart = ($this->monotonicClock)();
+                    $stageTimeout = max(2, min(self::CLOUD_BACKUP_STAGE_MAX_SECONDS, (int) floor($remaining)));
+                    try {
+                        $cloudSummary = $this->cloudBackupRunner->runIfDue($utcNow, $stageTimeout);
+                        if ($cloudSummary->failed) {
+                            $cloudBackupStatus = 'error';
+                            $hadErrors = true;
+                        } elseif ($cloudSummary->executed) {
+                            $cloudBackupStatus = 'ok';
+                        } else {
+                            $cloudBackupStatus = $cloudSummary->skippedReason === 'disabled' ? 'disabled' : 'skipped';
+                        }
+                    } catch (Throwable $exception) {
+                        $cloudBackupStatus = 'error';
+                        $hadErrors = true;
+                        $this->logStageError('CloudBackupRunner', $exception, $this->elapsedMs($stageStart));
+                    }
+                    $cloudBackupDurationMs = $this->elapsedMs($stageStart);
+                } else {
+                    $cloudBackupStatus = 'skipped_budget';
+                    $budgetExceeded = true;
+                }
+            }
         } finally {
             $durationMs = $this->elapsedMs($startedAt);
             $finalStatus = ($hadErrors || $budgetExceeded)
@@ -322,6 +355,7 @@ final readonly class CronRunnerService
                 retentionStatus: $retentionStatus,
                 prunedTotal: $prunedTotal,
                 updatesStatus: $updatesStatus,
+                cloudBackupStatus: $cloudBackupStatus,
                 budgetExceeded: $budgetExceeded,
             );
 
@@ -376,6 +410,8 @@ final readonly class CronRunnerService
                     $retentionDurationMs,
                     $updatesStatus,
                     $updatesDurationMs,
+                    $cloudBackupStatus,
+                    $cloudBackupDurationMs,
                 ): void {
                     $this->logger->warning($eventName, [
                         'occurred_at_utc' => $utcNow->format('Y-m-d\TH:i:s\Z'),
@@ -413,6 +449,10 @@ final readonly class CronRunnerService
                             'updates' => [
                                 'status' => $updatesStatus,
                                 'duration_ms' => $updatesDurationMs,
+                            ],
+                            'cloud_backup' => [
+                                'status' => $cloudBackupStatus,
+                                'duration_ms' => $cloudBackupDurationMs,
                             ],
                         ],
                     ]);

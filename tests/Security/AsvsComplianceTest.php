@@ -524,8 +524,8 @@ final class AsvsComplianceTest extends TestCase
         self::assertSame(1, BackupSchemaDefinition::FORMAT_VERSION);
         self::assertSame(52_428_800, BackupSchemaDefinition::MAX_UPLOAD_BYTES);
         self::assertSame(104_857_600, BackupSchemaDefinition::MAX_UNCOMPRESSED_BYTES);
-        self::assertCount(17, BackupSchemaDefinition::INSERT_ORDER);
-        self::assertCount(17, BackupSchemaDefinition::DELETE_ORDER);
+        self::assertCount(18, BackupSchemaDefinition::INSERT_ORDER);
+        self::assertCount(18, BackupSchemaDefinition::DELETE_ORDER);
         self::assertContains('user_sessions', BackupSchemaDefinition::EPHEMERAL_TABLES);
         self::assertContains('rate_limits', BackupSchemaDefinition::EPHEMERAL_TABLES);
     }
