@@ -340,6 +340,7 @@ final readonly class AdminBackupController
             'client_id',
             'client_secret',
             'refresh_token',
+            'folder_name',
             'folder_id',
             'folder_path',
             'endpoint',

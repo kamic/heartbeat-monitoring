@@ -641,6 +641,29 @@ final class CloudBackupIntegrationTest extends TestCase
             ->withAttribute(SessionMiddleware::ATTRIBUTE_SESSION, $viewerSession->session);
         $viewerRes = $controller->handleCloudOAuthCallback($viewerReq, $resFactory->createResponse(), ['provider' => 'google_drive']);
         self::assertSame(403, $viewerRes->getStatusCode());
+
+        // 6) saveCloudTarget über HTTP-Controller persistiert folder_name (B-015 Regressionstest)
+        $targetId = $target->getId() ?? 0;
+        $saveReq = $reqFactory->createServerRequest('POST', 'https://ops.example.test/admin/backup/cloud/targets/' . $targetId)
+            ->withHeader('Accept', 'application/json')
+            ->withParsedBody([
+                'name' => 'GD Hop Test',
+                'is_enabled' => '1',
+                'retention_count' => '7',
+                'client_id' => 'gd_cid_hop',
+                'client_secret' => '',
+                'folder_name' => 'Heartbeat-Backups',
+                'folder_id' => '',
+            ])
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_USER, $admin)
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_SESSION, $adminSession->session);
+        $saveRes = $controller->saveCloudTarget($saveReq, $resFactory->createResponse(), ['id' => (string) $targetId]);
+        self::assertSame(200, $saveRes->getStatusCode());
+
+        $listedAfterSave = $cloudService->listTargets($admin, '127.0.0.1');
+        self::assertCount(1, $listedAfterSave);
+        self::assertSame('Heartbeat-Backups', $listedAfterSave[0]['config']['folder_name']);
+        self::assertSame('', $listedAfterSave[0]['config']['folder_id']);
     }
 
     private function createConfig(string $masterKeyHex): BootstrapConfig
