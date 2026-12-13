@@ -293,6 +293,35 @@ final class BaseLayoutAndAssetsTest extends TestCase
         self::assertStringContainsString('.textContent', $appJs);
     }
 
+    public function testHiddenAttributeRuleAndCloudBackupProviderVisibilityDefaults(): void
+    {
+        $rootPath = dirname(__DIR__, 3);
+
+        $appCss = file_get_contents($rootPath . '/public/assets/css/app.css');
+        self::assertIsString($appCss);
+        self::assertMatchesRegularExpression('/\[hidden\][\s\S]{0,40}display:\s*none\s*!important;/', $appCss);
+
+        $backupTemplate = file_get_contents($rootPath . '/templates/admin/backup.html.twig');
+        self::assertIsString($backupTemplate);
+        self::assertStringContainsString('data-cloud-provider-fields="google_drive"', $backupTemplate);
+        foreach (['s3', 'webdav', 'dropbox'] as $provider) {
+            self::assertMatchesRegularExpression(
+                '/class="[^"]*\bis-hidden\b[^"]*"\s+data-cloud-provider-fields="' . $provider . '"\s+hidden>/',
+                $backupTemplate,
+            );
+            self::assertMatchesRegularExpression(
+                '/class="[^"]*\bis-hidden\b[^"]*"\s+data-cloud-provider-help="' . $provider . '"\s+hidden>/',
+                $backupTemplate,
+            );
+        }
+
+        $appJs = file_get_contents($rootPath . '/public/assets/js/app.js');
+        self::assertIsString($appJs);
+        self::assertStringContainsString('data-cloud-provider-fields', $appJs);
+        self::assertStringContainsString('data-cloud-provider-help', $appJs);
+        self::assertStringContainsString("classList.toggle('is-hidden'", $appJs);
+    }
+
     /**
      * @param list<string> $extensions
      *

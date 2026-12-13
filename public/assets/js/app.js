@@ -379,25 +379,34 @@
   }
 
   /**
-   * Schaltet Provider-spezifische Felder und das Wochentagsfeld im Cloud-Backup-Formular um (E-017).
+   * Schaltet Provider-spezifische Felder, Hilfetexte und das Wochentagsfeld im Cloud-Backup-Formular um (E-017 / B-013).
    */
   function initCloudBackupForms() {
+    const toggleVisibility = function toggleVisibility(el, visible) {
+      el.classList.toggle('is-hidden', !visible);
+      if (visible) {
+        el.removeAttribute('hidden');
+      } else {
+        el.setAttribute('hidden', '');
+      }
+    };
+
     const providerSelect = document.querySelector('[data-cloud-provider-select]');
     if (providerSelect instanceof HTMLSelectElement) {
       const updateProviderFields = function updateProviderFields() {
         const selected = providerSelect.value;
         document.querySelectorAll('[data-cloud-provider-fields]').forEach(function toggleGroup(el) {
           const isMatch = el.getAttribute('data-cloud-provider-fields') === selected;
-          if (isMatch) {
-            el.removeAttribute('hidden');
-          } else {
-            el.setAttribute('hidden', '');
-          }
+          toggleVisibility(el, isMatch);
           el.querySelectorAll('input, select, textarea').forEach(function toggleInput(input) {
             if (input instanceof HTMLInputElement || input instanceof HTMLSelectElement || input instanceof HTMLTextAreaElement) {
               input.disabled = !isMatch;
             }
           });
+        });
+        document.querySelectorAll('[data-cloud-provider-help]').forEach(function toggleHelp(el) {
+          const isMatch = el.getAttribute('data-cloud-provider-help') === selected;
+          toggleVisibility(el, isMatch);
         });
       };
       providerSelect.addEventListener('change', updateProviderFields);
@@ -408,11 +417,7 @@
     const weekdayWrap = document.querySelector('[data-cloud-weekday-wrap]');
     if (scheduleSelect instanceof HTMLSelectElement && weekdayWrap instanceof HTMLElement) {
       const updateScheduleFields = function updateScheduleFields() {
-        if (scheduleSelect.value === 'weekly') {
-          weekdayWrap.removeAttribute('hidden');
-        } else {
-          weekdayWrap.setAttribute('hidden', '');
-        }
+        toggleVisibility(weekdayWrap, scheduleSelect.value === 'weekly');
       };
       scheduleSelect.addEventListener('change', updateScheduleFields);
       updateScheduleFields();

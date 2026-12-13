@@ -243,7 +243,7 @@
             <form method="post" action="/admin/backup/cloud/settings" class="form-stack">
                 {{ csrf_input(csrf_token) }}
 
-                <div class="form-grid">
+                <div class="form-grid form-grid--2">
                     <div class="form-group">
                         <label class="checkbox-field" for="cloud-backup-enabled">
                             <input id="cloud-backup-enabled" name="cloud_backup_enabled" type="checkbox" value="1" {% if cloud_settings.enabled %}checked{% endif %}>
@@ -266,7 +266,7 @@
                         </select>
                     </div>
 
-                    <div class="form-group" data-cloud-weekday-wrap {% if cloud_settings.schedule != 'weekly' %}hidden{% endif %}>
+                    <div class="form-group{% if cloud_settings.schedule != 'weekly' %} is-hidden{% endif %}" data-cloud-weekday-wrap {% if cloud_settings.schedule != 'weekly' %}hidden{% endif %}>
                         <label class="form-label" for="cloud-backup-weekday">Wochentag</label>
                         <select id="cloud-backup-weekday" name="cloud_backup_weekday" class="form-input">
                             <option value="1" {% if cloud_settings.weekday == 1 %}selected{% endif %}>Montag</option>
@@ -393,7 +393,7 @@
                 <form method="post" action="/admin/backup/cloud/targets" class="form-stack">
                     {{ csrf_input(csrf_token) }}
 
-                    <div class="form-grid">
+                    <div class="form-grid form-grid--2">
                         <div class="form-group">
                             <label class="form-label" for="cloud-target-name">Zielname</label>
                             <input id="cloud-target-name" name="name" type="text" class="form-input" maxlength="100" placeholder="z. B. Google Drive Privat" required>
@@ -423,27 +423,32 @@
                     </div>
 
                     {# Google Drive Felder #}
-                    <div class="form-grid" data-cloud-provider-fields="google_drive">
-                        <div class="form-group">
-                            <label class="form-label" for="gd-client-id">Google OAuth2 Client-ID</label>
-                            <input id="gd-client-id" name="client_id" type="text" class="form-input" placeholder="123456-abc.apps.googleusercontent.com">
+                    <div class="stack stack--sm" data-cloud-provider-fields="google_drive">
+                        <div class="form-grid form-grid--2">
+                            <div class="form-group">
+                                <label class="form-label" for="gd-client-id">Google OAuth2 Client-ID</label>
+                                <input id="gd-client-id" name="client_id" type="text" class="form-input" placeholder="123456-abc.apps.googleusercontent.com">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="gd-client-secret">Google OAuth2 Client-Secret</label>
+                                <input id="gd-client-secret" name="client_secret" type="password" class="form-input" autocomplete="off">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="gd-folder-id">Zielordner-ID (optional)</label>
+                                <input id="gd-folder-id" name="folder_id" type="text" class="form-input" placeholder="Leer = Drive-Stammordner">
+                            </div>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" for="gd-client-secret">Google OAuth2 Client-Secret</label>
-                            <input id="gd-client-secret" name="client_secret" type="password" class="form-input" autocomplete="off">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="gd-folder-id">Zielordner-ID (optional)</label>
-                            <input id="gd-folder-id" name="folder_id" type="text" class="form-input" placeholder="Leer = Drive-Stammordner">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="gd-refresh-token">Refresh-Token (optional, sonst per „Verbinden“-Button)</label>
-                            <input id="gd-refresh-token" name="refresh_token" type="password" class="form-input" autocomplete="off" placeholder="Wird über „Verbinden“ automatisch gesetzt">
-                        </div>
+                        <details class="stack stack--sm">
+                            <summary class="text-muted">Erweitert: Refresh-Token manuell eingeben (optional)</summary>
+                            <div class="form-group">
+                                <label class="form-label" for="gd-refresh-token">Refresh-Token</label>
+                                <input id="gd-refresh-token" name="refresh_token" type="password" class="form-input" autocomplete="off" placeholder="Normalerweise leer lassen – wird über „Verbinden“ automatisch gesetzt">
+                            </div>
+                        </details>
                     </div>
 
                     {# S3-kompatible Felder #}
-                    <div class="form-grid" data-cloud-provider-fields="s3" hidden>
+                    <div class="form-grid form-grid--2 is-hidden" data-cloud-provider-fields="s3" hidden>
                         <div class="form-group">
                             <label class="form-label" for="s3-endpoint">S3 HTTPS-Endpoint</label>
                             <input id="s3-endpoint" name="endpoint" type="url" class="form-input" placeholder="HTTPS-Endpoint (z. B. s3.eu-central-1.amazonaws.com)">
@@ -471,7 +476,7 @@
                     </div>
 
                     {# WebDAV Felder #}
-                    <div class="form-grid" data-cloud-provider-fields="webdav" hidden>
+                    <div class="form-grid form-grid--2 is-hidden" data-cloud-provider-fields="webdav" hidden>
                         <div class="form-group">
                             <label class="form-label" for="wd-url">WebDAV Zielordner-URL (HTTPS)</label>
                             <input id="wd-url" name="url" type="url" class="form-input" placeholder="HTTPS-Ordner-URL (z. B. cloud.example.com/remote.php/dav/...)">
@@ -487,22 +492,60 @@
                     </div>
 
                     {# Dropbox Felder #}
-                    <div class="form-grid" data-cloud-provider-fields="dropbox" hidden>
-                        <div class="form-group">
-                            <label class="form-label" for="dbx-client-id">Dropbox App-Key (Client-ID)</label>
-                            <input id="dbx-client-id" name="client_id" type="text" class="form-input" autocomplete="off">
+                    <div class="stack stack--sm is-hidden" data-cloud-provider-fields="dropbox" hidden>
+                        <div class="form-grid form-grid--2">
+                            <div class="form-group">
+                                <label class="form-label" for="dbx-client-id">Dropbox App-Key (Client-ID)</label>
+                                <input id="dbx-client-id" name="client_id" type="text" class="form-input" autocomplete="off">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="dbx-client-secret">Dropbox App-Secret</label>
+                                <input id="dbx-client-secret" name="client_secret" type="password" class="form-input" autocomplete="off">
+                            </div>
+                            <div class="form-group">
+                                <label class="form-label" for="dbx-folder-path">Zielpfad (optional)</label>
+                                <input id="dbx-folder-path" name="folder_path" type="text" class="form-input" placeholder="/heartbeat-backups">
+                            </div>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" for="dbx-client-secret">Dropbox App-Secret</label>
-                            <input id="dbx-client-secret" name="client_secret" type="password" class="form-input" autocomplete="off">
+                        <details class="stack stack--sm">
+                            <summary class="text-muted">Erweitert: Refresh-Token manuell eingeben (optional)</summary>
+                            <div class="form-group">
+                                <label class="form-label" for="dbx-refresh-token">Refresh-Token</label>
+                                <input id="dbx-refresh-token" name="refresh_token" type="password" class="form-input" autocomplete="off" placeholder="Normalerweise leer lassen – wird über „Verbinden“ automatisch gesetzt">
+                            </div>
+                        </details>
+                    </div>
+
+                    {# Kontextbezogene Einrichtungshilfe je Provider #}
+                    <div class="alert alert--info stack stack--sm" data-cloud-provider-help="google_drive">
+                        <p class="text-muted">
+                            <strong>Google Drive (Scope <code>drive.file</code>):</strong> In der Google Cloud Console unter <em>APIs &amp; Dienste → Anmeldedaten</em> einen OAuth-2.0-Client (Typ „Webanwendung“) anlegen, die <em>Google Drive API</em> aktivieren und folgende Redirect-URI eintragen. Danach Ziel speichern und in der Tabelle auf <strong>Verbinden</strong> klicken.
+                        </p>
+                        <div class="cluster">
+                            <code id="oauth-redirect-google">{{ cloud_oauth_redirect_google }}</code>
+                            <button type="button" class="btn btn--secondary btn--sm" data-copy-target="oauth-redirect-google">Kopieren</button>
                         </div>
-                        <div class="form-group">
-                            <label class="form-label" for="dbx-folder-path">Zielpfad (optional)</label>
-                            <input id="dbx-folder-path" name="folder_path" type="text" class="form-input" placeholder="/heartbeat-backups">
-                        </div>
-                        <div class="form-group">
-                            <label class="form-label" for="dbx-refresh-token">Refresh-Token (optional, sonst per „Verbinden“-Button)</label>
-                            <input id="dbx-refresh-token" name="refresh_token" type="password" class="form-input" autocomplete="off">
+                    </div>
+
+                    <div class="alert alert--info is-hidden" data-cloud-provider-help="s3" hidden>
+                        <p class="text-muted">
+                            <strong>S3-kompatibel:</strong> Unterstützt AWS S3, Cloudflare R2, Backblaze B2, Hetzner Object Storage und MinIO (AWS Signature v4 über HTTPS). Verwende nach Möglichkeit einen Zugangs-Key mit eingeschränkten Rechten auf genau diesen Bucket.
+                        </p>
+                    </div>
+
+                    <div class="alert alert--info is-hidden" data-cloud-provider-help="webdav" hidden>
+                        <p class="text-muted">
+                            <strong>WebDAV:</strong> Kompatibel mit Nextcloud, Hetzner Storage Box und STRATO HiDrive über HTTPS. Empfohlen wird ein dediziertes App-Passwort für den Backup-Ordner.
+                        </p>
+                    </div>
+
+                    <div class="alert alert--info stack stack--sm is-hidden" data-cloud-provider-help="dropbox" hidden>
+                        <p class="text-muted">
+                            <strong>Dropbox:</strong> In der Dropbox App Console eine App mit „App Folder“-Zugriff erstellen und folgende Redirect-URI hinterlegen. Danach Ziel speichern und in der Tabelle auf <strong>Verbinden</strong> klicken.
+                        </p>
+                        <div class="cluster">
+                            <code id="oauth-redirect-dropbox">{{ cloud_oauth_redirect_dropbox }}</code>
+                            <button type="button" class="btn btn--secondary btn--sm" data-copy-target="oauth-redirect-dropbox">Kopieren</button>
                         </div>
                     </div>
 
@@ -512,27 +555,6 @@
                         </button>
                     </div>
                 </form>
-            </details>
-
-            {# OAuth2 Redirect-URIs & Kurzanleitung #}
-            <details class="stack stack--sm">
-                <summary class="text-muted">Einrichtungshilfe &amp; OAuth2-Redirect-URIs (Google Drive / Dropbox)</summary>
-                <div class="stack stack--sm">
-                    <p class="text-muted">
-                        <strong>Google Drive (Least-Privilege-Scope <code>drive.file</code>):</strong> In der Google Cloud Console unter <em>APIs &amp; Dienste → Anmeldedaten</em> einen OAuth-2.0-Client (Typ „Webanwendung“) anlegen, die <em>Google Drive API</em> aktivieren und folgende Redirect-URI eintragen. Danach Ziel speichern und in der Tabelle auf <strong>Verbinden</strong> klicken.
-                    </p>
-                    <div class="cluster">
-                        <code id="oauth-redirect-google">{{ cloud_oauth_redirect_google }}</code>
-                        <button type="button" class="btn btn--secondary btn--sm" data-copy-target="oauth-redirect-google">Kopieren</button>
-                    </div>
-                    <p class="text-muted">
-                        <strong>Dropbox:</strong> In der Dropbox App Console eine App mit „App Folder“-Zugriff erstellen und diese Redirect-URI hinterlegen:
-                    </p>
-                    <div class="cluster">
-                        <code id="oauth-redirect-dropbox">{{ cloud_oauth_redirect_dropbox }}</code>
-                        <button type="button" class="btn btn--secondary btn--sm" data-copy-target="oauth-redirect-dropbox">Kopieren</button>
-                    </div>
-                </div>
             </details>
         </section>
     {% endif %}

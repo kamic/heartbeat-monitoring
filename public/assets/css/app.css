@@ -360,6 +360,7 @@ svg {
   justify-content: space-between;
 }
 
+[hidden],
 .is-hidden {
   display: none !important;
 }
@@ -1709,6 +1710,7 @@ svg {
  * Standort- & Geräte-Formulare, Live-Slug & Cron-Assistent (T6.4)
  * ========================================================================== */
 
+[hidden],
 .is-hidden {
   display: none !important;
 }
