@@ -200,7 +200,7 @@ try {
     foreach ($cloudRows as $row) {
         try {
             $aad = 'cloud_backup_targets:provider:' . $row['provider'];
-            $cryptoService->decrypt($row['config_enc'], $aad);
+            $crypto->decrypt($row['config_enc'], $aad);
             $verifiedSecrets++;
         } catch (Throwable $e) {
             $secretDecryptErrors[] = 'cloud_backup_targets#' . $row['id'] . ': ' . $e->getMessage();

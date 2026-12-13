@@ -7,4 +7,5 @@ parameters:
         - src
         - migrations
         - tests
+        - tools/verify-backup.php
     tmpDir: var/cache/phpstan

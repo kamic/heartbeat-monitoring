@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Tests\Integration\Backup;
 
 use App\Application\Service\Backup\BackupService;
+use App\Application\Service\Backup\CloudBackupService;
 use App\Application\Service\Device\DeviceInput;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\Location\LocationService;
@@ -75,6 +76,19 @@ final class BackupVerifyToolTest extends TestCase
         $settingsService = $container->get(SettingsService::class);
         $settingsService->set(SettingsService::KEY_SMTP_PASSWORD, 's3cr3t-smtp-value', true);
 
+        /** @var CloudBackupService $cloudBackupService */
+        $cloudBackupService = $container->get(CloudBackupService::class);
+        $cloudBackupService->saveTarget($admin, null, [
+            'name' => 'Verify Google Drive',
+            'provider' => 'google_drive',
+            'is_enabled' => '1',
+            'retention_count' => '7',
+            'client_id' => 'verify-gd-client',
+            'client_secret' => 'verify-gd-secret',
+            'refresh_token' => 'verify-gd-refresh',
+            'folder_name' => 'Heartbeat-Backups',
+        ], '127.0.0.1', $now);
+
         /** @var LocationService $locationService */
         $locationService = $container->get(LocationService::class);
         $location = $locationService->create($admin, 'Wien-Test', '127.0.0.1', $now);
@@ -133,8 +147,10 @@ final class BackupVerifyToolTest extends TestCase
             self::assertSame(1, $decodedOk['restored_locations']);
             self::assertSame(1, $decodedOk['restored_devices']);
             self::assertIsArray($decodedOk['re_encrypted_secrets']);
-            self::assertGreaterThanOrEqual(1, $decodedOk['re_encrypted_secrets']['verified_decryptable']);
+            self::assertGreaterThanOrEqual(2, $decodedOk['re_encrypted_secrets']['verified_decryptable']);
             self::assertSame([], $decodedOk['re_encrypted_secrets']['errors']);
+            self::assertIsArray($decodedOk['table_counts']);
+            self::assertSame(1, $decodedOk['table_counts']['cloud_backup_targets']);
 
             // 2. Falsches Passwort -> Exit 2
             $sqliteWrong = $tmpDir . DIRECTORY_SEPARATOR . 'wrong' . DIRECTORY_SEPARATOR . 'verify.sqlite';
