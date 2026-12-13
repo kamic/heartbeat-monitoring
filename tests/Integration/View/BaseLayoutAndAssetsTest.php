@@ -328,7 +328,14 @@ final class BaseLayoutAndAssetsTest extends TestCase
         self::assertStringContainsString('class="cloud-target-edit-row is-hidden"', $backupTemplate);
         self::assertStringContainsString('action="/admin/backup/cloud/targets/{{ target.id }}"', $backupTemplate);
         self::assertStringContainsString('data-cloud-target-edit-close="{{ target.id }}"', $backupTemplate);
+        self::assertStringContainsString('data-cloud-oauth-start-form', $backupTemplate);
+        self::assertStringContainsString('data-cloud-oauth-client-error', $backupTemplate);
+        self::assertStringContainsString('data-auto-scroll-alert', $backupTemplate);
+        self::assertStringContainsString('data-cloud-oauth-start-form', $appJs);
+        self::assertStringContainsString('allowedOAuthHosts', $appJs);
         self::assertStringContainsString('.cloud-target-edit-row td', $appCss);
+        self::assertFileExists($rootPath . '/templates/admin/cloud_oauth_hop.html.twig');
+        self::assertFileExists($rootPath . '/templates/admin/cloud_oauth_redirect.html.twig');
     }
 
     /**

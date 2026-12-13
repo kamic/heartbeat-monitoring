@@ -22,6 +22,8 @@ use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use JsonException;
+use Psr\Log\LoggerInterface;
+use Psr\Log\NullLogger;
 
 /**
  * In-App-OAuth2-Connect-Service für Google Drive (`drive.file`) und Dropbox (E-017).
@@ -45,6 +47,7 @@ final readonly class CloudBackupOAuthService
         private SafeHttpClientInterface $httpClient,
         private AuthorizationService $authorizationService,
         private AuditLogger $auditLogger,
+        private LoggerInterface $logger = new NullLogger(),
     ) {
     }
 
@@ -131,6 +134,7 @@ final readonly class CloudBackupOAuthService
         string $redirectUri,
         string $ipAddress,
         ?DateTimeImmutable $now = null,
+        ?string $oauthErrorDescription = null,
     ): CloudBackupTarget {
         $this->authorizationService->assertAdmin($actor, 'backup.cloud.oauth_callback', $ipAddress);
 
@@ -140,10 +144,33 @@ final readonly class CloudBackupOAuthService
         $this->settingsService->set($settingKey, null);
 
         if (is_string($oauthError) && trim($oauthError) !== '') {
-            throw new CloudBackupException('OAuth2-Freigabe wurde beim Provider abgebrochen oder verweigert.');
+            $safeCode = $this->sanitizeErrorCode($oauthError);
+            $safeDesc = is_string($oauthErrorDescription) ? $this->sanitizeErrorDescription($oauthErrorDescription) : '';
+            $this->logger->warning('cloud_backup.oauth_failed', [
+                'provider' => $provider->value,
+                'stage' => 'provider_callback',
+                'oauth_error' => $safeCode,
+                'oauth_error_description' => $safeDesc,
+            ]);
+            $detail = $safeCode !== ''
+                ? ($safeDesc !== '' ? sprintf('%s – %s', $safeCode, $safeDesc) : $safeCode)
+                : '';
+
+            throw new CloudBackupException(
+                $detail !== ''
+                    ? sprintf('OAuth2-Freigabe wurde beim Provider abgebrochen oder verweigert (%s).', $detail)
+                    : 'OAuth2-Freigabe wurde beim Provider abgebrochen oder verweigert.',
+            );
         }
 
         if (!is_string($rawState) || $rawState === '' || !is_string($state) || $state === '' || !is_string($code) || trim($code) === '') {
+            $this->logger->warning('cloud_backup.oauth_failed', [
+                'provider' => $provider->value,
+                'stage' => 'state_missing',
+                'has_stored_state' => is_string($rawState) && $rawState !== '',
+                'has_query_state' => is_string($state) && $state !== '',
+                'has_code' => is_string($code) && trim($code) !== '',
+            ]);
             throw new CloudBackupException('Ungültiger oder abgelaufener OAuth2-Status. Bitte Verbindungsvorgang neu starten.');
         }
 
@@ -254,19 +281,46 @@ final readonly class CloudBackupOAuthService
                 timeoutSeconds: 10,
             );
         } catch (SafeHttpException $e) {
+            $this->logger->warning('cloud_backup.oauth_failed', [
+                'provider' => $provider->value,
+                'stage' => 'token_exchange_transport',
+                'reason' => $this->sanitizeErrorDescription($e->getMessage()),
+            ]);
+
             throw new CloudBackupException('OAuth2 Token-Austausch fehlgeschlagen: ' . $e->getMessage(), 0, $e);
         }
 
         if ($response->statusCode !== 200) {
-            throw new CloudBackupException(sprintf(
-                'OAuth2 Token-Austausch abgelehnt (HTTP %d). Prüfe Client-Secret und Redirect-URI.',
-                $response->statusCode,
-            ));
+            $providerDetail = $this->extractTokenErrorDetail($response->body);
+            $this->logger->warning('cloud_backup.oauth_failed', [
+                'provider' => $provider->value,
+                'stage' => 'token_exchange_http',
+                'http_status' => $response->statusCode,
+                'oauth_error' => $providerDetail,
+            ]);
+
+            throw new CloudBackupException(
+                $providerDetail !== ''
+                    ? sprintf(
+                        'OAuth2 Token-Austausch abgelehnt (HTTP %d: %s). Prüfe Client-ID, Client-Secret und Redirect-URI.',
+                        $response->statusCode,
+                        $providerDetail,
+                    )
+                    : sprintf(
+                        'OAuth2 Token-Austausch abgelehnt (HTTP %d). Prüfe Client-ID, Client-Secret und Redirect-URI.',
+                        $response->statusCode,
+                    ),
+            );
         }
 
         try {
             $data = json_decode($response->body, true, 16, JSON_THROW_ON_ERROR);
         } catch (JsonException) {
+            $this->logger->warning('cloud_backup.oauth_failed', [
+                'provider' => $provider->value,
+                'stage' => 'token_exchange_json',
+            ]);
+
             throw new CloudBackupException('OAuth2 Token-Antwort enthielt kein gültiges JSON.');
         }
 
@@ -274,12 +328,63 @@ final readonly class CloudBackupOAuthService
             ? trim($data['refresh_token'])
             : '';
         if ($refreshToken === '') {
+            $this->logger->warning('cloud_backup.oauth_failed', [
+                'provider' => $provider->value,
+                'stage' => 'missing_refresh_token',
+            ]);
+
             throw new CloudBackupException(
                 'Der Provider hat keinen Refresh-Token zurückgegeben. Bei Google ggf. vorher App-Zugriff widerrufen und erneut verbinden.',
             );
         }
 
         return $refreshToken;
+    }
+
+    private function extractTokenErrorDetail(string $responseBody): string
+    {
+        if (trim($responseBody) === '') {
+            return '';
+        }
+
+        try {
+            $decoded = json_decode($responseBody, true, 8, JSON_THROW_ON_ERROR);
+        } catch (JsonException) {
+            return '';
+        }
+
+        if (!is_array($decoded)) {
+            return '';
+        }
+
+        $code = is_string($decoded['error'] ?? null) ? $this->sanitizeErrorCode($decoded['error']) : '';
+        $desc = is_string($decoded['error_description'] ?? null) ? $this->sanitizeErrorDescription($decoded['error_description']) : '';
+
+        if ($code !== '' && $desc !== '') {
+            return sprintf('%s – %s', $code, $desc);
+        }
+
+        return $code !== '' ? $code : $desc;
+    }
+
+    private function sanitizeErrorCode(string $value): string
+    {
+        $cleaned = preg_replace('/[^A-Za-z0-9_.-]/', '', trim($value));
+
+        return is_string($cleaned) ? substr($cleaned, 0, 64) : '';
+    }
+
+    private function sanitizeErrorDescription(string $value): string
+    {
+        $cleaned = preg_replace('/[\x00-\x1F\x7F]+/', ' ', trim($value));
+        if (!is_string($cleaned) || $cleaned === '') {
+            return '';
+        }
+
+        $collapsed = preg_replace('/\s{2,}/', ' ', $cleaned);
+        $text = is_string($collapsed) ? $collapsed : $cleaned;
+
+        return mb_substr($text, 0, 160, 'UTF-8');
     }
 
     private function stateKey(User $actor): string

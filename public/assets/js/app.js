@@ -468,6 +468,85 @@
         });
       });
     }
+
+    // OAuth2-Start per fetch + Top-Level-Navigation (B-014): umgeht CSP `form-action 'self'` ohne CSP-Lockerung
+    const oauthClientErrorBox = document.querySelector('[data-cloud-oauth-client-error]');
+    const oauthClientErrorText = document.querySelector('[data-cloud-oauth-client-error-text]');
+    const showOAuthClientError = function showOAuthClientError(message) {
+      if (oauthClientErrorBox instanceof HTMLElement && oauthClientErrorText instanceof HTMLElement) {
+        oauthClientErrorText.textContent = message;
+        toggleVisibility(oauthClientErrorBox, true);
+        oauthClientErrorBox.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    };
+    const allowedOAuthHosts = ['accounts.google.com', 'www.dropbox.com'];
+
+    document.querySelectorAll('[data-cloud-oauth-start-form]').forEach(function bindOAuthStart(form) {
+      if (!(form instanceof HTMLFormElement)) {
+        return;
+      }
+      form.addEventListener('submit', function onOAuthSubmit(event) {
+        event.preventDefault();
+        if (oauthClientErrorBox instanceof HTMLElement) {
+          toggleVisibility(oauthClientErrorBox, false);
+        }
+
+        const submitBtn = form.querySelector('button[type="submit"]');
+        if (submitBtn instanceof HTMLButtonElement) {
+          submitBtn.disabled = true;
+        }
+
+        fetch(form.action, {
+          method: 'POST',
+          headers: { Accept: 'application/json' },
+          body: new FormData(form),
+          credentials: 'same-origin',
+        })
+          .then(function onResponse(res) {
+            return res.json().catch(function onInvalidJson() {
+              return { ok: false, error: 'Unerwartete Server-Antwort (HTTP ' + String(res.status) + ').' };
+            }).then(function wrapPayload(payload) {
+              return { status: res.status, ok: res.ok, payload: payload };
+            });
+          })
+          .then(function onParsed(result) {
+            const payload = result.payload && typeof result.payload === 'object' ? result.payload : {};
+            const authUrl = typeof payload.authorize_url === 'string' ? payload.authorize_url : '';
+            if (result.ok && payload.ok === true && authUrl !== '') {
+              let parsedUrl = null;
+              try {
+                parsedUrl = new URL(authUrl);
+              } catch (e) {
+                parsedUrl = null;
+              }
+              if (parsedUrl !== null && parsedUrl.protocol === 'https:' && allowedOAuthHosts.indexOf(parsedUrl.hostname) !== -1) {
+                window.location.assign(parsedUrl.toString());
+                return;
+              }
+              showOAuthClientError('Ungültige OAuth2-Weiterleitungs-URL vom Server erhalten.');
+            } else {
+              const errMsg = typeof payload.error === 'string' && payload.error.trim() !== ''
+                ? payload.error.trim()
+                : 'OAuth2-Verbindung konnte nicht gestartet werden (HTTP ' + String(result.status) + ').';
+              showOAuthClientError(errMsg);
+            }
+            if (submitBtn instanceof HTMLButtonElement) {
+              submitBtn.disabled = false;
+            }
+          })
+          .catch(function onNetworkError() {
+            showOAuthClientError('Netzwerkfehler beim Starten der OAuth2-Verbindung. Bitte erneut versuchen.');
+            if (submitBtn instanceof HTMLButtonElement) {
+              submitBtn.disabled = false;
+            }
+          });
+      });
+    });
+
+    const autoScrollAlert = document.querySelector('[data-auto-scroll-alert]');
+    if (autoScrollAlert instanceof HTMLElement) {
+      autoScrollAlert.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
   }
 
   // Gespeichertes Theme sofort anwenden

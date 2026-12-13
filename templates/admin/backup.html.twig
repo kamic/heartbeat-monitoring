@@ -222,13 +222,13 @@
             </p>
 
             {% if cloud_success is defined and cloud_success %}
-                <div class="alert alert--success" role="status">
+                <div class="alert alert--success" role="status" data-auto-scroll-alert>
                     <div class="alert__body">{{ cloud_success }}</div>
                 </div>
             {% endif %}
 
             {% if cloud_errors is defined and cloud_errors is not empty %}
-                <div class="alert alert--danger" role="alert">
+                <div class="alert alert--danger" role="alert" data-auto-scroll-alert>
                     <div class="alert__body">
                         <ul>
                             {% for error in cloud_errors %}
@@ -238,6 +238,10 @@
                     </div>
                 </div>
             {% endif %}
+
+            <div class="alert alert--danger is-hidden" role="alert" data-cloud-oauth-client-error hidden>
+                <div class="alert__body" data-cloud-oauth-client-error-text></div>
+            </div>
 
             {# Zeitplan & Verschlüsselung #}
             <form method="post" action="/admin/backup/cloud/settings" class="form-stack">
@@ -360,7 +364,7 @@
                                         <td>
                                             <div class="cluster">
                                                 {% if target.supports_oauth %}
-                                                    <form method="post" action="/admin/backup/cloud/oauth/{{ target.provider }}/start">
+                                                    <form method="post" action="/admin/backup/cloud/oauth/{{ target.provider }}/start" data-cloud-oauth-start-form>
                                                         {{ csrf_input(csrf_token) }}
                                                         <input type="hidden" name="target_id" value="{{ target.id }}">
                                                         <button type="submit" class="btn btn--primary btn--sm">

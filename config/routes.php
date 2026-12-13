@@ -83,6 +83,10 @@ return static function (App $app): void {
         $ui->post('/login/mfa/passkey/options', [PasskeyController::class, 'beginSecondFactor']);
         $ui->post('/login/mfa/passkey/verify', [PasskeyController::class, 'completeSecondFactor']);
 
+        // OAuth2-Callback für Cloud-Backups (B-014): liegt vor RequireAuthMiddleware für SameSite=Strict-Hop,
+        // prüft nach dem Same-Site-Hop intern strikt Session, MFA & Admin-Rolle.
+        $ui->get('/admin/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/callback', [AdminBackupController::class, 'handleCloudOAuthCallback']);
+
         // Authentifizierte UI-Routen (inkl. zwingendem Erst-MFA-Onboarding, Re-Auth & Logout)
         $ui->group('', function (RouteCollectorProxy $auth): void {
             // Zentrales Übersichts-Dashboard (T6.2)
@@ -237,7 +241,6 @@ return static function (App $app): void {
                     ->add(RequireRecentAuthMiddleware::class);
                 $admin->post('/backup/cloud/run', [AdminBackupController::class, 'runCloudBackup']);
                 $admin->post('/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/start', [AdminBackupController::class, 'startCloudOAuth']);
-                $admin->get('/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/callback', [AdminBackupController::class, 'handleCloudOAuthCallback']);
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })

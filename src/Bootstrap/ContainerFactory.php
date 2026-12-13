@@ -310,6 +310,7 @@ final class ContainerFactory
                 SafeHttpClientInterface $httpClient,
                 AuthorizationService $authorizationService,
                 AuditLogger $auditLogger,
+                LoggerInterface $logger,
             ): CloudBackupOAuthService => new CloudBackupOAuthService(
                 $em,
                 $settingsService,
@@ -319,6 +320,7 @@ final class ContainerFactory
                 $httpClient,
                 $authorizationService,
                 $auditLogger,
+                $logger,
             ),
 
             RestoreService::class => static fn (

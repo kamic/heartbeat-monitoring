@@ -582,10 +582,23 @@ final readonly class AdminBackupController
             return $this->json($response, 200, ['ok' => true, 'authorize_url' => $authorizeUrl]);
         }
 
-        return $response
-            ->withStatus(302)
-            ->withHeader('Location', $authorizeUrl)
+        // No-JS-Fallback (B-014): Kein 302 auf Form-Submit, da CSP `form-action 'self'` externe Redirects blockiert.
+        $appName = $this->settingsService->get(SettingsService::KEY_APP_NAME) ?? 'Heartbeat Monitoring';
+        $html = $this->twig->render('admin/cloud_oauth_redirect.html.twig', [
+            'app_name' => $appName,
+            'current_user' => $actor,
+            'current_path' => '/admin/backup',
+            'provider_label' => $provider->shortLabel(),
+            'authorize_url' => $authorizeUrl,
+        ]);
+
+        $response = $response
+            ->withStatus(200)
+            ->withHeader('Content-Type', 'text/html; charset=UTF-8')
             ->withHeader('Cache-Control', 'no-store');
+        $response->getBody()->write($html);
+
+        return $response;
     }
 
     /**
@@ -593,21 +606,83 @@ final readonly class AdminBackupController
      */
     public function handleCloudOAuthCallback(ServerRequestInterface $request, ResponseInterface $response, array $args): ResponseInterface
     {
-        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
-        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
-        if (!$actor instanceof User || !$session instanceof UserSession || $this->cloudBackupOAuthService === null) {
-            return $this->unauthorized($request, $response);
-        }
-
         $provider = CloudBackupProvider::tryFrom($args['provider'] ?? '');
         if (!$provider instanceof CloudBackupProvider || !$provider->supportsOAuth()) {
             return $this->json($response, 404, ['error' => 'Unbekannter OAuth2-Provider.']);
         }
 
+        if ($this->cloudBackupOAuthService === null) {
+            return $this->unauthorized($request, $response);
+        }
+
         $query = $request->getQueryParams();
+        $actor = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+
+        // SameSite=Strict-Hop (B-014): Bei Cross-Site-Redirect vom OAuth-Provider hält der Browser das Session-Cookie
+        // beim ersten GET zurück. Eine Same-Site-Hop-Seite löst einen Same-Site-GET mit Cookie aus (ASVS V3.3.2).
+        if (!$actor instanceof User || !$session instanceof UserSession) {
+            $alreadyHopped = ($query['hop'] ?? null) === '1';
+            if (!$alreadyHopped && !$this->wantsJson($request)) {
+                $hopParams = ['hop' => '1'];
+                foreach (['code', 'state', 'error', 'error_description'] as $allowedParam) {
+                    if (is_string($query[$allowedParam] ?? null) && $query[$allowedParam] !== '') {
+                        $hopParams[$allowedParam] = $query[$allowedParam];
+                    }
+                }
+                $continueUrl = sprintf(
+                    '/admin/backup/cloud/oauth/%s/callback?%s',
+                    $provider->value,
+                    http_build_query($hopParams),
+                );
+                $appName = $this->settingsService->get(SettingsService::KEY_APP_NAME) ?? 'Heartbeat Monitoring';
+                $html = $this->twig->render('admin/cloud_oauth_hop.html.twig', [
+                    'app_name' => $appName,
+                    'provider_label' => $provider->shortLabel(),
+                    'continue_url' => $continueUrl,
+                ]);
+
+                $response = $response
+                    ->withStatus(200)
+                    ->withHeader('Content-Type', 'text/html; charset=UTF-8')
+                    ->withHeader('Cache-Control', 'no-store');
+                $response->getBody()->write($html);
+
+                return $response;
+            }
+
+            return $this->unauthorized($request, $response);
+        }
+
+        if ($actor->mustSetupMfa()) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 403, ['error' => 'MFA-Einrichtung erforderlich.']);
+            }
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', '/mfa/setup')
+                ->withHeader('Cache-Control', 'no-store');
+        }
+
+        if (!$actor->isAdmin()) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 403, ['error' => 'Zugriff verweigert.']);
+            }
+
+            $response = $response
+                ->withStatus(403)
+                ->withHeader('Content-Type', 'text/plain; charset=UTF-8')
+                ->withHeader('Cache-Control', 'no-store');
+            $response->getBody()->write('Zugriff verweigert.');
+
+            return $response;
+        }
+
         $code = is_string($query['code'] ?? null) ? $query['code'] : null;
         $state = is_string($query['state'] ?? null) ? $query['state'] : null;
         $oauthError = is_string($query['error'] ?? null) ? $query['error'] : null;
+        $oauthErrorDescription = is_string($query['error_description'] ?? null) ? $query['error_description'] : null;
         $ip = $this->getRemoteIp($request);
         $redirectUri = $this->buildOAuthRedirectUri($request, $provider);
 
@@ -620,6 +695,7 @@ final readonly class AdminBackupController
                 oauthError: $oauthError,
                 redirectUri: $redirectUri,
                 ipAddress: $ip,
+                oauthErrorDescription: $oauthErrorDescription,
             );
         } catch (CloudBackupException $e) {
             if ($this->wantsJson($request)) {

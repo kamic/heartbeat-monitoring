@@ -11,12 +11,15 @@ use App\Application\Service\Backup\CloudBackupOAuthService;
 use App\Application\Service\Backup\CloudBackupService;
 use App\Application\Service\Backup\RestoreService;
 use App\Application\Service\SettingsService;
+use App\Application\Service\SessionService;
 use App\Bootstrap\ContainerFactory;
 use App\Config\BootstrapConfig;
 use App\Domain\Entity\CloudBackupTarget;
 use App\Domain\Entity\User;
 use App\Domain\Enum\CloudBackupProvider;
 use App\Domain\Enum\UserRole;
+use App\Http\Controller\AdminBackupController;
+use App\Http\Middleware\SessionMiddleware;
 use App\Infrastructure\CloudBackup\CloudBackupAdapterRegistry;
 use App\Infrastructure\CloudBackup\CloudBackupException;
 use App\Infrastructure\CloudBackup\CloudBackupFile;
@@ -34,6 +37,8 @@ use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Psr\Log\NullLogger;
+use Slim\Psr7\Factory\ResponseFactory;
+use Slim\Psr7\Factory\ServerRequestFactory;
 
 final class CloudBackupIntegrationTest extends TestCase
 {
@@ -418,6 +423,209 @@ final class CloudBackupIntegrationTest extends TestCase
         $decryptedAfterRotation = $service->decryptTargetConfig($rotated);
         self::assertSame('rotated_gd_secret_789', $decryptedAfterRotation['client_secret']);
         self::assertSame('initial_gd_refresh_456', $decryptedAfterRotation['refresh_token']);
+    }
+
+    public function testOAuthCallbackIncludesSanitizedProviderErrorDetails(): void
+    {
+        $service = $this->createService([new InMemoryCloudAdapter(CloudBackupProvider::GoogleDrive)]);
+        $target = $service->saveTarget($this->admin, null, [
+            'name' => 'GD Error Test',
+            'provider' => 'google_drive',
+            'is_enabled' => '1',
+            'retention_count' => '7',
+            'client_id' => 'gd_cid',
+            'client_secret' => 'gd_sec',
+        ], '127.0.0.1');
+
+        $errorHttp = new class implements SafeHttpClientInterface {
+            public function validateUrl(string $url, ?array $allowedHosts = null): ValidatedTarget
+            {
+                return new ValidatedTarget($url, 'oauth2.googleapis.com', 443, '142.250.185.10', ['142.250.185.10']);
+            }
+
+            public function request(string $method, string $url, array $headers = [], ?string $body = null, ?array $allowedHosts = null, int $connectTimeoutSeconds = 3, int $timeoutSeconds = 5): HttpResponse
+            {
+                return new HttpResponse(400, '{"error":"redirect_uri_mismatch","error_description":"Bad redirect URI"}');
+            }
+
+            public function get(string $url, array $headers = [], ?array $allowedHosts = null): HttpResponse
+            {
+                return $this->request('GET', $url);
+            }
+
+            public function postJson(string $url, array $payload, array $headers = [], ?array $allowedHosts = null): HttpResponse
+            {
+                return $this->request('POST', $url);
+            }
+
+            public function postForm(string $url, array $fields, array $headers = [], ?array $allowedHosts = null): HttpResponse
+            {
+                return $this->request('POST', $url);
+            }
+        };
+
+        $oauth = new CloudBackupOAuthService(
+            entityManager: $this->em,
+            settingsService: $this->settingsService,
+            cloudBackupService: $service,
+            cryptoService: $this->crypto,
+            tokenGenerator: new TokenGenerator(),
+            httpClient: $errorHttp,
+            authorizationService: $this->auth,
+            auditLogger: $this->auditLogger,
+        );
+
+        $redirectUri = 'https://ops.example.test/admin/backup/cloud/oauth/google_drive/callback';
+
+        // 1) Provider-Callback-Fehler
+        try {
+            $oauth->handleCallback(
+                actor: $this->admin,
+                provider: CloudBackupProvider::GoogleDrive,
+                code: null,
+                state: null,
+                oauthError: 'access_denied',
+                redirectUri: $redirectUri,
+                ipAddress: '127.0.0.1',
+                oauthErrorDescription: "User\r\ndenied access",
+            );
+            self::fail('CloudBackupException erwartet.');
+        } catch (CloudBackupException $e) {
+            self::assertStringContainsString('access_denied', $e->getMessage());
+            self::assertStringContainsString('User denied access', $e->getMessage());
+        }
+
+        // 2) Token-Exchange HTTP 400 mit JSON-Fehlercode
+        $now = new DateTimeImmutable('2026-12-13T12:00:00Z', new DateTimeZone('UTC'));
+        $authUrl = $oauth->startAuthorization($this->admin, $target->getId() ?? 0, $redirectUri, '127.0.0.1', $now);
+        parse_str((string) parse_url($authUrl, PHP_URL_QUERY), $query);
+        $state = is_string($query['state'] ?? null) ? $query['state'] : '';
+
+        try {
+            $oauth->handleCallback(
+                actor: $this->admin,
+                provider: CloudBackupProvider::GoogleDrive,
+                code: 'auth_code_bad',
+                state: $state,
+                oauthError: null,
+                redirectUri: $redirectUri,
+                ipAddress: '127.0.0.1',
+                now: $now->modify('+10 seconds'),
+            );
+            self::fail('CloudBackupException erwartet.');
+        } catch (CloudBackupException $e) {
+            self::assertStringContainsString('HTTP 400', $e->getMessage());
+            self::assertStringContainsString('redirect_uri_mismatch', $e->getMessage());
+            self::assertStringContainsString('Bad redirect URI', $e->getMessage());
+        }
+    }
+
+    public function testAdminBackupControllerOAuthStartAndSameSiteHop(): void
+    {
+        $config = $this->createConfig(self::MASTER_KEY_A);
+        $container = ContainerFactory::create($config);
+
+        /** @var EntityManagerInterface $em */
+        $em = $container->get(EntityManagerInterface::class);
+        MigrationRunnerFactory::migrate($em, $this->rootDir . '/migrations', 'latest');
+
+        /** @var PasswordService $passwordService */
+        $passwordService = $container->get(PasswordService::class);
+        $now = new DateTimeImmutable('2026-12-13T10:00:00Z', new DateTimeZone('UTC'));
+        $admin = new User(
+            username: 'admin-oauth',
+            email: 'admin-oauth@example.test',
+            passwordHash: $passwordService->hash('VeryStrongPassword123!'),
+            role: UserRole::Admin,
+            now: $now,
+        );
+        $admin->setMustSetupMfa(false, $now);
+        $viewer = new User(
+            username: 'viewer-oauth',
+            email: 'viewer-oauth@example.test',
+            passwordHash: $passwordService->hash('VeryStrongPassword123!'),
+            role: UserRole::Viewer,
+            now: $now,
+        );
+        $viewer->setMustSetupMfa(false, $now);
+        $em->persist($admin);
+        $em->persist($viewer);
+        $em->flush();
+
+        /** @var SessionService $sessionService */
+        $sessionService = $container->get(SessionService::class);
+        $adminSession = $sessionService->createSession($admin, '127.0.0.1', 'PHPUnit');
+        $viewerSession = $sessionService->createSession($viewer, '127.0.0.1', 'PHPUnit');
+
+        /** @var CloudBackupService $cloudService */
+        $cloudService = $container->get(CloudBackupService::class);
+        $target = $cloudService->saveTarget($admin, null, [
+            'name' => 'GD Hop Test',
+            'provider' => 'google_drive',
+            'is_enabled' => '1',
+            'retention_count' => '7',
+            'client_id' => 'gd_cid_hop',
+            'client_secret' => 'gd_sec_hop',
+        ], '127.0.0.1');
+
+        /** @var AdminBackupController $controller */
+        $controller = $container->get(AdminBackupController::class);
+        $reqFactory = new ServerRequestFactory();
+        $resFactory = new ResponseFactory();
+
+        // 1) Start als JSON (CSP-konformer fetch-Flow)
+        $startJsonReq = $reqFactory->createServerRequest('POST', 'https://ops.example.test/admin/backup/cloud/oauth/google_drive/start')
+            ->withHeader('Accept', 'application/json')
+            ->withParsedBody(['target_id' => (string) ($target->getId() ?? 0)])
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_USER, $admin)
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_SESSION, $adminSession->session);
+        $startJsonRes = $controller->startCloudOAuth($startJsonReq, $resFactory->createResponse(), ['provider' => 'google_drive']);
+        self::assertSame(200, $startJsonRes->getStatusCode());
+        $startJsonBody = json_decode((string) $startJsonRes->getBody(), true, 8, JSON_THROW_ON_ERROR);
+        self::assertIsArray($startJsonBody);
+        self::assertTrue($startJsonBody['ok'] ?? false);
+        self::assertIsString($startJsonBody['authorize_url'] ?? null);
+        self::assertStringContainsString('accounts.google.com', $startJsonBody['authorize_url']);
+
+        // 2) Start als HTML (No-JS-Fallback: kein 302 gegen CSP form-action 'self')
+        $startHtmlReq = $reqFactory->createServerRequest('POST', 'https://ops.example.test/admin/backup/cloud/oauth/google_drive/start')
+            ->withHeader('Accept', 'text/html')
+            ->withParsedBody(['target_id' => (string) ($target->getId() ?? 0)])
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_USER, $admin)
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_SESSION, $adminSession->session);
+        $startHtmlRes = $controller->startCloudOAuth($startHtmlReq, $resFactory->createResponse(), ['provider' => 'google_drive']);
+        self::assertSame(200, $startHtmlRes->getStatusCode());
+        self::assertStringContainsString('accounts.google.com', (string) $startHtmlRes->getBody());
+
+        // 3) Callback ohne Session (SameSite=Strict Cross-Site-Redirect) -> Same-Site-Hop mit hop=1
+        $hopReq = $reqFactory->createServerRequest('GET', 'https://ops.example.test/admin/backup/cloud/oauth/google_drive/callback?code=abc&state=xyz&ignored=1')
+            ->withQueryParams(['code' => 'abc', 'state' => 'xyz', 'ignored' => '1'])
+            ->withHeader('Accept', 'text/html');
+        $hopRes = $controller->handleCloudOAuthCallback($hopReq, $resFactory->createResponse(), ['provider' => 'google_drive']);
+        self::assertSame(200, $hopRes->getStatusCode());
+        self::assertSame('no-store', $hopRes->getHeaderLine('Cache-Control'));
+        $hopHtml = (string) $hopRes->getBody();
+        self::assertStringContainsString('http-equiv="refresh"', $hopHtml);
+        self::assertStringContainsString('hop=1', $hopHtml);
+        self::assertStringContainsString('code=abc', $hopHtml);
+        self::assertStringContainsString('state=xyz', $hopHtml);
+        self::assertStringNotContainsString('ignored=1', $hopHtml);
+
+        // 4) Callback ohne Session aber bereits hop=1 -> Redirect auf /login
+        $unauthReq = $reqFactory->createServerRequest('GET', 'https://ops.example.test/admin/backup/cloud/oauth/google_drive/callback?hop=1')
+            ->withQueryParams(['hop' => '1'])
+            ->withHeader('Accept', 'text/html');
+        $unauthRes = $controller->handleCloudOAuthCallback($unauthReq, $resFactory->createResponse(), ['provider' => 'google_drive']);
+        self::assertSame(302, $unauthRes->getStatusCode());
+        self::assertSame('/login', $unauthRes->getHeaderLine('Location'));
+
+        // 5) Callback als Nicht-Admin -> 403 Forbidden
+        $viewerReq = $reqFactory->createServerRequest('GET', 'https://ops.example.test/admin/backup/cloud/oauth/google_drive/callback?hop=1&code=abc&state=xyz')
+            ->withQueryParams(['hop' => '1', 'code' => 'abc', 'state' => 'xyz'])
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_USER, $viewer)
+            ->withAttribute(SessionMiddleware::ATTRIBUTE_SESSION, $viewerSession->session);
+        $viewerRes = $controller->handleCloudOAuthCallback($viewerReq, $resFactory->createResponse(), ['provider' => 'google_drive']);
+        self::assertSame(403, $viewerRes->getStatusCode());
     }
 
     private function createConfig(string $masterKeyHex): BootstrapConfig

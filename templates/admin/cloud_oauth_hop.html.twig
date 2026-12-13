@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="refresh" content="0;url={{ continue_url }}">
+    <title>OAuth2-Verbindung wird abgeschlossen – {{ app_name }}</title>
+    <link rel="stylesheet" href="{{ asset_url('css/app.css') }}">
+</head>
+<body>
+    <main class="container stack stack--md">
+        <section class="card stack stack--sm">
+            <h1 class="card__title">Verbindung mit {{ provider_label }} wird abgeschlossen …</h1>
+            <p class="text-muted">Du wirst automatisch weitergeleitet. Falls nichts passiert, klicke bitte auf den Button:</p>
+            <div class="form-actions">
+                <a href="{{ continue_url }}" class="btn btn--primary">Verbindung abschließen</a>
+                <a href="/admin/backup" class="btn btn--secondary">Zurück zu Backup &amp; Restore</a>
+            </div>
+        </section>
+    </main>
+</body>
+</html>
