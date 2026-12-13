@@ -23,6 +23,7 @@ use App\Domain\Enum\UserRole;
 use App\Http\CookieHelper;
 use App\Http\HostPolicy;
 use App\Http\Middleware\ErrorHandlerMiddleware;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Crypto\TokenGenerator;
@@ -396,8 +397,9 @@ final class AsvsComplianceTest extends TestCase
         self::assertSame('same-origin', $uiResponse->getHeaderLine('Referrer-Policy'));
         self::assertSame('DENY', $uiResponse->getHeaderLine('X-Frame-Options'));
         self::assertSame('same-origin', $uiResponse->getHeaderLine('Cross-Origin-Opener-Policy'));
+        self::assertSame('require-corp', $uiResponse->getHeaderLine('Cross-Origin-Embedder-Policy'));
         self::assertSame('same-origin', $uiResponse->getHeaderLine('Cross-Origin-Resource-Policy'));
-        self::assertSame('no-store', $uiResponse->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $uiResponse->getHeaderLine('Cache-Control'));
         self::assertSame('', $uiResponse->getHeaderLine('X-Powered-By'));
         self::assertStringContainsString('charset=UTF-8', $uiResponse->getHeaderLine('Content-Type'));
 

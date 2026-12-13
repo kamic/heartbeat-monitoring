@@ -21,7 +21,7 @@ if (!is_file($bootstrapFile)) {
     header('Content-Type: text/plain; charset=UTF-8');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
-    header('Cache-Control: no-store');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
     echo 'Anwendung ist noch nicht konfiguriert.';
     exit;
 }
@@ -33,7 +33,7 @@ if (!is_array($rawConfig)) {
     header('Content-Type: text/plain; charset=UTF-8');
     header('X-Content-Type-Options: nosniff');
     header('Referrer-Policy: no-referrer');
-    header('Cache-Control: no-store');
+    header('Cache-Control: no-store, no-cache, must-revalidate');
     echo 'Ungültige Systemkonfiguration.';
     exit;
 }

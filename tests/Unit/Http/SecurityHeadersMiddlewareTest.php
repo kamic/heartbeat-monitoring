@@ -73,8 +73,9 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         self::assertSame('same-origin', $response->getHeaderLine('Referrer-Policy'));
         self::assertSame('DENY', $response->getHeaderLine('X-Frame-Options'));
         self::assertSame('same-origin', $response->getHeaderLine('Cross-Origin-Opener-Policy'));
+        self::assertSame('require-corp', $response->getHeaderLine('Cross-Origin-Embedder-Policy'));
         self::assertSame('same-origin', $response->getHeaderLine('Cross-Origin-Resource-Policy'));
-        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $response->getHeaderLine('Cache-Control'));
         self::assertNotSame('', $response->getHeaderLine('Permissions-Policy'));
 
         // X-Powered-By entfernt
@@ -111,7 +112,8 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         self::assertSame('max-age=31536000; includeSubDomains', $response->getHeaderLine('Strict-Transport-Security'));
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
         self::assertSame('no-referrer', $response->getHeaderLine('Referrer-Policy'));
-        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertSame('require-corp', $response->getHeaderLine('Cross-Origin-Embedder-Policy'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $response->getHeaderLine('Cache-Control'));
         self::assertSame('application/json', $response->getHeaderLine('Content-Type'));
     }
 
@@ -213,7 +215,8 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         self::assertSame('max-age=31536000; includeSubDomains', $response->getHeaderLine('Strict-Transport-Security'));
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
         self::assertSame($expectedReferrerPolicy, $response->getHeaderLine('Referrer-Policy'));
-        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertSame('require-corp', $response->getHeaderLine('Cross-Origin-Embedder-Policy'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $response->getHeaderLine('Cache-Control'));
 
         $csp = $response->getHeaderLine('Content-Security-Policy');
         self::assertStringContainsString("object-src 'none'", $csp);

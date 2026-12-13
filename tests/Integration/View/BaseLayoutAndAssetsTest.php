@@ -75,7 +75,7 @@ final class BaseLayoutAndAssetsTest extends TestCase
         self::assertSame('Noch nie', $ext->formatRelativeTime(null, $ref));
 
         $cssUrl = $ext->assetUrl('css/app.css');
-        self::assertMatchesRegularExpression('#^/assets/css/app\.css\?v=\d+$#', $cssUrl);
+        self::assertMatchesRegularExpression('#^/assets/css/app\.css\?v=[0-9a-f]{12}$#', $cssUrl);
 
         $csrfHtml = $ext->csrfInput('abc" onclick="alert(1)');
         self::assertStringContainsString('value="abc&quot; onclick=&quot;alert(1)"', $csrfHtml);

@@ -19,6 +19,7 @@ use App\Domain\Enum\DeviceStatus;
 use App\Domain\Enum\ScheduleType;
 use App\Domain\Enum\UserRole;
 use App\Http\CookieHelper;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Infrastructure\Persistence\MigrationRunnerFactory;
 use App\Tests\Support\TestDatabaseFactory;
@@ -209,7 +210,7 @@ final class DashboardAndLocationDetailTest extends TestCase
         );
         self::assertSame(200, $adminDashRes->getStatusCode());
         self::assertSame('text/html; charset=UTF-8', $adminDashRes->getHeaderLine('Content-Type'));
-        self::assertSame('no-store', $adminDashRes->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $adminDashRes->getHeaderLine('Cache-Control'));
 
         $adminDashHtml = (string) $adminDashRes->getBody();
         self::assertStringContainsString('Zuhause', $adminDashHtml);

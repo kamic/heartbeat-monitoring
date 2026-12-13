@@ -12,6 +12,7 @@ use App\Config\BootstrapConfig;
 use App\Domain\Entity\AuditLog;
 use App\Domain\Entity\User;
 use App\Domain\Enum\UserRole;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Infrastructure\Crypto\PasswordService;
 use App\Tests\Support\TestDatabaseFactory;
 use Doctrine\ORM\EntityManagerInterface;
@@ -39,7 +40,7 @@ final class SetupWizardTest extends TestCase
         $getRes = $app->handle($factory->createServerRequest('GET', 'https://ops.example.test/setup'));
         self::assertSame(200, $getRes->getStatusCode());
         self::assertSame('text/html; charset=UTF-8', $getRes->getHeaderLine('Content-Type'));
-        self::assertSame('no-store', $getRes->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $getRes->getHeaderLine('Cache-Control'));
 
         $html = (string) $getRes->getBody();
         self::assertStringContainsString('Erst-Setup – Heartbeat Monitoring', $html);

@@ -28,6 +28,7 @@ use App\Domain\Entity\Device;
 use App\Domain\Entity\Location;
 use App\Domain\Entity\Ping;
 use App\Domain\Entity\User;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Domain\Enum\DeviceStatus;
 use App\Domain\Enum\HeartbeatAdapterType;
 use App\Domain\Enum\PingSignalType;
@@ -91,7 +92,7 @@ final class CronEndpointTest extends TestCase
         self::assertSame('Bearer', $resMissing->getHeaderLine('WWW-Authenticate'));
         self::assertSame('application/json; charset=UTF-8', $resMissing->getHeaderLine('Content-Type'));
         self::assertSame('', $resMissing->getHeaderLine('Set-Cookie'));
-        self::assertSame('no-store', $resMissing->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $resMissing->getHeaderLine('Cache-Control'));
 
         // 2. Falscher Bearer-Token -> 401 + Audit-Log enthält NICHT den falschen Token
         $wrongToken = 'wrong-secret-cron-token-1234567890abcdef';

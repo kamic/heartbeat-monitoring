@@ -28,6 +28,7 @@ use App\Domain\Entity\User;
 use App\Domain\Enum\ComponentType;
 use App\Domain\Enum\ComponentUpdateType;
 use App\Domain\Enum\NotificationChannelType;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use App\Domain\Enum\UserRole;
 use App\Infrastructure\Crypto\CryptoService;
 use App\Infrastructure\Crypto\PasswordService;
@@ -609,7 +610,7 @@ final class ComponentUpdateCheckTest extends TestCase
         // 2. Admin ruft Liste & Zusammenfassung erfolgreich ab
         $adminGet = $this->sendUi($app, 'GET', '/admin/system-updates', $adminSession->rawSessionToken, $adminSession->session->getCsrfToken());
         self::assertSame(200, $adminGet->getStatusCode());
-        self::assertSame('no-store', $adminGet->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $adminGet->getHeaderLine('Cache-Control'));
 
         /** @var array<string, mixed> $listJson */
         $listJson = json_decode((string) $adminGet->getBody(), true, 16, JSON_THROW_ON_ERROR);

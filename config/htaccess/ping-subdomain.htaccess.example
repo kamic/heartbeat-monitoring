@@ -57,7 +57,8 @@ AddDefaultCharset UTF-8
     Header always setifempty X-Frame-Options "DENY"
     Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
     Header always setifempty Cross-Origin-Opener-Policy "same-origin"
+    Header always setifempty Cross-Origin-Embedder-Policy "require-corp"
     Header always setifempty Cross-Origin-Resource-Policy "same-origin"
     Header always setifempty Content-Security-Policy "default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
-    Header always setifempty Cache-Control "no-store"
+    Header always setifempty Cache-Control "no-store, no-cache, must-revalidate"
 </IfModule>

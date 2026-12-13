@@ -77,6 +77,7 @@ AddDefaultCharset UTF-8
     Header always setifempty X-Frame-Options "DENY"
     Header always setifempty Permissions-Policy "accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()"
     Header always setifempty Cross-Origin-Opener-Policy "same-origin"
+    Header always setifempty Cross-Origin-Embedder-Policy "require-corp"
     Header always setifempty Cross-Origin-Resource-Policy "same-origin"
     Header always setifempty Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'"
 

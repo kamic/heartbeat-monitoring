@@ -136,13 +136,19 @@ final class AppTwigExtension extends AbstractExtension
     }
 
     /**
-     * Liefert eine garantiert lokale `/assets/...`-URL mit lokalem Datei-Zeitstempel als Cache-Buster.
+     * Liefert eine garantiert lokale `/assets/...`-URL mit kurzem SHA-256-Inhaltshash als Cache-Buster
+     * (vermeidet Unix-Zeitstempel-Disclosure im HTML, ZAP 10096).
      *
      * Lehnt externe Schemata (`http:`, `https:`, `//`), Path-Traversal (`..`) und Steuerzeichen ab.
      */
     public function assetUrl(string $relativePath): string
     {
-        $normalized = ltrim(str_replace('\\', '/', trim($relativePath)), '/');
+        $raw = str_replace('\\', '/', trim($relativePath));
+        if (str_starts_with($raw, '//')) {
+            throw new InvalidArgumentException('Ungültiger lokaler Asset-Pfad.');
+        }
+
+        $normalized = ltrim($raw, '/');
 
         if (
             $normalized === ''
@@ -296,12 +302,12 @@ final class AppTwigExtension extends AbstractExtension
             return null;
         }
 
-        $mtime = filemtime($fullPath);
-        if ($mtime === false) {
+        $hash = hash_file('sha256', $fullPath);
+        if ($hash === false) {
             return null;
         }
 
-        $version = (string) $mtime;
+        $version = substr($hash, 0, 12);
         $this->assetVersionCache[$normalizedRelativePath] = $version;
 
         return $version;

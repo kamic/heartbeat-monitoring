@@ -37,6 +37,7 @@ final class HtaccessHardeningTest extends TestCase
         self::assertStringContainsString('Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS', $content);
         self::assertStringContainsString('X-Content-Type-Options "nosniff"', $content);
         self::assertStringContainsString('Referrer-Policy "same-origin"', $content);
+        self::assertStringContainsString('Cross-Origin-Embedder-Policy "require-corp"', $content);
         self::assertStringContainsString("object-src 'none'", $content);
         self::assertStringContainsString("base-uri 'none'", $content);
         self::assertStringContainsString("frame-ancestors 'none'", $content);
@@ -57,12 +58,14 @@ final class HtaccessHardeningTest extends TestCase
         self::assertStringContainsString('RewriteCond %{HTTP_HOST} ^ops-example\\.deinedomain\\.at$ [NC]', $sharedTemplate);
         self::assertStringContainsString('AuthUserFile', $sharedTemplate);
         self::assertStringContainsString('%{HTTP_HOST} =~ /^ops-example\\.deinedomain\\.at$/i', $sharedTemplate);
+        self::assertStringContainsString('Cross-Origin-Embedder-Policy "require-corp"', $sharedTemplate);
         self::assertStringNotContainsString('unsafe-inline', $sharedTemplate);
 
         // UI-Vorlage: HTTPS-Redirect + optionale .htpasswd + Blockierung von Ping-/Cron-Routen
         self::assertStringContainsString('RewriteRule ^ https://ops-example.deinedomain.at%{REQUEST_URI} [R=301,L,NE]', $uiTemplate);
         self::assertStringContainsString('AuthUserFile', $uiTemplate);
         self::assertStringContainsString('RewriteRule ^(ping|api|webhook|cron)(/|$) - [R=404,L,NC]', $uiTemplate);
+        self::assertStringContainsString('Cross-Origin-Embedder-Policy "require-corp"', $uiTemplate);
         self::assertStringNotContainsString('unsafe-inline', $uiTemplate);
 
         // Ping-Vorlage (ASVS V4.1.2): KEIN HTTP→HTTPS-Redirect und KEIN .htpasswd!
@@ -71,6 +74,8 @@ final class HtaccessHardeningTest extends TestCase
         self::assertStringNotContainsString('[R=302', $pingTemplate);
         self::assertStringContainsString('RewriteCond %{REQUEST_URI} !^/(ping|api|webhook|cron)(/|$) [NC]', $pingTemplate);
         self::assertStringContainsString('HTTP_AUTHORIZATION', $pingTemplate);
+        self::assertStringContainsString('Cross-Origin-Embedder-Policy "require-corp"', $pingTemplate);
+        self::assertStringContainsString('Cache-Control "no-store, no-cache, must-revalidate"', $pingTemplate);
         self::assertStringContainsString("default-src 'none'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'", $pingTemplate);
     }
 

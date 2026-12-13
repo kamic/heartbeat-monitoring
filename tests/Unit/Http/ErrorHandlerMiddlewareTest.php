@@ -8,6 +8,7 @@ use App\Bootstrap\ApplicationFactory;
 use App\Config\BootstrapConfig;
 use App\Http\HostPolicy;
 use App\Http\Middleware\ErrorHandlerMiddleware;
+use App\Http\Middleware\SecurityHeadersMiddleware;
 use Monolog\Handler\TestHandler;
 use Monolog\Level;
 use Monolog\Logger;
@@ -45,7 +46,7 @@ final class ErrorHandlerMiddlewareTest extends TestCase
         self::assertSame(500, $response->getStatusCode());
         self::assertSame('text/html; charset=UTF-8', $response->getHeaderLine('Content-Type'));
         self::assertSame('nosniff', $response->getHeaderLine('X-Content-Type-Options'));
-        self::assertSame('no-store', $response->getHeaderLine('Cache-Control'));
+        self::assertSame(SecurityHeadersMiddleware::CACHE_CONTROL_NO_STORE, $response->getHeaderLine('Cache-Control'));
 
         $body = (string) $response->getBody();
         self::assertStringContainsString('Ein interner Fehler ist aufgetreten.', $body);

@@ -25,11 +25,13 @@ use Psr\Http\Server\RequestHandlerInterface;
  *           sowie `no-referrer` auf der Ping-/Cron-Zone
  * - V3.4.6: Clickjacking-Schutz über CSP `frame-ancestors 'none'` (+ `X-Frame-Options: DENY` als Defense-in-Depth)
  * - V4.1.1: Expliziter `Content-Type` inkl. `charset=UTF-8` für Text-/XML-/HTML-Antworten mit Body
- * - V14.3.2: Anti-Caching über `Cache-Control: no-store`
+ * - V14.3.2: Anti-Caching über `Cache-Control: no-store, no-cache, must-revalidate`
  */
 final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
 {
     public const string HSTS_HEADER_VALUE = 'max-age=31536000; includeSubDomains';
+
+    public const string CACHE_CONTROL_NO_STORE = 'no-store, no-cache, must-revalidate';
 
     public const string PERMISSIONS_POLICY_VALUE = 'accelerometer=(), camera=(), geolocation=(), gyroscope=(), magnetometer=(), microphone=(), payment=(), usb=()';
 
@@ -62,8 +64,9 @@ final readonly class SecurityHeadersMiddleware implements MiddlewareInterface
             ->withHeader('X-Frame-Options', 'DENY')
             ->withHeader('Permissions-Policy', self::PERMISSIONS_POLICY_VALUE)
             ->withHeader('Cross-Origin-Opener-Policy', 'same-origin')
+            ->withHeader('Cross-Origin-Embedder-Policy', 'require-corp')
             ->withHeader('Cross-Origin-Resource-Policy', 'same-origin')
-            ->withHeader('Cache-Control', 'no-store');
+            ->withHeader('Cache-Control', self::CACHE_CONTROL_NO_STORE);
 
         // ASVS V3.4.1: HSTS auf allen HTTPS- bzw. HTTPS-erzwungenen Antworten.
         if ($this->config->requireHttps || $isHttps) {

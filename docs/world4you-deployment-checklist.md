@@ -202,8 +202,9 @@ Alle folgenden Prüfungen direkt gegen die produktive World4You-Instanz ausführ
   - `Referrer-Policy: same-origin` *(auf der UI-Subdomain; `no-referrer` auf der Ping-/Cron-Subdomain)*
   - `X-Frame-Options: DENY`
   - `Cross-Origin-Opener-Policy: same-origin`
+  - `Cross-Origin-Embedder-Policy: require-corp`
   - `Cross-Origin-Resource-Policy: same-origin`
-  - `Cache-Control: no-store` (auf dynamischen Antworten)
+  - `Cache-Control: no-store, no-cache, must-revalidate` (auf dynamischen Antworten)
   - **Kein** `X-Powered-By`
 - [ ] **Session-Cookie prüfen (`V3.3.1`–`V3.3.4`):** Nach dem Login im Browser-DevTools kontrollieren, dass das Session-Cookie `__Host-hb_session` die Flags `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` und **kein** `Domain`-Attribut trägt.
 - [ ] **Erstes verschlüsseltes Komplett-Backup erzeugen:** Unter `/admin/backup` ein `.hbbak`-Archiv herunterladen und das gewählte Backup-Passwort im Passwortmanager sichern.
