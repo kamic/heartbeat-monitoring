@@ -352,6 +352,74 @@ final class CloudBackupIntegrationTest extends TestCase
         ], '127.0.0.1');
     }
 
+    public function testSaveTargetUpdatePreservesExistingSecretsAndRotatesWhenProvided(): void
+    {
+        $service = $this->createService([new InMemoryCloudAdapter(CloudBackupProvider::GoogleDrive)]);
+
+        $created = $service->saveTarget($this->admin, null, [
+            'name' => 'Google Drive Alt',
+            'provider' => 'google_drive',
+            'is_enabled' => '1',
+            'retention_count' => '10',
+            'client_id' => 'gd-client-1',
+            'client_secret' => 'initial_gd_secret_123',
+            'refresh_token' => 'initial_gd_refresh_456',
+            'folder_id' => 'folder_old_123',
+        ], '127.0.0.1');
+
+        $targetId = $created->getId();
+        self::assertNotNull($targetId);
+
+        // Update mit leeren Secret-Feldern und versuchtem Provider-Wechsel
+        $updated = $service->saveTarget($this->admin, $targetId, [
+            'name' => 'Google Drive Neu',
+            'provider' => 's3',
+            'is_enabled' => '0',
+            'retention_count' => '21',
+            'client_id' => 'gd-client-2',
+            'client_secret' => '',
+            'refresh_token' => '',
+            'folder_id' => 'folder_new_456',
+        ], '127.0.0.1');
+
+        self::assertSame($targetId, $updated->getId());
+        self::assertSame('Google Drive Neu', $updated->getName());
+        self::assertSame(CloudBackupProvider::GoogleDrive, $updated->getProvider());
+        self::assertFalse($updated->isEnabled());
+        self::assertSame(21, $updated->getRetentionCount());
+
+        $decrypted = $service->decryptTargetConfig($updated);
+        self::assertSame('gd-client-2', $decrypted['client_id']);
+        self::assertSame('initial_gd_secret_123', $decrypted['client_secret']);
+        self::assertSame('initial_gd_refresh_456', $decrypted['refresh_token']);
+        self::assertSame('folder_new_456', $decrypted['folder_id']);
+
+        // Redacted View liefert nicht-geheime Felder & Flags, aber keine Klartext-Secrets
+        $listed = $service->listTargets($this->admin, '127.0.0.1');
+        self::assertCount(1, $listed);
+        self::assertSame('gd-client-2', $listed[0]['config']['client_id']);
+        self::assertSame('folder_new_456', $listed[0]['config']['folder_id']);
+        self::assertTrue($listed[0]['config']['has_client_secret']);
+        self::assertTrue($listed[0]['config']['has_refresh_token']);
+        self::assertArrayNotHasKey('client_secret', $listed[0]['config']);
+        self::assertArrayNotHasKey('refresh_token', $listed[0]['config']);
+
+        // Gezielte Secret-Rotation
+        $rotated = $service->saveTarget($this->admin, $targetId, [
+            'name' => 'Google Drive Neu',
+            'is_enabled' => '1',
+            'retention_count' => '21',
+            'client_id' => 'gd-client-2',
+            'client_secret' => 'rotated_gd_secret_789',
+            'refresh_token' => '',
+            'folder_id' => 'folder_new_456',
+        ], '127.0.0.1');
+
+        $decryptedAfterRotation = $service->decryptTargetConfig($rotated);
+        self::assertSame('rotated_gd_secret_789', $decryptedAfterRotation['client_secret']);
+        self::assertSame('initial_gd_refresh_456', $decryptedAfterRotation['refresh_token']);
+    }
+
     private function createConfig(string $masterKeyHex): BootstrapConfig
     {
         return BootstrapConfig::fromArray([

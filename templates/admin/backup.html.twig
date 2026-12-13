@@ -372,11 +372,150 @@
                                                     {{ csrf_input(csrf_token) }}
                                                     <button type="submit" class="btn btn--secondary btn--sm">Testen</button>
                                                 </form>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn--secondary btn--sm"
+                                                    data-cloud-target-edit-toggle="{{ target.id }}"
+                                                    aria-expanded="false"
+                                                    aria-controls="cloud-target-edit-row-{{ target.id }}"
+                                                >Bearbeiten</button>
                                                 <form method="post" action="/admin/backup/cloud/targets/{{ target.id }}/delete" data-confirm="Cloud-Backup-Ziel wirklich löschen?">
                                                     {{ csrf_input(csrf_token) }}
                                                     <button type="submit" class="btn btn--danger btn--sm">Löschen</button>
                                                 </form>
                                             </div>
+                                        </td>
+                                    </tr>
+                                    <tr
+                                        id="cloud-target-edit-row-{{ target.id }}"
+                                        class="cloud-target-edit-row is-hidden"
+                                        data-cloud-target-edit-row="{{ target.id }}"
+                                        hidden
+                                    >
+                                        <td colspan="6">
+                                            <form method="post" action="/admin/backup/cloud/targets/{{ target.id }}" class="form-stack">
+                                                {{ csrf_input(csrf_token) }}
+                                                <div class="cluster">
+                                                    <strong>Ziel bearbeiten: {{ target.name }}</strong>
+                                                    <span class="badge badge--neutral">{{ target.provider_label }}</span>
+                                                </div>
+
+                                                <div class="form-grid form-grid--2">
+                                                    <div class="form-group">
+                                                        <label class="form-label" for="edit-cloud-name-{{ target.id }}">Zielname</label>
+                                                        <input id="edit-cloud-name-{{ target.id }}" name="name" type="text" class="form-input" maxlength="100" value="{{ target.name }}" required>
+                                                    </div>
+
+                                                    <div class="form-group">
+                                                        <label class="form-label" for="edit-cloud-retention-{{ target.id }}">Aufbewahrung (Anzahl Backups)</label>
+                                                        <input id="edit-cloud-retention-{{ target.id }}" name="retention_count" type="number" class="form-input" min="1" max="365" value="{{ target.retention_count }}" required>
+                                                    </div>
+
+                                                    <div class="form-group">
+                                                        <label class="checkbox-field" for="edit-cloud-enabled-{{ target.id }}">
+                                                            <input id="edit-cloud-enabled-{{ target.id }}" name="is_enabled" type="checkbox" value="1" {% if target.is_enabled %}checked{% endif %}>
+                                                            <span>Ziel aktivieren</span>
+                                                        </label>
+                                                    </div>
+                                                </div>
+
+                                                {% if target.provider == 'google_drive' %}
+                                                    <div class="stack stack--sm">
+                                                        <div class="form-grid form-grid--2">
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-gd-client-id-{{ target.id }}">Google OAuth2 Client-ID</label>
+                                                                <input id="edit-gd-client-id-{{ target.id }}" name="client_id" type="text" class="form-input" value="{{ target.config.client_id|default('') }}" required>
+                                                            </div>
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-gd-client-secret-{{ target.id }}">Google OAuth2 Client-Secret</label>
+                                                                <input id="edit-gd-client-secret-{{ target.id }}" name="client_secret" type="password" class="form-input" autocomplete="off" placeholder="{% if target.config.has_client_secret %}Hinterlegt – leer lassen zum Beibehalten{% else %}Client-Secret eingeben{% endif %}">
+                                                            </div>
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-gd-folder-id-{{ target.id }}">Zielordner-ID (optional)</label>
+                                                                <input id="edit-gd-folder-id-{{ target.id }}" name="folder_id" type="text" class="form-input" value="{{ target.config.folder_id|default('') }}" placeholder="Leer = Drive-Stammordner">
+                                                            </div>
+                                                        </div>
+                                                        <details class="stack stack--sm">
+                                                            <summary class="text-muted">Erweitert: Refresh-Token manuell überschreiben (optional)</summary>
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-gd-refresh-token-{{ target.id }}">Refresh-Token</label>
+                                                                <input id="edit-gd-refresh-token-{{ target.id }}" name="refresh_token" type="password" class="form-input" autocomplete="off" placeholder="{% if target.config.has_refresh_token %}Hinterlegt – leer lassen zum Beibehalten{% else %}Wird über „Verbinden“ automatisch gesetzt{% endif %}">
+                                                            </div>
+                                                        </details>
+                                                    </div>
+                                                {% elseif target.provider == 's3' %}
+                                                    <div class="form-grid form-grid--2">
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-s3-endpoint-{{ target.id }}">S3 HTTPS-Endpoint</label>
+                                                            <input id="edit-s3-endpoint-{{ target.id }}" name="endpoint" type="url" class="form-input" value="{{ target.config.endpoint|default('') }}" required>
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-s3-region-{{ target.id }}">Region</label>
+                                                            <input id="edit-s3-region-{{ target.id }}" name="region" type="text" class="form-input" value="{{ target.config.region|default('') }}" required>
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-s3-bucket-{{ target.id }}">Bucket-Name</label>
+                                                            <input id="edit-s3-bucket-{{ target.id }}" name="bucket" type="text" class="form-input" value="{{ target.config.bucket|default('') }}" required>
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-s3-prefix-{{ target.id }}">Ordner-Präfix (optional)</label>
+                                                            <input id="edit-s3-prefix-{{ target.id }}" name="prefix" type="text" class="form-input" value="{{ target.config.prefix|default('') }}">
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-s3-access-key-{{ target.id }}">Access Key ID</label>
+                                                            <input id="edit-s3-access-key-{{ target.id }}" name="access_key_id" type="text" class="form-input" autocomplete="off" value="{{ target.config.access_key_id|default('') }}" required>
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-s3-secret-key-{{ target.id }}">Secret Access Key</label>
+                                                            <input id="edit-s3-secret-key-{{ target.id }}" name="secret_access_key" type="password" class="form-input" autocomplete="off" placeholder="{% if target.config.has_secret_access_key %}Hinterlegt – leer lassen zum Beibehalten{% else %}Secret Access Key eingeben{% endif %}">
+                                                        </div>
+                                                    </div>
+                                                {% elseif target.provider == 'webdav' %}
+                                                    <div class="form-grid form-grid--2">
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-wd-url-{{ target.id }}">WebDAV Zielordner-URL (HTTPS)</label>
+                                                            <input id="edit-wd-url-{{ target.id }}" name="url" type="url" class="form-input" value="{{ target.config.url|default('') }}" required>
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-wd-username-{{ target.id }}">Benutzername</label>
+                                                            <input id="edit-wd-username-{{ target.id }}" name="username" type="text" class="form-input" autocomplete="off" value="{{ target.config.username|default('') }}" required>
+                                                        </div>
+                                                        <div class="form-group">
+                                                            <label class="form-label" for="edit-wd-password-{{ target.id }}">Passwort / App-Passwort</label>
+                                                            <input id="edit-wd-password-{{ target.id }}" name="password" type="password" class="form-input" autocomplete="off" placeholder="{% if target.config.has_password %}Hinterlegt – leer lassen zum Beibehalten{% else %}Passwort eingeben{% endif %}">
+                                                        </div>
+                                                    </div>
+                                                {% elseif target.provider == 'dropbox' %}
+                                                    <div class="stack stack--sm">
+                                                        <div class="form-grid form-grid--2">
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-dbx-client-id-{{ target.id }}">Dropbox App-Key (Client-ID)</label>
+                                                                <input id="edit-dbx-client-id-{{ target.id }}" name="client_id" type="text" class="form-input" autocomplete="off" value="{{ target.config.client_id|default('') }}" required>
+                                                            </div>
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-dbx-client-secret-{{ target.id }}">Dropbox App-Secret</label>
+                                                                <input id="edit-dbx-client-secret-{{ target.id }}" name="client_secret" type="password" class="form-input" autocomplete="off" placeholder="{% if target.config.has_client_secret %}Hinterlegt – leer lassen zum Beibehalten{% else %}App-Secret eingeben{% endif %}">
+                                                            </div>
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-dbx-folder-path-{{ target.id }}">Zielpfad (optional)</label>
+                                                                <input id="edit-dbx-folder-path-{{ target.id }}" name="folder_path" type="text" class="form-input" value="{{ target.config.folder_path|default('') }}" placeholder="/heartbeat-backups">
+                                                            </div>
+                                                        </div>
+                                                        <details class="stack stack--sm">
+                                                            <summary class="text-muted">Erweitert: Refresh-Token manuell überschreiben (optional)</summary>
+                                                            <div class="form-group">
+                                                                <label class="form-label" for="edit-dbx-refresh-token-{{ target.id }}">Refresh-Token</label>
+                                                                <input id="edit-dbx-refresh-token-{{ target.id }}" name="refresh_token" type="password" class="form-input" autocomplete="off" placeholder="{% if target.config.has_refresh_token %}Hinterlegt – leer lassen zum Beibehalten{% else %}Wird über „Verbinden“ automatisch gesetzt{% endif %}">
+                                                            </div>
+                                                        </details>
+                                                    </div>
+                                                {% endif %}
+
+                                                <div class="form-actions">
+                                                    <button type="submit" class="btn btn--primary btn--sm">Änderungen speichern</button>
+                                                    <button type="button" class="btn btn--secondary btn--sm" data-cloud-target-edit-close="{{ target.id }}">Abbrechen</button>
+                                                </div>
+                                            </form>
                                         </td>
                                     </tr>
                                 {% endfor %}

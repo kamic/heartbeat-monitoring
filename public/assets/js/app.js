@@ -422,6 +422,52 @@
       scheduleSelect.addEventListener('change', updateScheduleFields);
       updateScheduleFields();
     }
+
+    const editToggles = document.querySelectorAll('[data-cloud-target-edit-toggle]');
+    const editRows = document.querySelectorAll('[data-cloud-target-edit-row]');
+    if (editToggles.length > 0 && editRows.length > 0) {
+      const setEditRowOpen = function setEditRowOpen(targetId, open) {
+        let activeRow = null;
+        editRows.forEach(function syncRow(row) {
+          const rowId = row.getAttribute('data-cloud-target-edit-row');
+          const shouldShow = open && rowId === targetId;
+          toggleVisibility(row, shouldShow);
+          if (shouldShow && row instanceof HTMLElement) {
+            activeRow = row;
+          }
+        });
+        editToggles.forEach(function syncToggle(btn) {
+          const btnId = btn.getAttribute('data-cloud-target-edit-toggle');
+          btn.setAttribute('aria-expanded', open && btnId === targetId ? 'true' : 'false');
+        });
+        if (activeRow instanceof HTMLElement) {
+          const firstInput = activeRow.querySelector('input[type="text"], input[type="url"], input[type="number"]');
+          if (firstInput instanceof HTMLInputElement) {
+            firstInput.focus();
+          }
+        }
+      };
+
+      editToggles.forEach(function bindToggle(btn) {
+        btn.addEventListener('click', function onToggleEdit() {
+          const targetId = btn.getAttribute('data-cloud-target-edit-toggle');
+          if (!targetId) {
+            return;
+          }
+          const isCurrentlyOpen = btn.getAttribute('aria-expanded') === 'true';
+          setEditRowOpen(targetId, !isCurrentlyOpen);
+        });
+      });
+
+      document.querySelectorAll('[data-cloud-target-edit-close]').forEach(function bindClose(btn) {
+        btn.addEventListener('click', function onCloseEdit() {
+          const targetId = btn.getAttribute('data-cloud-target-edit-close');
+          if (targetId) {
+            setEditRowOpen(targetId, false);
+          }
+        });
+      });
+    }
   }
 
   // Gespeichertes Theme sofort anwenden

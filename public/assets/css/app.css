@@ -2435,6 +2435,11 @@ svg {
   background-color: var(--bg-subtle);
 }
 
+.cloud-target-edit-row td {
+  background-color: var(--bg-subtle);
+  padding: var(--space-4);
+}
+
 .text-center {
   text-align: center;
 }

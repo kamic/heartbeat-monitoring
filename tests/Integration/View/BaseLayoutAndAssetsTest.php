@@ -319,7 +319,16 @@ final class BaseLayoutAndAssetsTest extends TestCase
         self::assertIsString($appJs);
         self::assertStringContainsString('data-cloud-provider-fields', $appJs);
         self::assertStringContainsString('data-cloud-provider-help', $appJs);
+        self::assertStringContainsString('data-cloud-target-edit-toggle', $appJs);
+        self::assertStringContainsString('data-cloud-target-edit-row', $appJs);
+        self::assertStringContainsString('data-cloud-target-edit-close', $appJs);
         self::assertStringContainsString("classList.toggle('is-hidden'", $appJs);
+
+        self::assertStringContainsString('data-cloud-target-edit-toggle="{{ target.id }}"', $backupTemplate);
+        self::assertStringContainsString('class="cloud-target-edit-row is-hidden"', $backupTemplate);
+        self::assertStringContainsString('action="/admin/backup/cloud/targets/{{ target.id }}"', $backupTemplate);
+        self::assertStringContainsString('data-cloud-target-edit-close="{{ target.id }}"', $backupTemplate);
+        self::assertStringContainsString('.cloud-target-edit-row td', $appCss);
     }
 
     /**
