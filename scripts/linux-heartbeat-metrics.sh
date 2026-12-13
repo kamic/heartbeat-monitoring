@@ -40,7 +40,7 @@ fi
 
 # Optional: zusätzliche Mountpoints (leerzeichengetrennt), z. B. "/var /home /mnt/backup"
 EXTRA_MOUNTS="${EXTRA_MOUNTS:-}"
-CURL_TIMEOUT="${CURL_TIMEOUT:-15}"
+CURL_TIMEOUT="${CURL_TIMEOUT:-20}"
 
 now_ms() {
   local ms
@@ -204,13 +204,52 @@ MESSAGE="$(json_escape "${HOSTNAME_SHORT}: CPU ${CPU_PCT}%, RAM ${MEM_PCT}%, Dis
 METRICS_JSON="$(IFS=,; printf '%s' "${METRICS_PARTS[*]}")"
 PAYLOAD="{\"status\":\"up\",\"message\":\"${MESSAGE}\",\"duration_ms\":${DURATION_MS},\"exit_code\":0,\"run_id\":\"${RUN_ID}\",\"metrics\":{${METRICS_JSON}}}"
 
-curl -fsS --proto '=https' --tlsv1.2 \
-  --connect-timeout 5 --max-time "${CURL_TIMEOUT}" \
-  --retry 2 --retry-delay 2 \
-  -X POST "${HEARTBEAT_URL}" \
-  -H "Content-Type: application/json" \
-  -H "Accept: application/json" \
-  -K - \
-  --data-binary "${PAYLOAD}" >/dev/null <<EOF
+# Robuster Versand mit gezielten Retries für transiente Transportfehler
+# (u. a. curl 52 Empty reply, 28 SSL/Connect timeout) und HTTP 429/5xx.
+send_heartbeat() {
+  local attempt=1 max_attempts=3 delay=3 rc=0 http_code="" err_msg="" retryable=0
+  while (( attempt <= max_attempts )); do
+    rc=0
+    http_code=""
+    err_msg="$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 \
+      --connect-timeout 10 --max-time "${CURL_TIMEOUT}" \
+      -o /dev/null -w '%{http_code}' \
+      -X POST "${HEARTBEAT_URL}" \
+      -H "Content-Type: application/json" \
+      -H "Accept: application/json" \
+      -K - \
+      --data-binary "${PAYLOAD}" 2>&1 <<EOF
 header = "Authorization: Bearer ${HEARTBEAT_TOKEN}"
 EOF
+    )" || rc=$?
+
+    if (( rc == 0 )); then
+      return 0
+    fi
+
+    if [[ "${err_msg}" =~ ([0-9]{3})$ ]]; then
+      http_code="${BASH_REMATCH[1]}"
+    fi
+
+    retryable=0
+    case "${rc}" in
+      6|7|28|35|52|56) retryable=1 ;;
+      22)
+        if [[ "${http_code}" == "429" || "${http_code}" =~ ^5[0-9]{2}$ ]]; then
+          retryable=1
+        fi
+        ;;
+    esac
+
+    if (( retryable == 0 || attempt == max_attempts )); then
+      printf '%s\n' "${err_msg}" >&2
+      return "${rc}"
+    fi
+
+    sleep "${delay}"
+    delay=$(( delay * 2 ))
+    attempt=$(( attempt + 1 ))
+  done
+}
+
+send_heartbeat

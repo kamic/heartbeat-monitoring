@@ -30,7 +30,7 @@
         <li>Füge unter <strong>Header</strong> einen neuen Header hinzu:
             Schlüssel <code>Authorization</code>, Wert <code>Bearer &lt;CRON_BEARER_TOKEN&gt;</code>
             (den 256-Bit-Token erhältst du einmalig beim Erst-Setup bzw. bei einer Token-Rotation).</li>
-        <li>Stelle den Timeout auf <strong>30 Sekunden</strong> (Standard) und aktiviere E-Mail-Benachrichtigungen bei fehlgeschlagenen Ausführungen.</li>
+        <li>Stelle den Timeout auf <strong>30 Sekunden</strong> (Standard) und aktiviere E-Mail-Benachrichtigungen bei fehlgeschlagenen Ausführungen – empfohlen ab <strong>3 aufeinanderfolgenden Fehlschlägen</strong> (fängt kurze tägliche Shared-Hosting-Reloads ab).</li>
         <li>Speichere den Job und führe einmalig <strong>Jetzt testen</strong> aus – erwartetes Ergebnis ist <code>HTTP 200 OK</code>.</li>
     </ol>
 
@@ -68,6 +68,11 @@
                     <td>Timeout</td>
                     <td>30 Sekunden</td>
                     <td>Internes Zeitbudget begrenzt jeden Durchlauf auf sicher &lt; 15 Sekunden; Antwortgröße ist stets &lt; 1 KB JSON.</td>
+                </tr>
+                <tr>
+                    <td>Benachrichtigung</td>
+                    <td>Nach 3 Fehlschlägen in Folge</td>
+                    <td>Verhindert Fehlalarme durch kurzzeitige Shared-Hosting-Reloads (z. B. nächtliche Wartungsfenster); echte Ausfälle werden nach wenigen Minuten gemeldet.</td>
                 </tr>
             </tbody>
         </table>

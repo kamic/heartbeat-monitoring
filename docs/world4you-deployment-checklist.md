@@ -156,8 +156,8 @@ Die Anwendung trennt Browser-UI/Admin strikt von den maschinellen Heartbeat-/Cro
   - **Ausführungsplan:** alle **1 Minute** (oder alle 2–5 Minuten, je nach gewünschter Reaktionszeit)
   - **Request-Methode:** `POST`
   - **Erweitert → Header:** `Authorization` = `Bearer <CRON_BEARER_TOKEN>`
-  - **Timeout:** `15 Sekunden`
-  - **Benachrichtigung bei Fehlschlag:** Aktivieren (zusätzliche Sicherheitsebene neben dem Outbound-Watchdog!)
+  - **Timeout:** `30 Sekunden` *(internes Zeitbudget begrenzt jeden Durchlauf auf < 15 s; 30 s fangen kurzzeitige Shared-Hosting-Verzögerungen ab)*
+  - **Benachrichtigung bei Fehlschlag:** Aktivieren – empfohlen nach **3 aufeinanderfolgenden Fehlschlägen** (verhindert Fehlalarme bei täglichen World4You-Webserver-Reloads, z. B. ca. 02:15 MEZ; echte Ausfälle werden nach ~3–6 Min gemeldet)
 - [ ] **Ersten Lauf verifizieren:**
   - `cron-job.org` meldet **HTTP `200 OK`** und eine Antwortgröße **< 1 KB** (JSON mit `"ok": true`).
   - Im Dashboard (`/`) wechselt der **Cron-Status-Indikator** auf **Aktiv (Grün)**.

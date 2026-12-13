@@ -181,6 +181,7 @@ final class HelpPagesTest extends TestCase
         self::assertStringContainsString('Authorization: Bearer', $cronHtml);
         self::assertStringContainsString('cron_locks', $cronHtml);
         self::assertStringContainsString('426 Upgrade Required', $cronHtml);
+        self::assertStringContainsString('Nach 3 Fehlschlägen in Folge', $cronHtml);
 
         // 3. Admin: Thema 2 – Migration von healthchecks.io & Uptime Kuma
         $migrationHtml = $this->assertSectionOk($app, HelpDocumentationService::SECTION_MIGRATION, $adminSession->rawSessionToken, $forbiddenSecrets);
@@ -203,6 +204,9 @@ final class HelpPagesTest extends TestCase
         self::assertStringContainsString('FixedRandomDelay=true', $apiHtml);
         self::assertStringContainsString('shuf -i 0-45 -n 1', $apiHtml);
         self::assertStringContainsString('disk_root_percent', $apiHtml);
+        self::assertStringContainsString('--http1.1', $apiHtml);
+        self::assertStringContainsString('send_heartbeat()', $apiHtml);
+        self::assertStringContainsString('6|7|28|35|52|56', $apiHtml);
         self::assertStringContainsString('Invoke-RestMethod', $apiHtml);
         self::assertStringContainsString('urllib.request', $apiHtml);
         self::assertStringContainsString('rest_command:', $apiHtml);

@@ -437,7 +437,7 @@ PAYLOAD=\$(cat <<EOF
 EOF
 )
 
-curl -fsS -m 10 --retry 3 -X POST "\${HEARTBEAT_URL}" \
+curl -fsS --proto '=https' --tlsv1.2 --http1.1 --connect-timeout 10 -m 20 --retry 3 --retry-delay 3 --retry-all-errors -X POST "\${HEARTBEAT_URL}" \
   -H "Authorization: Bearer \${HEARTBEAT_TOKEN}" \
   -H "Content-Type: application/json" \
   -d "\${PAYLOAD}" >/dev/null
@@ -461,7 +461,7 @@ fi
 : "\${HEARTBEAT_URL:={$apiUrl}}"
 : "\${HEARTBEAT_TOKEN:?HEARTBEAT_TOKEN muss gesetzt sein}"
 EXTRA_MOUNTS="\${EXTRA_MOUNTS:-}"
-CURL_TIMEOUT="\${CURL_TIMEOUT:-15}"
+CURL_TIMEOUT="\${CURL_TIMEOUT:-20}"
 
 now_ms() {
   local ms
@@ -547,11 +547,32 @@ MESSAGE="\$(json_escape "\${HOSTNAME_SHORT}: CPU \${CPU_PCT}%, RAM \${MEM_PCT}%,
 METRICS_JSON="\$(IFS=,; printf '%s' "\${METRICS_PARTS[*]}")"
 PAYLOAD="{\"status\":\"up\",\"message\":\"\${MESSAGE}\",\"duration_ms\":\${DURATION_MS},\"exit_code\":0,\"run_id\":\"\${RUN_ID}\",\"metrics\":{\${METRICS_JSON}}}"
 
-curl -fsS --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time "\${CURL_TIMEOUT}" --retry 2 --retry-delay 2 \\
-  -X POST "\${HEARTBEAT_URL}" -H "Content-Type: application/json" -H "Accept: application/json" -K - \\
-  --data-binary "\${PAYLOAD}" >/dev/null <<EOF
+send_heartbeat() {
+  local attempt=1 max_attempts=3 delay=3 rc=0 http_code="" err_msg="" retryable=0
+  while (( attempt <= max_attempts )); do
+    rc=0; http_code=""
+    err_msg="\$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 --connect-timeout 10 --max-time "\${CURL_TIMEOUT}" \\
+      -o /dev/null -w '%{http_code}' -X POST "\${HEARTBEAT_URL}" \\
+      -H "Content-Type: application/json" -H "Accept: application/json" -K - \\
+      --data-binary "\${PAYLOAD}" 2>&1 <<EOF
 header = "Authorization: Bearer \${HEARTBEAT_TOKEN}"
 EOF
+    )" || rc=\$?
+    (( rc == 0 )) && return 0
+    [[ "\${err_msg}" =~ ([0-9]{3})\$ ]] && http_code="\${BASH_REMATCH[1]}"
+    retryable=0
+    case "\${rc}" in
+      6|7|28|35|52|56) retryable=1 ;;
+      22) [[ "\${http_code}" == "429" || "\${http_code}" =~ ^5[0-9]{2}\$ ]] && retryable=1 ;;
+    esac
+    if (( retryable == 0 || attempt == max_attempts )); then
+      printf '%s\n' "\${err_msg}" >&2
+      return "\${rc}"
+    fi
+    sleep "\${delay}"; delay=\$(( delay * 2 )); attempt=\$(( attempt + 1 ))
+  done
+}
+send_heartbeat
 BASH;
 
         $powershellScript = <<<POWERSHELL
