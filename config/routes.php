@@ -22,6 +22,7 @@ use App\Http\Controller\PasskeyController;
 use App\Http\Controller\ScheduleController;
 use App\Http\Controller\SetupController;
 use App\Http\Middleware\CsrfMiddleware;
+use App\Http\Middleware\JsonBodyParsingMiddleware;
 use App\Http\Middleware\RequireAdminMiddleware;
 use App\Http\Middleware\RequireAuthMiddleware;
 use App\Http\Middleware\RequireRecentAuthMiddleware;
@@ -223,6 +224,7 @@ return static function (App $app): void {
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })
+        ->add(JsonBodyParsingMiddleware::class)
         ->add(CsrfMiddleware::class)
         ->add(SessionMiddleware::class);
 };

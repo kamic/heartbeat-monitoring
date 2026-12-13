@@ -88,6 +88,7 @@ use App\Http\HostPolicy;
 use App\Http\Middleware\CsrfMiddleware;
 use App\Http\Middleware\ErrorHandlerMiddleware;
 use App\Http\Middleware\HostIsolationMiddleware;
+use App\Http\Middleware\JsonBodyParsingMiddleware;
 use App\Http\Middleware\RequireAdminMiddleware;
 use App\Http\Middleware\RequireAuthMiddleware;
 use App\Http\Middleware\RequireRecentAuthMiddleware;
@@ -199,6 +200,10 @@ final class ContainerFactory
                 ResponseFactoryInterface $responseFactory,
                 AuditLogger $auditLogger,
             ): CsrfMiddleware => new CsrfMiddleware($cfg, $hostPolicy, $responseFactory, $auditLogger),
+
+            JsonBodyParsingMiddleware::class => static fn (
+                ResponseFactoryInterface $responseFactory,
+            ): JsonBodyParsingMiddleware => new JsonBodyParsingMiddleware($responseFactory),
 
             AuthorizationService::class => static fn (
                 AuditLogger $auditLogger,

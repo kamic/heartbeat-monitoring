@@ -20,6 +20,7 @@ use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
+use Slim\Psr7\Factory\StreamFactory;
 
 /**
  * HTTP-Integrationstests für Standort- & Geräte-Formulare, Live-Auto-Slug, Cron-Übersetzer & CSRF (T6.4).
@@ -281,6 +282,55 @@ final class LocationAndDeviceFormsTest extends TestCase
         $slugSelfJson = json_decode((string) $slugSelfRes->getBody(), true);
         self::assertIsArray($slugSelfJson);
         self::assertFalse($slugSelfJson['is_duplicate'] ?? true);
+
+        // Regression B-009: Echter Browser-JSON-Request (`Content-Type: application/json`, ohne `withParsedBody()`)
+        $streamFactory = new StreamFactory();
+        $slugRawJsonPayload = json_encode(
+            ['location_id' => $existingLocId, 'name' => 'Neuer Backup Server'],
+            JSON_THROW_ON_ERROR,
+        );
+        $slugRawJsonRes = $app->handle(
+            $factory->createServerRequest('POST', 'https://ops.example.test/devices/suggest-slug', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Accept', 'application/json')
+                ->withHeader('Content-Type', 'application/json; charset=UTF-8')
+                ->withHeader('X-CSRF-Token', $adminCsrf)
+                ->withHeader('Origin', 'https://ops.example.test')
+                ->withHeader('Sec-Fetch-Site', 'same-origin')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken])
+                ->withBody($streamFactory->createStream($slugRawJsonPayload)),
+        );
+        self::assertSame(200, $slugRawJsonRes->getStatusCode());
+        /** @var mixed $slugRawJson */
+        $slugRawJson = json_decode((string) $slugRawJsonRes->getBody(), true);
+        self::assertIsArray($slugRawJson);
+        self::assertSame('neuer-backup-server', $slugRawJson['base_slug'] ?? null);
+        self::assertSame('neuer-backup-server', $slugRawJson['suggested_slug'] ?? null);
+        self::assertFalse($slugRawJson['is_duplicate'] ?? true);
+
+        // Regression B-009: Auch `/schedule/preview` muss echte Raw-JSON-Requests ohne `withParsedBody()` verarbeiten
+        $cronRawJsonPayload = json_encode(
+            ['expression' => '30 8 * * 1-5', 'timezone' => 'Europe/Vienna', 'count' => 3],
+            JSON_THROW_ON_ERROR,
+        );
+        $cronRawJsonRes = $app->handle(
+            $factory->createServerRequest('POST', 'https://ops.example.test/schedule/preview', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+                ->withHeader('Host', 'ops.example.test')
+                ->withHeader('Accept', 'application/json')
+                ->withHeader('Content-Type', 'application/json; charset=UTF-8')
+                ->withHeader('X-CSRF-Token', $adminCsrf)
+                ->withHeader('Origin', 'https://ops.example.test')
+                ->withHeader('Sec-Fetch-Site', 'same-origin')
+                ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken])
+                ->withBody($streamFactory->createStream($cronRawJsonPayload)),
+        );
+        self::assertSame(200, $cronRawJsonRes->getStatusCode());
+        /** @var mixed $cronRawJson */
+        $cronRawJson = json_decode((string) $cronRawJsonRes->getBody(), true);
+        self::assertIsArray($cronRawJson);
+        self::assertSame('30 8 * * 1-5', $cronRawJson['expression'] ?? null);
+        self::assertIsArray($cronRawJson['upcoming_runs'] ?? null);
+        self::assertCount(3, $cronRawJson['upcoming_runs']);
 
         // 7. Live-Cron-Übersetzer (`POST /schedule/preview`) mit & ohne CSRF sowie Fehlerfall
         $cronNoCsrfRes = $app->handle(
