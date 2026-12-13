@@ -5,9 +5,12 @@ declare(strict_types=1);
 namespace App\Adapter\Notification;
 
 use App\Application\Service\SettingsService;
+use App\Application\Service\System\SystemTimestampFormatter;
 use App\Domain\Enum\NotificationChannelType;
+use App\Infrastructure\Mail\RenderedEmail;
 use App\Infrastructure\Mail\SmtpConfig;
 use App\Infrastructure\Mail\SmtpMailerFactoryInterface;
+use App\Infrastructure\Mail\SystemMailRenderer;
 use InvalidArgumentException;
 use Symfony\Component\Mailer\Mailer;
 use Symfony\Component\Mime\Address;
@@ -29,6 +32,8 @@ final readonly class EmailNotificationAdapter implements NotificationChannelInte
     public function __construct(
         private SettingsService $settingsService,
         private SmtpMailerFactoryInterface $mailerFactory,
+        private ?SystemMailRenderer $mailRenderer = null,
+        private ?SystemTimestampFormatter $timestampFormatter = null,
     ) {
     }
 
@@ -101,12 +106,71 @@ final readonly class EmailNotificationAdapter implements NotificationChannelInte
         $subject = $this->sanitizeHeaderText($prefix . $message->title);
         $toEmail = is_string($validated['to']) ? $validated['to'] : '';
 
-        $body = $message->body;
-        if ($message->deviceUrl !== null && trim($message->deviceUrl) !== '') {
-            $body .= "\n\nDetails: " . trim($message->deviceUrl);
+        $appName = $this->settingsService->get(SettingsService::KEY_APP_NAME, 'Heartbeat Monitoring') ?? 'Heartbeat Monitoring';
+        $timestampFormatter = $this->timestampFormatter ?? new SystemTimestampFormatter($this->settingsService);
+        $mailRenderer = $this->mailRenderer ?? SystemMailRenderer::createDefault();
+
+        $rendered = $mailRenderer->renderNotification(
+            message: $message,
+            appName: $appName,
+            timestamp: $timestampFormatter->format($message->occurredAt),
+        );
+
+        $this->sendHtmlEmail($toEmail, $subject, $rendered);
+    }
+
+    /**
+     * Sendet eine `multipart/alternative`-E-Mail (HTML + UTF-8-Klartext + Inline-CID-Icons)
+     * über den konfigurierten TLS-SMTP-Server (E-010).
+     *
+     * @throws NotificationDeliveryException
+     */
+    public function sendHtmlEmail(
+        string $toEmail,
+        string $subject,
+        RenderedEmail $rendered,
+        ?SmtpConfig $overrideConfig = null,
+    ): void {
+        if (preg_match('/[\r\n\x00]/', $toEmail) === 1) {
+            throw new NotificationDeliveryException('Empfängeradresse enthält unzulässige Steuerzeichen.');
+        }
+        $cleanTo = strtolower(trim($toEmail));
+        if ($cleanTo === '' || strlen($cleanTo) > 254 || filter_var($cleanTo, FILTER_VALIDATE_EMAIL) === false) {
+            throw new NotificationDeliveryException('Ungültige Empfänger-E-Mail-Adresse.');
         }
 
-        $this->sendPlainEmail($toEmail, $subject, $body);
+        $smtpConfig = $overrideConfig ?? $this->loadSmtpConfigFromSettings();
+        $safeSubject = $this->sanitizeHeaderText($subject);
+        if ($safeSubject === '') {
+            $safeSubject = 'Heartbeat Monitoring';
+        }
+        $safeTextBody = str_replace("\0", '', $rendered->textBody);
+        $safeHtmlBody = str_replace("\0", '', $rendered->htmlBody);
+
+        $email = (new Email())
+            ->from(new Address($smtpConfig->fromEmail, $smtpConfig->fromName))
+            ->to(new Address($cleanTo))
+            ->subject($safeSubject)
+            ->text($safeTextBody, 'utf-8')
+            ->html($safeHtmlBody, 'utf-8');
+
+        foreach ($rendered->embeddedImages as $cidName => $filePath) {
+            if (is_file($filePath) && is_readable($filePath)) {
+                $email->embedFromPath($filePath, $cidName, 'image/png');
+            }
+        }
+
+        try {
+            $transport = $this->mailerFactory->createTransport($smtpConfig);
+            $mailer = new Mailer($transport);
+            $mailer->send($email);
+        } catch (Throwable $exception) {
+            // Niemals SMTP-Passwörter oder interne Stacktraces nach außen leaken (ASVS V16.2.5)
+            throw new NotificationDeliveryException(
+                'E-Mail-Versand über SMTP fehlgeschlagen.',
+                $exception,
+            );
+        }
     }
 
     /**

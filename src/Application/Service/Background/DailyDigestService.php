@@ -8,12 +8,15 @@ use App\Adapter\Notification\EmailNotificationAdapter;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Device\DeviceService;
 use App\Application\Service\SettingsService;
+use App\Application\Service\System\SystemTimestampFormatter;
 use App\Domain\Entity\Device;
 use App\Domain\Entity\User;
 use App\Domain\Enum\AuditSeverity;
 use App\Domain\Enum\DeviceStatus;
 use App\Domain\Enum\UserRole;
 use App\Infrastructure\Logging\AuditLogger;
+use App\Infrastructure\Mail\DailyDigestMailData;
+use App\Infrastructure\Mail\SystemMailRenderer;
 use DateTimeImmutable;
 use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
@@ -43,6 +46,8 @@ final readonly class DailyDigestService
         private AuditLogger $auditLogger,
         private LoggerInterface $logger,
         private ?DigestUpdateSectionProviderInterface $updateSectionProvider = null,
+        private ?SystemMailRenderer $mailRenderer = null,
+        private ?SystemTimestampFormatter $timestampFormatter = null,
     ) {
     }
 
@@ -148,16 +153,18 @@ final readonly class DailyDigestService
             // Admin-exklusiver Update-Abschnitt (ASVS V13.4.5)
             $updateSectionForUser = $user->getRole() === UserRole::Admin ? $adminUpdateSection : null;
 
-            $body = $this->buildReportBody(
+            $mailData = $this->buildReportData(
                 appName: $appName,
-                localNow: $localNow,
+                digestTz: $digestTz,
                 utcNow: $utcNow,
                 devices: $visibleDevices,
                 adminUpdateSection: $updateSectionForUser,
             );
+            $mailRenderer = $this->mailRenderer ?? SystemMailRenderer::createDefault();
+            $rendered = $mailRenderer->renderDailyDigest($mailData);
 
             try {
-                $this->emailAdapter->sendPlainEmail($user->getEmail(), $subject, $body);
+                $this->emailAdapter->sendHtmlEmail($user->getEmail(), $subject, $rendered);
                 $sentCount++;
                 if ($user->getRole() === UserRole::Admin) {
                     $adminDelivered = true;
@@ -213,13 +220,13 @@ final readonly class DailyDigestService
     /**
      * @param list<Device> $devices
      */
-    private function buildReportBody(
+    private function buildReportData(
         string $appName,
-        DateTimeImmutable $localNow,
+        DateTimeZone $digestTz,
         DateTimeImmutable $utcNow,
         array $devices,
         ?string $adminUpdateSection,
-    ): string {
+    ): DailyDigestMailData {
         $counts = [
             'up' => 0,
             'warning' => 0,
@@ -268,67 +275,54 @@ final readonly class DailyDigestService
             }
         }
 
-        $lines = [
-            sprintf('%s – Täglicher Statusbericht (%s, %s)', $appName, $localNow->format('d.m.Y H:i'), $localNow->getTimezone()->getName()),
-            str_repeat('=', 60),
-            '',
-            sprintf(
-                'Gesamtübersicht (%d Geräte): %d OK | %d Warnung | %d Ausfall | %d Pausiert | %d Neu',
-                count($devices),
-                $counts['up'],
-                $counts['warning'],
-                $counts['down'],
-                $counts['paused'],
-                $counts['new'],
-            ),
-        ];
+        $timestampFormatter = $this->timestampFormatter ?? new SystemTimestampFormatter($this->settingsService);
+        $formattedTimestamp = $timestampFormatter->format($utcNow, $digestTz, 'd.m.Y H:i');
 
-        if ($problemDevices !== []) {
-            $lines[] = '';
-            $lines[] = 'Aktuelle Störungen & Warnungen:';
-            foreach ($problemDevices as $device) {
-                $placementSuffix = $device->getPlacement() !== null && trim($device->getPlacement()) !== ''
-                    ? sprintf(' (%s)', $device->getPlacement())
-                    : '';
-                $lastPing = $device->getLastPingAt() !== null
-                    ? $device->getLastPingAt()->setTimezone($localNow->getTimezone())->format('d.m.Y H:i')
-                    : 'noch nie';
-                $lines[] = sprintf(
-                    '  - [%s] %s / %s%s (letzter Ping: %s)',
-                    strtoupper($device->getStatus()->value),
-                    $device->getLocation()->getName(),
-                    $device->getName(),
-                    $placementSuffix,
-                    $lastPing,
-                );
+        $problemRows = [];
+        foreach ($problemDevices as $device) {
+            $lastPingAt = $device->getLastPingAt();
+            if ($lastPingAt !== null) {
+                $lastPingFormatted = $timestampFormatter->format($lastPingAt, $digestTz, 'd.m.Y H:i');
+                $lastPingLocal = $lastPingFormatted->localFormatted;
+                $lastPingUtc = $lastPingFormatted->isUtc ? null : $lastPingFormatted->utcShort;
+            } else {
+                $lastPingLocal = 'noch nie';
+                $lastPingUtc = null;
             }
-        } else {
-            $lines[] = '';
-            $lines[] = 'Keine aktiven Störungen oder Warnungen.';
+
+            $statusVal = $device->getStatus()->value;
+            $problemRows[] = [
+                'status' => $statusVal,
+                'status_label' => strtoupper($statusVal),
+                'location_name' => $device->getLocation()->getName(),
+                'device_name' => $device->getName(),
+                'placement' => $device->getPlacement(),
+                'last_ping_local' => $lastPingLocal,
+                'last_ping_utc' => $lastPingUtc,
+            ];
         }
 
-        if ($byLocation !== []) {
-            $lines[] = '';
-            $lines[] = 'Standorte:';
-            foreach ($byLocation as $locName => $locCounts) {
-                $lines[] = sprintf(
-                    '  - %s: %d OK, %d Warnung, %d Ausfall, %d Pausiert',
-                    $locName,
-                    $locCounts['up'],
-                    $locCounts['warning'],
-                    $locCounts['down'],
-                    $locCounts['paused'],
-                );
-            }
+        $locationRows = [];
+        foreach ($byLocation as $locName => $locCounts) {
+            $locationRows[] = [
+                'name' => $locName,
+                'up' => $locCounts['up'],
+                'warning' => $locCounts['warning'],
+                'down' => $locCounts['down'],
+                'paused' => $locCounts['paused'],
+                'new' => $locCounts['new'],
+            ];
         }
 
-        if ($adminUpdateSection !== null && trim($adminUpdateSection) !== '') {
-            $lines[] = '';
-            $lines[] = 'System- & Komponenten-Updates (Admin):';
-            $lines[] = trim($adminUpdateSection);
-        }
-
-        return implode("\n", $lines) . "\n";
+        return new DailyDigestMailData(
+            appName: $appName,
+            timestamp: $formattedTimestamp,
+            totalDevices: count($devices),
+            counts: $counts,
+            problemDevices: $problemRows,
+            locations: $locationRows,
+            adminUpdateSection: $adminUpdateSection,
+        );
     }
 
     private function resolveSendTime(): string

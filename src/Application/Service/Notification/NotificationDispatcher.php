@@ -10,6 +10,7 @@ use App\Adapter\Notification\NotificationMessage;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Heartbeat\HeartbeatStatusTransitionEvent;
 use App\Application\Service\Heartbeat\HeartbeatTransitionListenerInterface;
+use App\Application\Service\System\SystemTimestampFormatter;
 use App\Domain\Entity\Device;
 use App\Domain\Entity\NotificationChannel;
 use App\Domain\Entity\NotificationLog;
@@ -52,6 +53,7 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
         private AuthorizationService $authorizationService,
         private AuditLogger $auditLogger,
         private LoggerInterface $logger,
+        private ?SystemTimestampFormatter $timestampFormatter = null,
     ) {
     }
 
@@ -167,10 +169,10 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
             eventType: NotificationEventType::Test,
             title: '[TEST] Heartbeat Monitoring – Testbenachrichtigung',
             body: sprintf(
-                "Dies ist eine Testbenachrichtigung für den Kanal \"%s\" (%s).\nZeitpunkt (UTC): %s",
+                "Dies ist eine Testbenachrichtigung für den Kanal \"%s\" (%s).\nZeitpunkt: %s",
                 $channel->getLabel(),
                 $channel->getType()->value,
-                $utcNow->format('Y-m-d H:i:s') . ' UTC',
+                $this->formatTimestampForText($utcNow),
             ),
             device: null,
             context: ['channel_label' => $channel->getLabel(), 'channel_type' => $channel->getType()->value],
@@ -422,6 +424,8 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
             deviceUrl: $originalMessage->deviceUrl,
             context: array_merge($originalMessage->context, [
                 'fallback_for_channel' => $failedChannel->getLabel(),
+                'fallback_from_channel_label' => $failedChannel->getLabel(),
+                'fallback_from_channel_type' => $failedChannel->getType()->value,
             ]),
             occurredAt: $utcNow,
         );
@@ -561,7 +565,7 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
         if ($metricSummaries !== []) {
             $lines[] = 'Ausgelöste Metrik-Regeln: ' . implode('; ', $metricSummaries);
         }
-        $lines[] = sprintf('Zeitpunkt (UTC): %s', $utcNow->format('Y-m-d H:i:s') . ' UTC');
+        $lines[] = sprintf('Zeitpunkt: %s', $this->formatTimestampForText($utcNow));
 
         return new NotificationMessage(
             eventType: $eventType,
@@ -576,9 +580,19 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
                 'placement' => $device->getPlacement(),
                 'status' => $device->getStatus()->value,
                 'reason' => $reason !== '' ? $reason : null,
+                'metric_summaries' => $metricSummaries !== [] ? implode('; ', $metricSummaries) : null,
             ],
             occurredAt: $utcNow,
         );
+    }
+
+    private function formatTimestampForText(DateTimeImmutable $utcNow): string
+    {
+        if ($this->timestampFormatter instanceof SystemTimestampFormatter) {
+            return $this->timestampFormatter->format($utcNow)->toPlainText();
+        }
+
+        return $utcNow->format('d.m.Y H:i:s') . ' UTC';
     }
 
     /**

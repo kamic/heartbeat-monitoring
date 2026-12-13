@@ -211,17 +211,22 @@ final class BaseLayoutAndAssetsTest extends TestCase
                 sprintf('Inline-<script> in Template gefunden: %s', $filePath),
             );
 
-            // ASVS V3.4.3: Keine <style>-Tags und keine Inline-style="..."-Attribute
-            self::assertDoesNotMatchRegularExpression(
-                '/<style\b/i',
-                $content,
-                sprintf('Inline-<style> in Template gefunden: %s', $filePath),
-            );
-            self::assertDoesNotMatchRegularExpression(
-                '/\bstyle\s*=\s*["\']/i',
-                $content,
-                sprintf('Inline-style-Attribut in Template gefunden: %s', $filePath),
-            );
+            // ASVS V3.4.3: Keine <style>-Tags und keine Inline-style="..."-Attribute in Web-UI-Templates
+            // (HTML-E-Mail-Templates unter `templates/mail/` werden nicht über HTTP/CSP ausgeliefert und
+            // benötigen Inline-Styles + Dark-Mode-<style> für Gmail/Outlook/Apple Mail, E-010).
+            $normalizedPath = str_replace('\\', '/', $filePath);
+            if (!str_contains($normalizedPath, '/templates/mail/')) {
+                self::assertDoesNotMatchRegularExpression(
+                    '/<style\b/i',
+                    $content,
+                    sprintf('Inline-<style> in Template gefunden: %s', $filePath),
+                );
+                self::assertDoesNotMatchRegularExpression(
+                    '/\bstyle\s*=\s*["\']/i',
+                    $content,
+                    sprintf('Inline-style-Attribut in Template gefunden: %s', $filePath),
+                );
+            }
 
             // ASVS V3.4.3: Keine Inline-Event-Handler (onclick=, onload=, onerror=, onsubmit=, ...)
             self::assertDoesNotMatchRegularExpression(

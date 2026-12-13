@@ -1,0 +1,154 @@
+{% extends 'mail/layout.html.twig' %}
+
+{% block content %}
+    {# Optionaler E-Mail-Fallback-Hinweis #}
+    {% if fallback_from_label is not null %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:18px;">
+            <tr>
+                <td class="mail-fallback-banner" style="padding:12px 14px;border-radius:10px;background-color:#fef3c7;border:1px solid #fcd34d;color:#b45309;font-size:13px;line-height:1.45;">
+                    <strong>Automatischer E-Mail-Fallback:</strong> Der primäre Benachrichtigungskanal „{{ fallback_from_label }}“{% if fallback_from_type is not null %} ({{ fallback_from_type }}){% endif %} konnte nicht zugestellt werden.
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+
+    {# Titel #}
+    <h1 class="mail-text-primary" style="margin:0 0 18px 0;font-size:20px;font-weight:700;line-height:1.3;color:#0f172a;letter-spacing:-0.01em;">
+        {{ headline }}
+    </h1>
+
+    {# Geräte-Alarm: Strukturierte Metadaten-Karte #}
+    {% if is_device_message %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-subtle" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:18px;">
+            {% if location_name is not null %}
+                <tr>
+                    <td class="mail-divider mail-text-muted" width="150" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#64748b;white-space:nowrap;">
+                        <img src="cid:meta-location" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">Standort
+                    </td>
+                    <td class="mail-divider mail-text-primary" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:600;color:#0f172a;">
+                        {{ location_name }}
+                    </td>
+                </tr>
+            {% endif %}
+            {% if device_name is not null %}
+                <tr>
+                    <td class="mail-divider mail-text-muted" width="150" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#64748b;white-space:nowrap;">
+                        <img src="cid:meta-server" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">Gerät
+                    </td>
+                    <td class="mail-divider mail-text-primary" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:600;color:#0f172a;">
+                        {{ device_name }}{% if placement is not null %} <span class="mail-text-muted" style="font-weight:400;color:#64748b;">({{ placement }})</span>{% endif %}
+                    </td>
+                </tr>
+            {% endif %}
+            {% if status_label is not null %}
+                <tr>
+                    <td class="mail-divider mail-text-muted" width="150" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#64748b;white-space:nowrap;">
+                        Status
+                    </td>
+                    <td class="mail-divider mail-text-primary" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:600;color:#0f172a;">
+                        {{ status_label }}
+                    </td>
+                </tr>
+            {% endif %}
+            {% if reason is not null %}
+                <tr>
+                    <td class="mail-divider mail-text-muted" width="150" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#64748b;white-space:nowrap;">
+                        Grund
+                    </td>
+                    <td class="mail-divider mail-text-secondary" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;line-height:1.45;color:#334155;">
+                        {{ reason }}
+                    </td>
+                </tr>
+            {% endif %}
+            {% if metric_summaries|length > 0 %}
+                <tr>
+                    <td class="mail-divider mail-text-muted" width="150" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#64748b;white-space:nowrap;">
+                        Metrik-Regeln
+                    </td>
+                    <td class="mail-divider mail-text-secondary" valign="top" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;line-height:1.5;color:#334155;">
+                        {% for rule in metric_summaries %}
+                            <div style="margin-bottom:{% if not loop.last %}4px{% else %}0{% endif %};">• {{ rule }}</div>
+                        {% endfor %}
+                    </td>
+                </tr>
+            {% endif %}
+            <tr>
+                <td class="mail-text-muted" width="150" valign="top" style="padding:11px 14px;font-size:13px;font-weight:600;color:#64748b;white-space:nowrap;">
+                    <img src="cid:meta-clock" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">Zeitpunkt
+                </td>
+                <td class="mail-text-primary" valign="top" style="padding:11px 14px;font-size:14px;color:#0f172a;">
+                    <span style="font-weight:600;">{{ timestamp.localFormatted }}</span>
+                    <span class="mail-text-muted" style="font-size:12px;color:#64748b;">({{ timestamp.timezoneName }})</span>
+                    {% if not timestamp.isUtc %}
+                        <div class="mail-text-muted" style="margin-top:2px;font-size:12px;color:#64748b;">UTC: {{ timestamp.utcFormatted }}</div>
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+
+    {# Kanal-Testbenachrichtigung #}
+    {% elseif is_test %}
+        <p class="mail-text-secondary" style="margin:0 0 16px 0;font-size:14px;line-height:1.6;color:#334155;">
+            Dies ist eine Testbenachrichtigung aus <strong>{{ app_name }}</strong>. Die E-Mail-Zustellung für diesen Kanal funktioniert einwandfrei.
+        </p>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-subtle" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:18px;">
+            {% if channel_label is not null %}
+                <tr>
+                    <td class="mail-divider mail-text-muted" width="150" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:13px;font-weight:600;color:#64748b;">Kanal</td>
+                    <td class="mail-divider mail-text-primary" style="padding:11px 14px;border-bottom:1px solid #e2e8f0;font-size:14px;font-weight:600;color:#0f172a;">
+                        {{ channel_label }}{% if channel_type is not null %} <span class="mail-text-muted" style="font-weight:400;color:#64748b;">({{ channel_type }})</span>{% endif %}
+                    </td>
+                </tr>
+            {% endif %}
+            <tr>
+                <td class="mail-text-muted" width="150" valign="top" style="padding:11px 14px;font-size:13px;font-weight:600;color:#64748b;">
+                    <img src="cid:meta-clock" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">Zeitpunkt
+                </td>
+                <td class="mail-text-primary" valign="top" style="padding:11px 14px;font-size:14px;color:#0f172a;">
+                    <span style="font-weight:600;">{{ timestamp.localFormatted }}</span>
+                    <span class="mail-text-muted" style="font-size:12px;color:#64748b;">({{ timestamp.timezoneName }})</span>
+                    {% if not timestamp.isUtc %}
+                        <div class="mail-text-muted" style="margin-top:2px;font-size:12px;color:#64748b;">UTC: {{ timestamp.utcFormatted }}</div>
+                    {% endif %}
+                </td>
+            </tr>
+        </table>
+
+    {# Sicherheits-/CVE-Meldung oder allgemeine Admin-Benachrichtigung #}
+    {% else %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-subtle" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:18px;">
+            <tr>
+                <td class="mail-text-secondary" style="padding:14px 16px;font-size:14px;line-height:1.6;color:#334155;">
+                    {% for line in body_lines %}
+                        {% if line == '' %}
+                            <div style="height:8px;line-height:8px;">&nbsp;</div>
+                        {% else %}
+                            <div style="margin-bottom:4px;">{{ line }}</div>
+                        {% endif %}
+                    {% endfor %}
+                </td>
+            </tr>
+        </table>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:12px;">
+            <tr>
+                <td class="mail-text-muted" style="font-size:13px;color:#64748b;">
+                    <img src="cid:meta-clock" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">
+                    <strong class="mail-text-primary" style="color:#0f172a;">{{ timestamp.localFormatted }}</strong> ({{ timestamp.timezoneName }}){% if not timestamp.isUtc %} · <span style="font-size:12px;">UTC: {{ timestamp.utcFormatted }}</span>{% endif %}
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+
+    {# Optionaler CTA-Button (nur wenn explizit eine sichere HTTPS-deviceUrl übergeben wurde) #}
+    {% if cta_url is not null %}
+        <table role="presentation" cellspacing="0" cellpadding="0" style="margin-top:20px;">
+            <tr>
+                <td>
+                    <a href="{{ cta_url }}" class="mail-btn" style="display:inline-block;padding:11px 20px;border-radius:8px;background-color:#0f766e;color:#ffffff;font-size:14px;font-weight:600;text-decoration:none;">
+                        {{ cta_label }}
+                    </a>
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+{% endblock %}

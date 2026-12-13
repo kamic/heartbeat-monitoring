@@ -1,0 +1,152 @@
+{% extends 'mail/layout.html.twig' %}
+
+{% block content %}
+    <h1 class="mail-text-primary" style="margin:0 0 6px 0;font-size:20px;font-weight:700;line-height:1.3;color:#0f172a;letter-spacing:-0.01em;">
+        {{ headline }}
+    </h1>
+    <p class="mail-text-muted" style="margin:0 0 20px 0;font-size:13px;line-height:1.5;color:#64748b;">
+        <img src="cid:meta-clock" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:5px;">
+        Stand: <strong class="mail-text-primary" style="color:#0f172a;">{{ timestamp.localFormatted }}</strong> ({{ timestamp.timezoneName }}){% if not timestamp.isUtc %} · <span style="font-size:12px;">UTC: {{ timestamp.utcShort }}</span>{% endif %} · {{ total_devices }} Geräte gesamt
+    </p>
+
+    {# KPI-Übersicht in exakten Status-Farben aus app.css #}
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="margin-bottom:22px;">
+        <tr>
+            <td class="mail-kpi-cell" width="20%" style="padding:0 4px 0 0;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-kpi-up" style="background-color:#dcfce7;border:1px solid #86efac;border-radius:10px;text-align:center;">
+                    <tr>
+                        <td style="padding:10px 6px;">
+                            <div style="font-size:20px;font-weight:700;line-height:1.1;color:#15803d;">{{ counts.up }}</div>
+                            <div style="font-size:11px;font-weight:600;margin-top:3px;color:#15803d;">OK</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="mail-kpi-cell" width="20%" style="padding:0 4px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-kpi-warning" style="background-color:#fef3c7;border:1px solid #fcd34d;border-radius:10px;text-align:center;">
+                    <tr>
+                        <td style="padding:10px 6px;">
+                            <div style="font-size:20px;font-weight:700;line-height:1.1;color:#b45309;">{{ counts.warning }}</div>
+                            <div style="font-size:11px;font-weight:600;margin-top:3px;color:#b45309;">Warnung</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="mail-kpi-cell" width="20%" style="padding:0 4px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-kpi-down" style="background-color:#fee2e2;border:1px solid #fca5a5;border-radius:10px;text-align:center;">
+                    <tr>
+                        <td style="padding:10px 6px;">
+                            <div style="font-size:20px;font-weight:700;line-height:1.1;color:#b91c1c;">{{ counts.down }}</div>
+                            <div style="font-size:11px;font-weight:600;margin-top:3px;color:#b91c1c;">Ausfall</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="mail-kpi-cell" width="20%" style="padding:0 4px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-kpi-paused" style="background-color:#e2e8f0;border:1px solid #cbd5e1;border-radius:10px;text-align:center;">
+                    <tr>
+                        <td style="padding:10px 6px;">
+                            <div style="font-size:20px;font-weight:700;line-height:1.1;color:#475569;">{{ counts.paused }}</div>
+                            <div style="font-size:11px;font-weight:600;margin-top:3px;color:#475569;">Pausiert</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+            <td class="mail-kpi-cell" width="20%" style="padding:0 0 0 4px;">
+                <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-kpi-new" style="background-color:#ede9fe;border:1px solid #c4b5fd;border-radius:10px;text-align:center;">
+                    <tr>
+                        <td style="padding:10px 6px;">
+                            <div style="font-size:20px;font-weight:700;line-height:1.1;color:#6d28d9;">{{ counts.new }}</div>
+                            <div style="font-size:11px;font-weight:600;margin-top:3px;color:#6d28d9;">Neu</div>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+
+    {# Störungen & Warnungen #}
+    {% if problem_devices|length > 0 %}
+        <h2 class="mail-text-primary" style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:#0f172a;">
+            Aktuelle Störungen &amp; Warnungen
+        </h2>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-subtle" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:22px;">
+            {% for item in problem_devices %}
+                {% set is_down = item.status == 'down' %}
+                <tr>
+                    <td class="{% if not loop.last %}mail-divider{% endif %}" style="padding:10px 14px;{% if not loop.last %}border-bottom:1px solid #e2e8f0;{% endif %}">
+                        <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                            <tr>
+                                <td valign="top">
+                                    <span style="display:inline-block;padding:2px 8px;border-radius:9999px;font-size:11px;font-weight:700;margin-right:6px;background-color:{{ is_down ? '#fee2e2' : '#fef3c7' }};border:1px solid {{ is_down ? '#fca5a5' : '#fcd34d' }};color:{{ is_down ? '#b91c1c' : '#b45309' }};">
+                                        {{ item.status_label }}
+                                    </span>
+                                    <strong class="mail-text-primary" style="font-size:14px;color:#0f172a;">{{ item.location_name }} / {{ item.device_name }}</strong>
+                                    {% if item.placement is not null and item.placement != '' %}
+                                        <span class="mail-text-muted" style="font-size:12px;color:#64748b;">({{ item.placement }})</span>
+                                    {% endif %}
+                                    <div class="mail-text-muted" style="margin-top:3px;font-size:12px;color:#64748b;">
+                                        Letzter Ping: {{ item.last_ping_local }}{% if item.last_ping_utc is not null %} · <span style="opacity:0.85;">UTC: {{ item.last_ping_utc }}</span>{% endif %}
+                                    </div>
+                                </td>
+                            </tr>
+                        </table>
+                    </td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% else %}
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-kpi-up" style="background-color:#dcfce7;border:1px solid #86efac;border-radius:10px;margin-bottom:22px;">
+            <tr>
+                <td style="padding:12px 14px;font-size:14px;font-weight:600;color:#15803d;">
+                    Keine aktiven Störungen oder Warnungen – alle überwachten Geräte sind im Sollbereich.
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+
+    {# Standort-Übersicht #}
+    {% if locations|length > 0 %}
+        <h2 class="mail-text-primary" style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:#0f172a;">
+            <img src="cid:meta-location" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">Standorte
+        </h2>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-subtle" style="background-color:#f8fafc;border:1px solid #e2e8f0;border-radius:10px;margin-bottom:22px;">
+            <tr>
+                <th align="left" class="mail-divider mail-text-muted" style="padding:9px 12px;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#64748b;">Standort</th>
+                <th align="right" class="mail-divider mail-text-muted" style="padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#64748b;">OK</th>
+                <th align="right" class="mail-divider mail-text-muted" style="padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#64748b;">Warn.</th>
+                <th align="right" class="mail-divider mail-text-muted" style="padding:9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#64748b;">Ausfall</th>
+                <th align="right" class="mail-divider mail-text-muted" style="padding:9px 12px 9px 8px;border-bottom:1px solid #e2e8f0;font-size:12px;font-weight:600;color:#64748b;">Paus.</th>
+            </tr>
+            {% for loc in locations %}
+                <tr>
+                    <td class="{% if not loop.last %}mail-divider {% endif %}mail-text-primary" style="padding:9px 12px;{% if not loop.last %}border-bottom:1px solid #e2e8f0;{% endif %}font-size:13px;font-weight:600;color:#0f172a;">{{ loc.name }}</td>
+                    <td align="right" class="{% if not loop.last %}mail-divider{% endif %}" style="padding:9px 8px;{% if not loop.last %}border-bottom:1px solid #e2e8f0;{% endif %}font-size:13px;font-weight:600;color:#15803d;">{{ loc.up }}</td>
+                    <td align="right" class="{% if not loop.last %}mail-divider{% endif %}" style="padding:9px 8px;{% if not loop.last %}border-bottom:1px solid #e2e8f0;{% endif %}font-size:13px;font-weight:{{ loc.warning > 0 ? '700' : '400' }};color:{{ loc.warning > 0 ? '#b45309' : '#64748b' }};">{{ loc.warning }}</td>
+                    <td align="right" class="{% if not loop.last %}mail-divider{% endif %}" style="padding:9px 8px;{% if not loop.last %}border-bottom:1px solid #e2e8f0;{% endif %}font-size:13px;font-weight:{{ loc.down > 0 ? '700' : '400' }};color:{{ loc.down > 0 ? '#b91c1c' : '#64748b' }};">{{ loc.down }}</td>
+                    <td align="right" class="{% if not loop.last %}mail-divider {% endif %}mail-text-muted" style="padding:9px 12px 9px 8px;{% if not loop.last %}border-bottom:1px solid #e2e8f0;{% endif %}font-size:13px;color:#64748b;">{{ loc.paused }}</td>
+                </tr>
+            {% endfor %}
+        </table>
+    {% endif %}
+
+    {# Admin-exklusive System- & Komponenten-Updates #}
+    {% if update_lines|length > 0 %}
+        <h2 class="mail-text-primary" style="margin:0 0 10px 0;font-size:15px;font-weight:700;color:#0f172a;">
+            <img src="cid:status-shield" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:6px;">System- &amp; Komponenten-Updates (Admin)
+        </h2>
+        <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-code" style="background-color:#f1f5f9;border:1px solid #e2e8f0;border-radius:10px;">
+            <tr>
+                <td class="mail-text-secondary" style="padding:12px 14px;font-size:13px;line-height:1.55;color:#334155;">
+                    {% for line in update_lines %}
+                        {% if line == '' %}
+                            <div style="height:6px;line-height:6px;">&nbsp;</div>
+                        {% else %}
+                            <div style="margin-bottom:3px;">{{ line }}</div>
+                        {% endif %}
+                    {% endfor %}
+                </td>
+            </tr>
+        </table>
+    {% endif %}
+{% endblock %}

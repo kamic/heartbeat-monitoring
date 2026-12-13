@@ -19,6 +19,7 @@ use App\Domain\Enum\AuditSeverity;
 use App\Infrastructure\Logging\AuditLogger;
 use App\Infrastructure\Mail\ImapConnectionConfig;
 use App\Infrastructure\Mail\SmtpConfig;
+use App\Infrastructure\Mail\SystemMailRenderer;
 use DateTimeImmutable;
 use DateTimeZone;
 use InvalidArgumentException;
@@ -59,6 +60,8 @@ final readonly class AdminSettingsService
         private CronLockService $cronLockService,
         private BootstrapConfig $config,
         private AuditLogger $auditLogger,
+        private ?SystemMailRenderer $mailRenderer = null,
+        private ?SystemTimestampFormatter $timestampFormatter = null,
     ) {
     }
 
@@ -466,16 +469,19 @@ final readonly class AdminSettingsService
 
         $appName = $this->settingsService->get(SettingsService::KEY_APP_NAME, 'Heartbeat Monitoring') ?? 'Heartbeat Monitoring';
         $utcNow = new DateTimeImmutable('now', new DateTimeZone('UTC'));
+        $timestampFormatter = $this->timestampFormatter ?? new SystemTimestampFormatter($this->settingsService);
+        $mailRenderer = $this->mailRenderer ?? SystemMailRenderer::createDefault();
 
         try {
-            $this->emailAdapter->sendPlainEmail(
+            $rendered = $mailRenderer->renderSmtpTest(
+                appName: $appName,
+                timestamp: $timestampFormatter->format($utcNow),
+                recipientEmail: $actor->getEmail(),
+            );
+            $this->emailAdapter->sendHtmlEmail(
                 toEmail: $actor->getEmail(),
                 subject: sprintf('[TEST] %s – SMTP-Verbindungstest', $appName),
-                textBody: sprintf(
-                    "Der SMTP-Verbindungstest von \"%s\" war erfolgreich.\nZeitpunkt (UTC): %s",
-                    $appName,
-                    $utcNow->format('Y-m-d H:i:s') . ' UTC',
-                ),
+                rendered: $rendered,
             );
             $result = [
                 'ok' => true,

@@ -1,0 +1,190 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="X-UA-Compatible" content="IE=edge">
+    <meta name="color-scheme" content="light dark">
+    <meta name="supported-color-schemes" content="light dark">
+    <title>{{ subject }}</title>
+    <style>
+        :root {
+            color-scheme: light dark;
+            supported-color-schemes: light dark;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            -webkit-text-size-adjust: 100%;
+            -ms-text-size-adjust: 100%;
+            background-color: #f8fafc;
+            color: #0f172a;
+            font-family: system-ui, -apple-system, "Segoe UI", Roboto, Ubuntu, Cantarell, "Noto Sans", sans-serif;
+        }
+        table {
+            border-collapse: collapse;
+            mso-table-lspace: 0pt;
+            mso-table-rspace: 0pt;
+        }
+        img {
+            border: 0;
+            outline: none;
+            text-decoration: none;
+            -ms-interpolation-mode: bicubic;
+        }
+        @media only screen and (max-width: 620px) {
+            .mail-container {
+                width: 100% !important;
+            }
+            .mail-pad {
+                padding: 20px 16px !important;
+            }
+            .mail-kpi-cell {
+                display: inline-block !important;
+                width: 46% !important;
+                margin-bottom: 8px !important;
+            }
+        }
+        @media (prefers-color-scheme: dark) {
+            body,
+            .mail-canvas {
+                background-color: #0b1120 !important;
+                color: #f1f5f9 !important;
+            }
+            .mail-card {
+                background-color: #111827 !important;
+                border-color: #1f2937 !important;
+            }
+            .mail-header-divider,
+            .mail-divider {
+                border-color: #1f2937 !important;
+            }
+            .mail-subtle {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+            }
+            .mail-code {
+                background-color: #0f172a !important;
+                border-color: #334155 !important;
+                color: #cbd5e1 !important;
+            }
+            .mail-text-primary {
+                color: #f1f5f9 !important;
+            }
+            .mail-text-secondary {
+                color: #cbd5e1 !important;
+            }
+            .mail-text-muted {
+                color: #94a3b8 !important;
+            }
+            .mail-badge-status {
+                background-color: {{ badge.dark_bg }} !important;
+                border-color: {{ badge.dark_border }} !important;
+                color: {{ badge.dark_text }} !important;
+            }
+            .mail-btn {
+                background-color: #14b8a6 !important;
+                color: #042f2e !important;
+            }
+            .mail-kpi-up {
+                background-color: #102e1f !important;
+                border-color: #166534 !important;
+                color: #4ade80 !important;
+            }
+            .mail-kpi-warning {
+                background-color: #3b290d !important;
+                border-color: #78350f !important;
+                color: #fbbf24 !important;
+            }
+            .mail-kpi-down {
+                background-color: #3b1518 !important;
+                border-color: #7f1d1d !important;
+                color: #f87171 !important;
+            }
+            .mail-kpi-paused {
+                background-color: #1e293b !important;
+                border-color: #334155 !important;
+                color: #cbd5e1 !important;
+            }
+            .mail-kpi-new {
+                background-color: #271a45 !important;
+                border-color: #5b21b6 !important;
+                color: #c084fc !important;
+            }
+            .mail-fallback-banner {
+                background-color: #3b290d !important;
+                border-color: #78350f !important;
+                color: #fbbf24 !important;
+            }
+        }
+    </style>
+</head>
+<body class="mail-canvas" style="margin:0;padding:0;background-color:#f8fafc;color:#0f172a;font-family:system-ui,-apple-system,'Segoe UI',Roboto,Ubuntu,Cantarell,'Noto Sans',sans-serif;">
+    {# Unsichtbarer Preheader für Postfach-Vorschau #}
+    <div style="display:none;max-height:0;overflow:hidden;mso-hide:all;font-size:1px;line-height:1px;color:#f8fafc;">
+        {{ preheader }}&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;&nbsp;&zwnj;
+    </div>
+
+    <table role="presentation" width="100%" cellspacing="0" cellpadding="0" class="mail-canvas" style="width:100%;background-color:#f8fafc;">
+        <tr>
+            <td align="center" style="padding:28px 12px;">
+                <table role="presentation" width="600" cellspacing="0" cellpadding="0" class="mail-container mail-card" style="width:600px;max-width:600px;background-color:#ffffff;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">
+                    {# Farbige Status-Akzentlinie oben #}
+                    <tr>
+                        <td style="height:4px;line-height:4px;font-size:4px;background-color:{{ badge.accent }};">&nbsp;</td>
+                    </tr>
+
+                    {# Brand-Header mit Logo & Status-Pill #}
+                    <tr>
+                        <td class="mail-pad mail-header-divider" style="padding:22px 28px 18px 28px;border-bottom:1px solid #e2e8f0;">
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                                <tr>
+                                    <td valign="middle" style="vertical-align:middle;">
+                                        <table role="presentation" cellspacing="0" cellpadding="0">
+                                            <tr>
+                                                <td valign="middle" style="padding-right:10px;vertical-align:middle;">
+                                                    <img src="cid:brand-mark" width="32" height="32" alt="" style="display:block;width:32px;height:32px;border-radius:8px;">
+                                                </td>
+                                                <td valign="middle" style="vertical-align:middle;">
+                                                    <span class="mail-text-primary" style="font-size:16px;font-weight:700;color:#0f172a;letter-spacing:-0.01em;">{{ app_name }}</span>
+                                                </td>
+                                            </tr>
+                                        </table>
+                                    </td>
+                                    <td align="right" valign="middle" style="vertical-align:middle;">
+                                        <span class="mail-badge-status" style="display:inline-block;padding:5px 11px;border-radius:9999px;background-color:{{ badge.bg }};border:1px solid {{ badge.border }};color:{{ badge.text }};font-size:12px;font-weight:600;line-height:1.2;white-space:nowrap;">
+                                            <img src="cid:{{ badge.icon }}" width="14" height="14" alt="" style="display:inline-block;width:14px;height:14px;vertical-align:-2px;margin-right:5px;">{{ badge.label }}
+                                        </span>
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+
+                    {# Hauptinhalt #}
+                    <tr>
+                        <td class="mail-pad" style="padding:24px 28px;">
+                            {% block content %}{% endblock %}
+                        </td>
+                    </tr>
+
+                    {# Dezenter Footer mit Zeitangabe + unaufdringlicher UTC-Info #}
+                    <tr>
+                        <td class="mail-pad mail-divider mail-subtle" style="padding:16px 28px;background-color:#f1f5f9;border-top:1px solid #e2e8f0;">
+                            <table role="presentation" width="100%" cellspacing="0" cellpadding="0">
+                                <tr>
+                                    <td class="mail-text-muted" style="font-size:12px;line-height:1.5;color:#64748b;">
+                                        <strong class="mail-text-secondary" style="color:#334155;">{{ app_name }}</strong> · Automatische Systembenachrichtigung
+                                        <br>
+                                        Erstellt am {{ timestamp.localFormatted }} ({{ timestamp.timezoneName }}){% if not timestamp.isUtc %} · <span style="opacity:0.85;">UTC: {{ timestamp.utcFormatted }}</span>{% endif %}
+                                    </td>
+                                </tr>
+                            </table>
+                        </td>
+                    </tr>
+                </table>
+            </td>
+        </tr>
+    </table>
+</body>
+</html>

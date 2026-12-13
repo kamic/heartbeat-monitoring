@@ -183,6 +183,10 @@ final class NotificationAdaptersPart1Test extends TestCase
         self::assertStringNotContainsString("\n", $subject);
         self::assertStringStartsWith('[Monitor] [DOWN] Wien / Gerät', $subject);
         self::assertStringContainsString('Details: https://ops.example.test/devices/1', (string) $sent->getTextBody());
+        $htmlBody = (string) $sent->getHtmlBody();
+        self::assertStringContainsString('cid:brand-mark', $htmlBody);
+        self::assertStringContainsString('https://ops.example.test/devices/1', $htmlBody);
+        self::assertNotEmpty($sent->getAttachments());
 
         // Fehler im SMTP-Transport wirft NotificationDeliveryException OHNE Passwort-Leak
         $failingFactory = new class () implements SmtpMailerFactoryInterface {

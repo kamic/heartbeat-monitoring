@@ -62,6 +62,7 @@ use App\Application\Service\System\ComponentUpdateCheckService;
 use App\Application\Service\System\ComposerInstalledComponentsProvider;
 use App\Application\Service\System\DeployDatabaseService;
 use App\Application\Service\System\InstalledComponentsProviderInterface;
+use App\Application\Service\System\SystemTimestampFormatter;
 use App\Config\BootstrapConfig;
 use App\Http\Controller\AccountController;
 use App\Http\Controller\AdminAuditLogController;
@@ -106,6 +107,7 @@ use App\Infrastructure\Mail\ImapClientInterface;
 use App\Infrastructure\Mail\NativeTlsImapClient;
 use App\Infrastructure\Mail\SmtpMailerFactoryInterface;
 use App\Infrastructure\Mail\SymfonySmtpMailerFactory;
+use App\Infrastructure\Mail\SystemMailRenderer;
 use App\Infrastructure\Persistence\EntityManagerFactory;
 use App\View\AppTwigExtension;
 use App\View\SvgIconRegistry;
@@ -480,6 +482,8 @@ final class ContainerFactory
                 CronLockService $cronLockService,
                 BootstrapConfig $cfg,
                 AuditLogger $auditLogger,
+                SystemMailRenderer $mailRenderer,
+                SystemTimestampFormatter $timestampFormatter,
             ): AdminSettingsService => new AdminSettingsService(
                 $settingsService,
                 $authorizationService,
@@ -490,6 +494,8 @@ final class ContainerFactory
                 $cronLockService,
                 $cfg,
                 $auditLogger,
+                $mailRenderer,
+                $timestampFormatter,
             ),
 
             AdminSettingsController::class => static fn (
@@ -709,12 +715,28 @@ final class ContainerFactory
 
             SmtpMailerFactoryInterface::class => static fn (): SmtpMailerFactoryInterface => new SymfonySmtpMailerFactory(),
 
+            SystemTimestampFormatter::class => static fn (
+                SettingsService $settingsService,
+            ): SystemTimestampFormatter => new SystemTimestampFormatter($settingsService),
+
+            SystemMailRenderer::class => static fn (
+                TwigEnvironment $twig,
+                BootstrapConfig $cfg,
+            ): SystemMailRenderer => new SystemMailRenderer(
+                $twig,
+                $cfg->rootPath . '/resources/mail/icons',
+            ),
+
             EmailNotificationAdapter::class => static fn (
                 SettingsService $settingsService,
                 SmtpMailerFactoryInterface $mailerFactory,
+                SystemMailRenderer $mailRenderer,
+                SystemTimestampFormatter $timestampFormatter,
             ): EmailNotificationAdapter => new EmailNotificationAdapter(
                 $settingsService,
                 $mailerFactory,
+                $mailRenderer,
+                $timestampFormatter,
             ),
 
             PushoverNotificationAdapter::class => static fn (
@@ -789,6 +811,7 @@ final class ContainerFactory
                 AuthorizationService $authorizationService,
                 AuditLogger $auditLogger,
                 LoggerInterface $logger,
+                SystemTimestampFormatter $timestampFormatter,
             ): NotificationDispatcher => new NotificationDispatcher(
                 $em,
                 $channelRegistry,
@@ -797,6 +820,7 @@ final class ContainerFactory
                 $authorizationService,
                 $auditLogger,
                 $logger,
+                $timestampFormatter,
             ),
 
             CheckEvaluatorService::class => static fn (
@@ -868,6 +892,8 @@ final class ContainerFactory
                 AuditLogger $auditLogger,
                 LoggerInterface $logger,
                 DigestUpdateSectionProviderInterface $updateSectionProvider,
+                SystemMailRenderer $mailRenderer,
+                SystemTimestampFormatter $timestampFormatter,
             ): DailyDigestService => new DailyDigestService(
                 $em,
                 $settingsService,
@@ -877,6 +903,8 @@ final class ContainerFactory
                 $auditLogger,
                 $logger,
                 $updateSectionProvider,
+                $mailRenderer,
+                $timestampFormatter,
             ),
 
             WatchdogService::class => static fn (
