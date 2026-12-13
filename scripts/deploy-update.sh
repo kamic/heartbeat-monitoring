@@ -434,7 +434,7 @@ elif [[ -f "${REPO_ROOT}/.deploy.env" ]]; then
 fi
 
 if [[ -n "$IDENTITY_FILE" && "$IDENTITY_FILE" == "~/"* ]]; then
-    IDENTITY_FILE="${HOME}/${IDENTITY_FILE#~/}"
+    IDENTITY_FILE="${HOME}/${IDENTITY_FILE:2}"
 fi
 
 # ------------------------------------------------------------------------------

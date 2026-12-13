@@ -439,6 +439,9 @@ final class ReleaseBuildTest extends TestCase
         }
         self::assertStringNotContainsString('source "$cfg_path"', $sh);
         self::assertStringNotContainsString('eval ', $sh);
+        // B-012 Regression: unquoted `~/` in `${IDENTITY_FILE#~/}` wird in Bash zu `$HOME/` expandiert
+        self::assertStringNotContainsString('${IDENTITY_FILE#~/}', $sh);
+        self::assertStringContainsString('${IDENTITY_FILE:2}', $sh);
 
         foreach (['$Config', '$DownloadLogs', '$LogsScope', '$ServerLogDir', '$LogsDir', 'Import-DeployConfig', '-get -p *'] as $ps1Marker) {
             self::assertStringContainsString($ps1Marker, $ps1, sprintf('deploy-update.ps1 muss %s für E-014 enthalten.', $ps1Marker));
