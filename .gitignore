@@ -7,6 +7,9 @@
 .env.production
 .env.development
 !.env.example
+.deploy.env
+.deploy.*.env
+!.deploy.env.example
 
 config.local.php
 config/bootstrap.php

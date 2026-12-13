@@ -305,9 +305,18 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
 - **Strikt geschützt (niemals im Upload, niemals überschrieben/gelöscht):** MySQL-Datenbank (alle Benutzer, MFA, Geräte, Heartbeats, Metriken, Einstellungen), `config/bootstrap.php`, `config/.htpasswd`, `public/.htaccess` und `var/log/*`.
 - **Automatisches Datei-Delta-Update & Staging-Swap:** Vergleicht SHA-256-Dateihashes gegen das Remote-Manifest `var/.deployed-release.json` (`files`) und überträgt standardmäßig **nur geänderte/neue Dateien** ins Staging-Verzeichnis (`var/deploy-staging/stage-<ts>-<ver>/`), bevor sie per SFTP-`rename` live geschaltet und `var/cache/twig` + `var/cache/doctrine` invalidiert werden (0 Änderungen = sauberer Skip). Bei fehlender Baseline (einmalig beim ersten Update), `> 200` geänderten Dateien (z. B. Composer-Upgrade) oder explizitem `--full` / `-Full` erfolgt automatisch ein atomarer Full-Swap aller Ordner. `--rollback` / `-Rollback` unterstützt sowohl Delta-Backups (`rollback-manifest.json`) als auch Full-Swap-Backups automatisch.
 - **Breaking-Change-Schutz:** Vergleicht `migrations/*.php`-Hashes gegen `var/.deployed-release.json` am Server und bricht bei neuen/geänderten Migrationen automatisch ab (Override erst nach `.hbbak`-Backup per `--allow-migrations`).
-- **ASVS-konforme Authentifizierung:** Bewusst **kein** Klartext-Passwort-Parameter; unterstützt SSH-Key (`-i` / `-IdentityFile`) oder interaktive OpenSSH-Passwortabfrage.
+- **Konfigurationsdatei `.deploy.env` (optional, empfohlen):** Vorlage [`.deploy.env.example`](.deploy.env.example) als `.deploy.env` ins Projekt-Root kopieren (ist in `.gitignore`, wird niemals committet oder ins Release gebaut). Beide Skripte laden `.deploy.env` automatisch (Override via `--config` / `-Config`; CLI-Parameter überschreiben stets Config-Werte). Passwort-/Secret-Keys werden aktiv abgelehnt (`ASVS V13.3.1`).
+- **ASVS-konforme Authentifizierung:** Bewusst **kein** Klartext-Passwort-Parameter; unterstützt SSH-Key (`-i` / `-IdentityFile` bzw. `DEPLOY_IDENTITY_FILE`) oder interaktive OpenSSH-Passwortabfrage.
+- **SFTP-Log-Download (`--download-logs` / `-DownloadLogs`):** Eigenständiger Modus zum Herunterladen der Produktions-App-Logs (`<RemoteDir>/var/log/`) und optionaler Server-/PHP-Logs (`DEPLOY_SERVER_LOG_DIR` / `--server-log-dir`) in das bereits git-ignorierte lokale Verzeichnis `var/log/remote/{app,server}/` (mit `--logs-scope all|app|server`, `--logs-dir` und `--dry-run`, ohne Remote-Dateien zu löschen).
 
 ```bash
+# Mit `.deploy.env` im Projekt-Root entfallen --host, --user, --remote-dir, -i, --ping-host usw.:
+./scripts/deploy-update.sh --dry-run
+./scripts/deploy-update.sh --allow-migrations
+./scripts/deploy-update.sh --db-status
+./scripts/deploy-update.sh --download-logs               # App- & ggf. Server-Logs nach var/log/remote/
+./scripts/deploy-update.sh --download-logs --logs-scope app --dry-run
+
 # 0. Einmaliges Erst-Deployment in ein frisches/leeres Zielverzeichnis (inkl. 2-Subdomain .htaccess):
 ./scripts/deploy-update.sh --initial --host sftp.world4you.com --user ftp12345 \
   -i ~/.ssh/id_ed25519 --remote-dir /home/.sites/123/site456/heartbeat-monitoring \
@@ -343,6 +352,8 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
 
 ```powershell
 # Äquivalent unter Windows PowerShell (OpenSSH sftp.exe):
+.\scripts\deploy-update.ps1 -DryRun                      # nutzt .deploy.env automatisch
+.\scripts\deploy-update.ps1 -DownloadLogs                # lädt Logs nach var\log\remote\
 .\scripts\deploy-update.ps1 -HostName sftp.world4you.com -User ftp12345 `
   -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -DryRun
 ```

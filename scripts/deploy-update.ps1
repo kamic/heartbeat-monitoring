@@ -25,6 +25,12 @@
       - Rollback jederzeit über `-Rollback <prev-name>`.
 
 .EXAMPLE
+    .\scripts\deploy-update.ps1 -DryRun
+
+.EXAMPLE
+    .\scripts\deploy-update.ps1 -DownloadLogs
+
+.EXAMPLE
     .\scripts\deploy-update.ps1 -HostName sftp.world4you.com -User ftp12345 -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -DryRun
 
 .EXAMPLE
@@ -32,20 +38,23 @@
 #>
 [CmdletBinding()]
 param(
-    [Parameter(Mandatory = $true)]
-    [ValidatePattern('^[A-Za-z0-9._-]+$')]
-    [string]$HostName,
+    [Parameter()]
+    [string]$Config = '',
 
-    [Parameter(Mandatory = $true)]
-    [ValidatePattern('^[A-Za-z0-9._@-]+$')]
-    [string]$User,
+    [Parameter()]
+    [ValidatePattern('^$|^[A-Za-z0-9._-]+$')]
+    [string]$HostName = '',
+
+    [Parameter()]
+    [ValidatePattern('^$|^[A-Za-z0-9._@-]+$')]
+    [string]$User = '',
 
     [Parameter()]
     [ValidateRange(1, 65535)]
     [int]$Port = 22,
 
-    [Parameter(Mandatory = $true)]
-    [string]$RemoteDir,
+    [Parameter()]
+    [string]$RemoteDir = '',
 
     [Parameter()]
     [string]$IdentityFile = '',
@@ -107,7 +116,20 @@ param(
     [switch]$ForceResetDb,
 
     [Parameter()]
-    [switch]$YesForceResetDb
+    [switch]$YesForceResetDb,
+
+    [Parameter()]
+    [switch]$DownloadLogs,
+
+    [Parameter()]
+    [ValidateSet('all', 'app', 'server')]
+    [string]$LogsScope = 'all',
+
+    [Parameter()]
+    [string]$ServerLogDir = '',
+
+    [Parameter()]
+    [string]$LogsDir = ''
 )
 
 Set-StrictMode -Version Latest
@@ -332,8 +354,142 @@ function Copy-TreeStrict {
 }
 
 # ------------------------------------------------------------------------------
+# Konfigurationsdatei laden (.deploy.env / -Config, CLI überschreibt Config)
+# ------------------------------------------------------------------------------
+$scriptDir = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
+$repoRoot = (Resolve-Path -LiteralPath (Join-Path $scriptDir '..')).Path
+
+function Import-DeployConfig {
+    param(
+        [string]$ConfigPath
+    )
+
+    $parsed = @{}
+    $lines = Get-Content -LiteralPath $ConfigPath -Encoding UTF8
+    $lineNo = 0
+    foreach ($rawLine in $lines) {
+        $lineNo++
+        $trimmed = $rawLine.Trim()
+        if ([string]::IsNullOrEmpty($trimmed) -or $trimmed.StartsWith('#')) {
+            continue
+        }
+        $eqIdx = $trimmed.IndexOf('=')
+        if ($eqIdx -lt 1) {
+            Fail-Deploy "Ungültige Zeile $lineNo in $ConfigPath (erwartet KEY=VALUE)."
+        }
+
+        $key = $trimmed.Substring(0, $eqIdx).Trim()
+        $val = $trimmed.Substring($eqIdx + 1).Trim()
+
+        if ($val.Length -ge 2) {
+            $firstChar = $val[0]
+            $lastChar = $val[$val.Length - 1]
+            if (($firstChar -eq '"' -and $lastChar -eq '"') -or ($firstChar -eq "'" -and $lastChar -eq "'")) {
+                $val = $val.Substring(1, $val.Length - 2)
+            }
+        }
+
+        if ($val -match '[\x00-\x1F\x7F]') {
+            Fail-Deploy "Ungültige Steuerzeichen in $ConfigPath (Zeile $lineNo, Schlüssel '$key')."
+        }
+
+        $keyUpper = $key.ToUpperInvariant()
+        if ($keyUpper -match 'PASSWORD|PASSWD|SECRET|TOKEN|PASS$') {
+            Fail-Deploy "SICHERHEITSSTOPP (ASVS V13.3.1): Schlüssel '$key' in $ConfigPath (Zeile $lineNo) ist verboten. Keine Passwörter/Secrets in .deploy.env speichern!"
+        }
+
+        $allowedKeys = @(
+            'DEPLOY_HOST',
+            'DEPLOY_USER',
+            'DEPLOY_PORT',
+            'DEPLOY_REMOTE_DIR',
+            'DEPLOY_IDENTITY_FILE',
+            'DEPLOY_UI_HOST',
+            'DEPLOY_PING_HOST',
+            'DEPLOY_HEALTH_URL',
+            'DEPLOY_SERVER_LOG_DIR',
+            'DEPLOY_LOCAL_LOG_DIR'
+        )
+        if ($allowedKeys -notcontains $key) {
+            Fail-Deploy "Unbekannter Schlüssel '$key' in $ConfigPath (Zeile $lineNo). Erlaubt: $($allowedKeys -join ', ')."
+        }
+
+        $parsed[$key] = $val
+    }
+
+    return $parsed
+}
+
+$defaultConfigPath = Join-Path $repoRoot '.deploy.env'
+$loadedConfigPath = ''
+if (-not [string]::IsNullOrWhiteSpace($Config)) {
+    if (-not (Test-Path -LiteralPath $Config -PathType Leaf)) {
+        Fail-Deploy "Konfigurationsdatei nicht gefunden: $Config"
+    }
+    $loadedConfigPath = $Config
+} elseif (Test-Path -LiteralPath $defaultConfigPath -PathType Leaf) {
+    $loadedConfigPath = $defaultConfigPath
+}
+
+if (-not [string]::IsNullOrWhiteSpace($loadedConfigPath)) {
+    $cfgValues = Import-DeployConfig -ConfigPath $loadedConfigPath
+    if (-not $PSBoundParameters.ContainsKey('HostName') -and $cfgValues.ContainsKey('DEPLOY_HOST')) {
+        $HostName = $cfgValues['DEPLOY_HOST']
+    }
+    if (-not $PSBoundParameters.ContainsKey('User') -and $cfgValues.ContainsKey('DEPLOY_USER')) {
+        $User = $cfgValues['DEPLOY_USER']
+    }
+    if (-not $PSBoundParameters.ContainsKey('Port') -and $cfgValues.ContainsKey('DEPLOY_PORT') -and -not [string]::IsNullOrWhiteSpace($cfgValues['DEPLOY_PORT'])) {
+        $parsedPort = 0
+        if (-not [int]::TryParse($cfgValues['DEPLOY_PORT'], [ref]$parsedPort) -or $parsedPort -lt 1 -or $parsedPort -gt 65535) {
+            Fail-Deploy "Ungültiger DEPLOY_PORT in ${loadedConfigPath}: '$($cfgValues['DEPLOY_PORT'])'"
+        }
+        $Port = $parsedPort
+    }
+    if (-not $PSBoundParameters.ContainsKey('RemoteDir') -and $cfgValues.ContainsKey('DEPLOY_REMOTE_DIR')) {
+        $RemoteDir = $cfgValues['DEPLOY_REMOTE_DIR']
+    }
+    if (-not $PSBoundParameters.ContainsKey('IdentityFile') -and $cfgValues.ContainsKey('DEPLOY_IDENTITY_FILE')) {
+        $IdentityFile = $cfgValues['DEPLOY_IDENTITY_FILE']
+    }
+    if (-not $PSBoundParameters.ContainsKey('UiHost') -and $cfgValues.ContainsKey('DEPLOY_UI_HOST')) {
+        $UiHost = $cfgValues['DEPLOY_UI_HOST']
+    }
+    if (-not $PSBoundParameters.ContainsKey('PingHost') -and $cfgValues.ContainsKey('DEPLOY_PING_HOST')) {
+        $PingHost = $cfgValues['DEPLOY_PING_HOST']
+    }
+    if (-not $PSBoundParameters.ContainsKey('HealthUrl') -and $cfgValues.ContainsKey('DEPLOY_HEALTH_URL')) {
+        $HealthUrl = $cfgValues['DEPLOY_HEALTH_URL']
+    }
+    if (-not $PSBoundParameters.ContainsKey('ServerLogDir') -and $cfgValues.ContainsKey('DEPLOY_SERVER_LOG_DIR')) {
+        $ServerLogDir = $cfgValues['DEPLOY_SERVER_LOG_DIR']
+    }
+    if (-not $PSBoundParameters.ContainsKey('LogsDir') -and $cfgValues.ContainsKey('DEPLOY_LOCAL_LOG_DIR')) {
+        $LogsDir = $cfgValues['DEPLOY_LOCAL_LOG_DIR']
+    }
+    Write-Pass "Konfiguration geladen: $loadedConfigPath"
+}
+
+if (-not [string]::IsNullOrWhiteSpace($IdentityFile) -and ($IdentityFile.StartsWith('~/') -or $IdentityFile.StartsWith('~\'))) {
+    $IdentityFile = Join-Path $env:USERPROFILE $IdentityFile.Substring(2)
+}
+
+# ------------------------------------------------------------------------------
 # Parameter-Validierung
 # ------------------------------------------------------------------------------
+if ([string]::IsNullOrWhiteSpace($HostName)) {
+    Fail-Deploy 'Pflichtparameter -HostName fehlt (per CLI oder DEPLOY_HOST in .deploy.env angeben).'
+}
+if ($HostName -notmatch '^[A-Za-z0-9._-]+$') {
+    Fail-Deploy "Ungültiger Hostname: '$HostName'"
+}
+if ([string]::IsNullOrWhiteSpace($User)) {
+    Fail-Deploy 'Pflichtparameter -User fehlt (per CLI oder DEPLOY_USER in .deploy.env angeben).'
+}
+if ($User -notmatch '^[A-Za-z0-9._@-]+$') {
+    Fail-Deploy "Ungültiger Benutzername: '$User'"
+}
+
 $RemoteDir = $RemoteDir.TrimEnd('/')
 if ([string]::IsNullOrWhiteSpace($RemoteDir) -or $RemoteDir -eq '/' -or $RemoteDir.Contains('..') -or ($RemoteDir -match '[\s"''\\]')) {
     Fail-Deploy "Ungültiger oder unsicherer -RemoteDir Pfad: '$RemoteDir'"
@@ -363,18 +519,45 @@ $dbAction = if ($dbActionList.Count -eq 1) { $dbActionList[0] } else { '' }
 if (-not [string]::IsNullOrWhiteSpace($dbAction) -and ($Initial -or -not [string]::IsNullOrWhiteSpace($Rollback))) {
     Fail-Deploy '-Db* / -ForceResetDb kann nicht mit -Initial oder -Rollback kombiniert werden.'
 }
+if ($DownloadLogs -and ($Initial -or -not [string]::IsNullOrWhiteSpace($Rollback) -or -not [string]::IsNullOrWhiteSpace($dbAction))) {
+    Fail-Deploy '-DownloadLogs kann nicht mit -Initial, -Rollback oder -Db* kombiniert werden.'
+}
+
+if (-not [string]::IsNullOrWhiteSpace($ServerLogDir)) {
+    $ServerLogDir = $ServerLogDir.TrimEnd('/')
+    if ([string]::IsNullOrWhiteSpace($ServerLogDir) -or $ServerLogDir -eq '/' -or $ServerLogDir.Contains('..') -or ($ServerLogDir -match '[\s"''\\;]')) {
+        Fail-Deploy "Ungültiger oder unsicherer -ServerLogDir Pfad: '$ServerLogDir'"
+    }
+}
+
+if ($DownloadLogs -and $LogsScope -eq 'server' -and [string]::IsNullOrWhiteSpace($ServerLogDir)) {
+    Fail-Deploy 'Für -LogsScope server muss -ServerLogDir oder DEPLOY_SERVER_LOG_DIR angegeben werden.'
+}
+
+if ([string]::IsNullOrWhiteSpace($LogsDir)) {
+    $LogsDir = Join-Path $repoRoot 'var\log\remote'
+} elseif (-not [System.IO.Path]::IsPathRooted($LogsDir)) {
+    $LogsDir = Join-Path $repoRoot $LogsDir
+}
+$LogsDir = $LogsDir.TrimEnd('\', '/')
+if ([string]::IsNullOrWhiteSpace($LogsDir) -or $LogsDir.Contains('..') -or ($LogsDir -match '["'';\x00-\x1F\x7F]')) {
+    Fail-Deploy "Ungültiger oder unsicherer -LogsDir Pfad: '$LogsDir'"
+}
 
 $dnsRegex = '^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
 
 if (-not [string]::IsNullOrWhiteSpace($UiHost)) {
-    if (-not $Initial) {
-        Fail-Deploy '-UiHost ist nur zusammen mit -Initial und -PingHost erlaubt.'
-    }
-    if ([string]::IsNullOrWhiteSpace($PingHost)) {
-        Fail-Deploy '-UiHost und -PingHost müssen gemeinsam angegeben werden.'
-    }
     if ($UiHost -notmatch $dnsRegex) {
         Fail-Deploy "Ungültiger -UiHost Hostname: '$UiHost'"
+    }
+    if (-not $Initial) {
+        if ($PSBoundParameters.ContainsKey('UiHost')) {
+            Fail-Deploy '-UiHost ist nur zusammen mit -Initial und -PingHost erlaubt.'
+        }
+        # Aus .deploy.env geladen: nur bei -Initial relevant, sonst ignorieren
+        $UiHost = ''
+    } elseif ([string]::IsNullOrWhiteSpace($PingHost)) {
+        Fail-Deploy '-UiHost und -PingHost müssen gemeinsam angegeben werden.'
     }
 }
 
@@ -394,8 +577,6 @@ if (-not [string]::IsNullOrWhiteSpace($dbAction) -and [string]::IsNullOrWhiteSpa
     Fail-Deploy "Für -Db* / -ForceResetDb muss -PingHost <ping-subdomain> angegeben werden."
 }
 
-$scriptDir = Split-Path -Path $MyInvocation.MyCommand.Path -Parent
-$repoRoot = (Resolve-Path -LiteralPath (Join-Path $scriptDir '..')).Path
 $timestampUtc = (Get-Date).ToUniversalTime().ToString('yyyyMMdd-HHmmss')
 
 $tmpWorkDir = Join-Path ([System.IO.Path]::GetTempPath()) ("hm-deploy-" + [System.Guid]::NewGuid().ToString('N').Substring(0, 10))
@@ -524,6 +705,82 @@ try {
     # ==========================================================================
     if (-not [string]::IsNullOrWhiteSpace($dbAction)) {
         Invoke-RemoteDbTask -Action $dbAction -ForceReset ([bool]$ForceResetDb) -WorkDir $tmpWorkDir
+        exit 0
+    }
+
+    # ==========================================================================
+    # MODUS D: SFTP-LOG-DOWNLOAD (-DownloadLogs, E-014)
+    # ==========================================================================
+    if ($DownloadLogs) {
+        $appRemote = "$RemoteDir/var/log"
+        $appLocal = Join-Path $LogsDir 'app'
+        $serverLocal = Join-Path $LogsDir 'server'
+        $batchFile = Join-Path $tmpWorkDir 'download-logs.sftp'
+
+        $fetchApp = ($LogsScope -eq 'all' -or $LogsScope -eq 'app')
+        $fetchServer = $false
+        if ($LogsScope -eq 'all' -or $LogsScope -eq 'server') {
+            if (-not [string]::IsNullOrWhiteSpace($ServerLogDir)) {
+                $fetchServer = $true
+            } elseif ($LogsScope -eq 'all') {
+                Write-WarnLine 'Kein Server-Log-Verzeichnis konfiguriert (DEPLOY_SERVER_LOG_DIR / -ServerLogDir) – lade nur App-Logs.'
+            }
+        }
+
+        $batchLines = New-Object 'System.Collections.Generic.List[string]'
+        if ($fetchApp) {
+            if (-not $DryRun) {
+                New-Item -ItemType Directory -Path $appLocal -Force | Out-Null
+            }
+            $appLocalUnix = $appLocal.Replace('\', '/')
+            $batchLines.Add("lcd `"$appLocalUnix`"")
+            $batchLines.Add("cd $appRemote")
+            $batchLines.Add('-get -p *')
+        }
+        if ($fetchServer) {
+            if (-not $DryRun) {
+                New-Item -ItemType Directory -Path $serverLocal -Force | Out-Null
+            }
+            $serverLocalUnix = $serverLocal.Replace('\', '/')
+            $batchLines.Add("lcd `"$serverLocalUnix`"")
+            $batchLines.Add("cd $ServerLogDir")
+            $batchLines.Add('-get -p *')
+        }
+        Write-Utf8NoBom -Path $batchFile -Content (($batchLines -join "`n") + "`n")
+
+        Write-Step "SFTP-Log-Download (${LogsScope}): ${User}@${HostName}:${Port}"
+        if ($fetchApp) {
+            Write-Host "    App-Logs    : $appRemote -> $appLocal"
+        }
+        if ($fetchServer) {
+            Write-Host "    Server-Logs : $ServerLogDir -> $serverLocal"
+        }
+
+        if ($DryRun) {
+            Write-WarnLine 'DRY-RUN aktiv – kein Server-Zugriff. Generierter SFTP-Batch:'
+            Get-Content -LiteralPath $batchFile
+            exit 0
+        }
+
+        $dlCode = Invoke-SftpBatch -BatchFile $batchFile -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile
+        if ($dlCode -ne 0) {
+            Fail-Deploy "SFTP-Log-Download fehlgeschlagen (Exit-Code $dlCode)."
+        }
+
+        if ($fetchApp) {
+            $appFiles = @(Get-ChildItem -LiteralPath $appLocal -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+            Write-Pass "App-Logs synchronisiert ($($appFiles.Count) Datei(en) in $appLocal):"
+            foreach ($f in $appFiles) {
+                Write-Host ("    {0,-32} {1,10} B  {2}" -f $f.Name, $f.Length, $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))
+            }
+        }
+        if ($fetchServer) {
+            $srvFiles = @(Get-ChildItem -LiteralPath $serverLocal -File -ErrorAction SilentlyContinue | Sort-Object LastWriteTime -Descending)
+            Write-Pass "Server-Logs synchronisiert ($($srvFiles.Count) Datei(en) in $serverLocal):"
+            foreach ($f in $srvFiles) {
+                Write-Host ("    {0,-32} {1,10} B  {2}" -f $f.Name, $f.Length, $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))
+            }
+        }
         exit 0
     }
 

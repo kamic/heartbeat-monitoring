@@ -54,6 +54,8 @@ SFTP_USER=""
 SFTP_PORT="22"
 REMOTE_DIR=""
 IDENTITY_FILE=""
+CONFIG_FILE=""
+CONFIG_EXPLICIT=0
 RELEASE_DIR=""
 VERSION=""
 WITH_CHECKS=0
@@ -72,6 +74,21 @@ DELTA_MAX_FILES=200
 DB_ACTION=""
 FORCE_RESET_DB=0
 YES_FORCE_RESET_DB=0
+DOWNLOAD_LOGS=0
+LOGS_SCOPE="all"
+SERVER_LOG_DIR=""
+LOCAL_LOG_DIR=""
+
+CLI_HOST=0
+CLI_USER=0
+CLI_PORT=0
+CLI_REMOTE_DIR=0
+CLI_IDENTITY_FILE=0
+CLI_UI_HOST=0
+CLI_PING_HOST=0
+CLI_HEALTH_URL=0
+CLI_SERVER_LOG_DIR=0
+CLI_LOCAL_LOG_DIR=0
 
 COLOR_CYAN='\033[0;36m'
 COLOR_GREEN='\033[0;32m'
@@ -99,9 +116,14 @@ fail_deploy() {
 
 show_help() {
     cat <<'EOF'
-Verwendung: ./scripts/deploy-update.sh --host <HOST> --user <USER> --remote-dir <PFAD> [OPTIONEN]
+Verwendung: ./scripts/deploy-update.sh [--host <HOST> --user <USER> --remote-dir <PFAD>] [OPTIONEN]
 
-Pflichtparameter:
+Konfigurationsdatei (optional, Standard: ./.deploy.env falls vorhanden):
+  --config <PFAD>             Pfad zu einer KEY=VALUE-Deploy-Konfiguration (siehe .deploy.env.example).
+                              CLI-Parameter überschreiben stets Werte aus der Konfigurationsdatei.
+                              Passwörter/Secrets sind in der Konfigurationsdatei verboten (ASVS V13.3.1).
+
+Pflichtparameter (per CLI oder .deploy.env):
   --host <HOST>               SFTP-Hostname (z. B. sftp.world4you.com)
   --user <USER>               SFTP-Benutzername
   --remote-dir <PFAD>         Zielverzeichnis der Installation am Server
@@ -146,35 +168,133 @@ Datenbank-Wartung per SFTP-Einmal-Token + HTTPS (E-006, benötigt --ping-host):
   --force-reset-db            Vollständiger DB-Reset auch bei abgeschlossener Instanz (erfordert
                               interaktive Bestätigung 'RESET' oder --yes-force-reset-db)
   --yes-force-reset-db        Bestätigt --force-reset-db ohne interaktive Rückfrage
+
+Log-Download per SFTP (E-014, eigenständiger Modus ohne Build/Deploy):
+  --download-logs             Lädt Logs vom Webserver per SFTP herunter (ohne Remote-Dateien zu löschen)
+  --logs-scope <SCOPE>        Auswahl: all (Standard), app (<RemoteDir>/var/log) oder server
+  --server-log-dir <PFAD>     Optionales Webserver-/PHP-Log-Verzeichnis am Server (oder DEPLOY_SERVER_LOG_DIR)
+  --logs-dir <PFAD>           Lokales Zielverzeichnis (Standard: var/log/remote, bereits in .gitignore)
   -h, --help                  Zeigt diese Hilfe an
 EOF
 }
 
+load_deploy_config() {
+    local cfg_path="$1"
+    local line_no=0
+    local raw_line=""
+    local trimmed=""
+    local key=""
+    local val=""
+
+    while IFS= read -r raw_line || [[ -n "$raw_line" ]]; do
+        line_no=$((line_no + 1))
+        raw_line="${raw_line%$'\r'}"
+        trimmed="${raw_line#"${raw_line%%[![:space:]]*}"}"
+        trimmed="${trimmed%"${trimmed##*[![:space:]]}"}"
+
+        if [[ -z "$trimmed" || "$trimmed" == \#* ]]; then
+            continue
+        fi
+        if [[ "$trimmed" != *"="* ]]; then
+            fail_deploy "Ungültige Zeile ${line_no} in ${cfg_path} (erwartet KEY=VALUE)."
+        fi
+
+        key="${trimmed%%=*}"
+        val="${trimmed#*=}"
+        key="${key#"${key%%[![:space:]]*}"}"
+        key="${key%"${key##*[![:space:]]}"}"
+        val="${val#"${val%%[![:space:]]*}"}"
+        val="${val%"${val##*[![:space:]]}"}"
+
+        if [[ ${#val} -ge 2 ]]; then
+            if [[ ( "${val:0:1}" == '"' && "${val: -1}" == '"' ) || ( "${val:0:1}" == "'" && "${val: -1}" == "'" ) ]]; then
+                val="${val:1:${#val}-2}"
+            fi
+        fi
+
+        if [[ "$val" =~ [[:cntrl:]] ]]; then
+            fail_deploy "Ungültige Steuerzeichen in ${cfg_path} (Zeile ${line_no}, Schlüssel '${key}')."
+        fi
+
+        local key_upper="${key^^}"
+        if [[ "$key_upper" == *PASSWORD* || "$key_upper" == *PASSWD* || "$key_upper" == *SECRET* || "$key_upper" == *TOKEN* || "$key_upper" == *PASS ]]; then
+            fail_deploy "SICHERHEITSSTOPP (ASVS V13.3.1): Schlüssel '${key}' in ${cfg_path} (Zeile ${line_no}) ist verboten. Keine Passwörter/Secrets in .deploy.env speichern!"
+        fi
+
+        case "$key" in
+            DEPLOY_HOST)
+                [[ "$CLI_HOST" -eq 0 ]] && SFTP_HOST="$val"
+                ;;
+            DEPLOY_USER)
+                [[ "$CLI_USER" -eq 0 ]] && SFTP_USER="$val"
+                ;;
+            DEPLOY_PORT)
+                [[ "$CLI_PORT" -eq 0 && -n "$val" ]] && SFTP_PORT="$val"
+                ;;
+            DEPLOY_REMOTE_DIR)
+                [[ "$CLI_REMOTE_DIR" -eq 0 ]] && REMOTE_DIR="$val"
+                ;;
+            DEPLOY_IDENTITY_FILE)
+                [[ "$CLI_IDENTITY_FILE" -eq 0 ]] && IDENTITY_FILE="$val"
+                ;;
+            DEPLOY_UI_HOST)
+                [[ "$CLI_UI_HOST" -eq 0 ]] && UI_HOST="$val"
+                ;;
+            DEPLOY_PING_HOST)
+                [[ "$CLI_PING_HOST" -eq 0 ]] && PING_HOST="$val"
+                ;;
+            DEPLOY_HEALTH_URL)
+                [[ "$CLI_HEALTH_URL" -eq 0 ]] && HEALTH_URL="$val"
+                ;;
+            DEPLOY_SERVER_LOG_DIR)
+                [[ "$CLI_SERVER_LOG_DIR" -eq 0 ]] && SERVER_LOG_DIR="$val"
+                ;;
+            DEPLOY_LOCAL_LOG_DIR)
+                [[ "$CLI_LOCAL_LOG_DIR" -eq 0 ]] && LOCAL_LOG_DIR="$val"
+                ;;
+            *)
+                fail_deploy "Unbekannter Schlüssel '${key}' in ${cfg_path} (Zeile ${line_no}). Erlaubt: DEPLOY_HOST, DEPLOY_USER, DEPLOY_PORT, DEPLOY_REMOTE_DIR, DEPLOY_IDENTITY_FILE, DEPLOY_UI_HOST, DEPLOY_PING_HOST, DEPLOY_HEALTH_URL, DEPLOY_SERVER_LOG_DIR, DEPLOY_LOCAL_LOG_DIR."
+                ;;
+        esac
+    done < "$cfg_path"
+}
+
 while [[ $# -gt 0 ]]; do
     case "$1" in
+        --config)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Dateipfad."
+            CONFIG_FILE="$2"
+            CONFIG_EXPLICIT=1
+            shift 2
+            ;;
         --host)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Hostnamen."
             SFTP_HOST="$2"
+            CLI_HOST=1
             shift 2
             ;;
         --user)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Benutzernamen."
             SFTP_USER="$2"
+            CLI_USER=1
             shift 2
             ;;
         --port)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet eine Portnummer."
             SFTP_PORT="$2"
+            CLI_PORT=1
             shift 2
             ;;
         --remote-dir)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Remote-Pfad."
             REMOTE_DIR="$2"
+            CLI_REMOTE_DIR=1
             shift 2
             ;;
         -i|--identity-file)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Key-Pfad."
             IDENTITY_FILE="$2"
+            CLI_IDENTITY_FILE=1
             shift 2
             ;;
         --release-dir)
@@ -214,11 +334,13 @@ while [[ $# -gt 0 ]]; do
         --ui-host)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Hostnamen."
             UI_HOST="$2"
+            CLI_UI_HOST=1
             shift 2
             ;;
         --ping-host)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Hostnamen."
             PING_HOST="$2"
+            CLI_PING_HOST=1
             shift 2
             ;;
         --rollback)
@@ -229,6 +351,7 @@ while [[ $# -gt 0 ]]; do
         --health-url)
             [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet eine HTTPS-URL."
             HEALTH_URL="$2"
+            CLI_HEALTH_URL=1
             shift 2
             ;;
         --simulate-remote-json)
@@ -266,6 +389,27 @@ while [[ $# -gt 0 ]]; do
             YES_FORCE_RESET_DB=1
             shift
             ;;
+        --download-logs)
+            DOWNLOAD_LOGS=1
+            shift
+            ;;
+        --logs-scope)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet all, app oder server."
+            LOGS_SCOPE="$2"
+            shift 2
+            ;;
+        --server-log-dir)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet einen Remote-Log-Pfad."
+            SERVER_LOG_DIR="$2"
+            CLI_SERVER_LOG_DIR=1
+            shift 2
+            ;;
+        --logs-dir)
+            [[ $# -ge 2 ]] || fail_deploy "Option $1 erwartet ein lokales Zielverzeichnis."
+            LOCAL_LOG_DIR="$2"
+            CLI_LOCAL_LOG_DIR=1
+            shift 2
+            ;;
         -h|--help)
             show_help
             exit 0
@@ -277,11 +421,28 @@ while [[ $# -gt 0 ]]; do
 done
 
 # ------------------------------------------------------------------------------
+# Konfigurationsdatei laden (.deploy.env / --config, CLI überschreibt Config)
+# ------------------------------------------------------------------------------
+if [[ "$CONFIG_EXPLICIT" -eq 1 ]]; then
+    [[ -f "$CONFIG_FILE" ]] || fail_deploy "Konfigurationsdatei nicht gefunden: ${CONFIG_FILE}"
+    load_deploy_config "$CONFIG_FILE"
+    write_pass "Konfiguration geladen: ${CONFIG_FILE}"
+elif [[ -f "${REPO_ROOT}/.deploy.env" ]]; then
+    CONFIG_FILE="${REPO_ROOT}/.deploy.env"
+    load_deploy_config "$CONFIG_FILE"
+    write_pass "Konfiguration geladen: ${CONFIG_FILE}"
+fi
+
+if [[ -n "$IDENTITY_FILE" && "$IDENTITY_FILE" == "~/"* ]]; then
+    IDENTITY_FILE="${HOME}/${IDENTITY_FILE#~/}"
+fi
+
+# ------------------------------------------------------------------------------
 # Parameter-Validierung (strikt gegen Pfad-/Argument-Injektion)
 # ------------------------------------------------------------------------------
-[[ -n "$SFTP_HOST" ]] || fail_deploy "Pflichtparameter --host fehlt."
-[[ -n "$SFTP_USER" ]] || fail_deploy "Pflichtparameter --user fehlt."
-[[ -n "$REMOTE_DIR" ]] || fail_deploy "Pflichtparameter --remote-dir fehlt."
+[[ -n "$SFTP_HOST" ]] || fail_deploy "Pflichtparameter --host fehlt (per CLI oder DEPLOY_HOST in .deploy.env angeben)."
+[[ -n "$SFTP_USER" ]] || fail_deploy "Pflichtparameter --user fehlt (per CLI oder DEPLOY_USER in .deploy.env angeben)."
+[[ -n "$REMOTE_DIR" ]] || fail_deploy "Pflichtparameter --remote-dir fehlt (per CLI oder DEPLOY_REMOTE_DIR in .deploy.env angeben)."
 
 if [[ ! "$SFTP_HOST" =~ ^[A-Za-z0-9._-]+$ ]]; then
     fail_deploy "Ungültiger Hostname: ${SFTP_HOST}"
@@ -317,18 +478,50 @@ fi
 if [[ -n "$DB_ACTION" && ( "$INITIAL_DEPLOY" -eq 1 || -n "$ROLLBACK_NAME" ) ]]; then
     fail_deploy "--db-* / --force-reset-db kann nicht mit --initial oder --rollback kombiniert werden."
 fi
+if [[ "$DOWNLOAD_LOGS" -eq 1 && ( "$INITIAL_DEPLOY" -eq 1 || -n "$ROLLBACK_NAME" || -n "$DB_ACTION" ) ]]; then
+    fail_deploy "--download-logs kann nicht mit --initial, --rollback oder --db-* kombiniert werden."
+fi
+
+case "$LOGS_SCOPE" in
+    all|app|server) ;;
+    *) fail_deploy "Ungültiger --logs-scope '${LOGS_SCOPE}' (erlaubt: all, app, server)." ;;
+esac
+
+if [[ -n "$SERVER_LOG_DIR" ]]; then
+    SERVER_LOG_DIR="${SERVER_LOG_DIR%/}"
+    if [[ -z "$SERVER_LOG_DIR" || "$SERVER_LOG_DIR" == "/" || "$SERVER_LOG_DIR" == *".."* || "$SERVER_LOG_DIR" =~ [[:space:]\"\'\\\;] ]]; then
+        fail_deploy "Ungültiger oder unsicherer --server-log-dir Pfad: '${SERVER_LOG_DIR}'"
+    fi
+fi
+
+if [[ "$DOWNLOAD_LOGS" -eq 1 && "$LOGS_SCOPE" == "server" && -z "$SERVER_LOG_DIR" ]]; then
+    fail_deploy "Für --logs-scope server muss --server-log-dir oder DEPLOY_SERVER_LOG_DIR angegeben werden."
+fi
+
+if [[ -z "$LOCAL_LOG_DIR" ]]; then
+    LOCAL_LOG_DIR="${REPO_ROOT}/var/log/remote"
+elif [[ "$LOCAL_LOG_DIR" != /* ]]; then
+    LOCAL_LOG_DIR="${REPO_ROOT}/${LOCAL_LOG_DIR}"
+fi
+LOCAL_LOG_DIR="${LOCAL_LOG_DIR%/}"
+if [[ -z "$LOCAL_LOG_DIR" || "$LOCAL_LOG_DIR" == "/" || "$LOCAL_LOG_DIR" == *".."* || "$LOCAL_LOG_DIR" =~ [\"\'\\\;] || "$LOCAL_LOG_DIR" =~ [[:cntrl:]] ]]; then
+    fail_deploy "Ungültiger oder unsicherer --logs-dir Pfad: '${LOCAL_LOG_DIR}'"
+fi
 
 DNS_REGEX='^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?(\.[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$'
 
 if [[ -n "$UI_HOST" ]]; then
-    if [[ "$INITIAL_DEPLOY" -ne 1 ]]; then
-        fail_deploy "--ui-host ist nur zusammen mit --initial und --ping-host erlaubt."
-    fi
-    if [[ -z "$PING_HOST" ]]; then
-        fail_deploy "--ui-host und --ping-host müssen gemeinsam angegeben werden."
-    fi
     if [[ ! "$UI_HOST" =~ $DNS_REGEX ]]; then
         fail_deploy "Ungültiger --ui-host Hostname: '${UI_HOST}'"
+    fi
+    if [[ "$INITIAL_DEPLOY" -ne 1 ]]; then
+        if [[ "$CLI_UI_HOST" -eq 1 ]]; then
+            fail_deploy "--ui-host ist nur zusammen mit --initial und --ping-host erlaubt."
+        fi
+        # Aus .deploy.env geladen: nur bei --initial relevant, sonst ignorieren
+        UI_HOST=""
+    elif [[ -z "$PING_HOST" ]]; then
+        fail_deploy "--ui-host und --ping-host müssen gemeinsam angegeben werden."
     fi
 fi
 
@@ -348,11 +541,12 @@ if [[ -n "$DB_ACTION" && -z "$PING_HOST" ]]; then
     fail_deploy "Für --db-${DB_ACTION} / --force-reset-db muss --ping-host <ping-subdomain> angegeben werden."
 fi
 
-for required_bin in php sftp; do
-    if ! command -v "$required_bin" >/dev/null 2>&1; then
-        fail_deploy "Benötigtes Werkzeug fehlt in PATH: ${required_bin}"
-    fi
-done
+if ! command -v sftp >/dev/null 2>&1; then
+    fail_deploy "Benötigtes Werkzeug fehlt in PATH: sftp"
+fi
+if [[ "$DOWNLOAD_LOGS" -ne 1 ]] && ! command -v php >/dev/null 2>&1; then
+    fail_deploy "Benötigtes Werkzeug fehlt in PATH: php"
+fi
 
 # Temporäres Arbeitsverzeichnis (wird bei Beendigung zuverlässig gelöscht)
 TMP_WORK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/hm-deploy-XXXXXX")"
@@ -506,6 +700,85 @@ echo json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCA
 # ==============================================================================
 if [[ -n "$DB_ACTION" ]]; then
     run_remote_db_task "$DB_ACTION" "$FORCE_RESET_DB"
+    exit 0
+fi
+
+# ==============================================================================
+# MODUS D: SFTP-LOG-DOWNLOAD (--download-logs, E-014)
+# ==============================================================================
+run_download_logs() {
+    local app_remote="${REMOTE_DIR}/var/log"
+    local app_local="${LOCAL_LOG_DIR}/app"
+    local server_local="${LOCAL_LOG_DIR}/server"
+    local batch_file="${TMP_WORK_DIR}/download-logs.sftp"
+    local fetch_app=0
+    local fetch_server=0
+
+    if [[ "$LOGS_SCOPE" == "all" || "$LOGS_SCOPE" == "app" ]]; then
+        fetch_app=1
+    fi
+    if [[ "$LOGS_SCOPE" == "all" || "$LOGS_SCOPE" == "server" ]]; then
+        if [[ -n "$SERVER_LOG_DIR" ]]; then
+            fetch_server=1
+        elif [[ "$LOGS_SCOPE" == "all" ]]; then
+            write_warn "Kein Server-Log-Verzeichnis konfiguriert (DEPLOY_SERVER_LOG_DIR / --server-log-dir) – lade nur App-Logs."
+        fi
+    fi
+
+    : > "$batch_file"
+    if [[ "$fetch_app" -eq 1 ]]; then
+        [[ "$DRY_RUN" -eq 0 ]] && mkdir -p "$app_local"
+        {
+            printf 'lcd "%s"\n' "$app_local"
+            printf 'cd %s\n' "$app_remote"
+            printf '%s\n' '-get -p *'
+        } >> "$batch_file"
+    fi
+    if [[ "$fetch_server" -eq 1 ]]; then
+        [[ "$DRY_RUN" -eq 0 ]] && mkdir -p "$server_local"
+        {
+            printf 'lcd "%s"\n' "$server_local"
+            printf 'cd %s\n' "$SERVER_LOG_DIR"
+            printf '%s\n' '-get -p *'
+        } >> "$batch_file"
+    fi
+
+    write_step "SFTP-Log-Download (${LOGS_SCOPE}): ${SFTP_USER}@${SFTP_HOST}:${SFTP_PORT}"
+    if [[ "$fetch_app" -eq 1 ]]; then
+        printf '    App-Logs    : %s -> %s\n' "$app_remote" "$app_local"
+    fi
+    if [[ "$fetch_server" -eq 1 ]]; then
+        printf '    Server-Logs : %s -> %s\n' "$SERVER_LOG_DIR" "$server_local"
+    fi
+
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        write_warn "DRY-RUN aktiv – kein Server-Zugriff. Generierter SFTP-Batch:"
+        cat "$batch_file"
+        return 0
+    fi
+
+    run_sftp_batch "$batch_file" || fail_deploy "SFTP-Log-Download fehlgeschlagen."
+
+    if [[ "$fetch_app" -eq 1 ]]; then
+        local app_count
+        app_count="$(find "$app_local" -maxdepth 1 -type f | wc -l | tr -d ' ')"
+        write_pass "App-Logs synchronisiert (${app_count} Datei(en) in ${app_local}):"
+        if [[ "$app_count" -gt 0 ]]; then
+            ls -lh --time-style=long-iso "$app_local" 2>/dev/null || ls -lh "$app_local"
+        fi
+    fi
+    if [[ "$fetch_server" -eq 1 ]]; then
+        local server_count
+        server_count="$(find "$server_local" -maxdepth 1 -type f | wc -l | tr -d ' ')"
+        write_pass "Server-Logs synchronisiert (${server_count} Datei(en) in ${server_local}):"
+        if [[ "$server_count" -gt 0 ]]; then
+            ls -lh --time-style=long-iso "$server_local" 2>/dev/null || ls -lh "$server_local"
+        fi
+    fi
+}
+
+if [[ "$DOWNLOAD_LOGS" -eq 1 ]]; then
+    run_download_logs
     exit 0
 fi
 

@@ -419,5 +419,30 @@ final class ReleaseBuildTest extends TestCase
         // B-004 / B-005 Regression: curl nutzt explizit --http1.1 und -d "" (vermeidet curl-Exit-16 & POST->GET-Umwandlung)
         self::assertStringContainsString('curl --http1.1 -sS -X POST -d ""', $sh);
         self::assertStringContainsString("-Method Post -Body ''", $ps1);
+
+        // E-014: .deploy.env Konfigurationsdatei (sicher ohne source/eval, Passwort-Verbot) & SFTP-Log-Download
+        $examplePath = $this->rootDir . '/.deploy.env.example';
+        self::assertFileExists($examplePath);
+        $example = file_get_contents($examplePath);
+        self::assertIsString($example);
+        foreach (['DEPLOY_HOST=', 'DEPLOY_USER=', 'DEPLOY_REMOTE_DIR=', 'DEPLOY_SERVER_LOG_DIR', 'DEPLOY_LOCAL_LOG_DIR'] as $cfgKey) {
+            self::assertStringContainsString($cfgKey, $example);
+        }
+
+        $gitignore = file_get_contents($this->rootDir . '/.gitignore');
+        self::assertIsString($gitignore);
+        self::assertStringContainsString('.deploy.env', $gitignore);
+        self::assertStringContainsString('!.deploy.env.example', $gitignore);
+
+        foreach (['--config', '--download-logs', '--logs-scope', '--server-log-dir', '--logs-dir', 'load_deploy_config', 'run_download_logs', '-get -p *'] as $shMarker) {
+            self::assertStringContainsString($shMarker, $sh, sprintf('deploy-update.sh muss %s für E-014 enthalten.', $shMarker));
+        }
+        self::assertStringNotContainsString('source "$cfg_path"', $sh);
+        self::assertStringNotContainsString('eval ', $sh);
+
+        foreach (['$Config', '$DownloadLogs', '$LogsScope', '$ServerLogDir', '$LogsDir', 'Import-DeployConfig', '-get -p *'] as $ps1Marker) {
+            self::assertStringContainsString($ps1Marker, $ps1, sprintf('deploy-update.ps1 muss %s für E-014 enthalten.', $ps1Marker));
+        }
+        self::assertStringNotContainsString('Invoke-Expression', $ps1);
     }
 }
