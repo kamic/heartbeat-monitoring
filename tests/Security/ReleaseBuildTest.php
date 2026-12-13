@@ -447,5 +447,13 @@ final class ReleaseBuildTest extends TestCase
             self::assertStringContainsString($ps1Marker, $ps1, sprintf('deploy-update.ps1 muss %s für E-014 enthalten.', $ps1Marker));
         }
         self::assertStringNotContainsString('Invoke-Expression', $ps1);
+
+        // E-015: Webspace-Wipe / Werkszustand (--wipe-remote / -WipeRemote) mit zweistufigem Schutz
+        foreach (['--wipe-remote', '--with-db-reset', '--yes-wipe-remote', 'run_wipe_remote', 'UNWIDERRUFLICHER WEBSPACE-WIPE', "exakt 'WIPE' eingeben"] as $shWipe) {
+            self::assertStringContainsString($shWipe, $sh, sprintf('deploy-update.sh muss %s für E-015 enthalten.', $shWipe));
+        }
+        foreach (['$WipeRemote', '$WithDbReset', '$YesWipeRemote', 'UNWIDERRUFLICHER WEBSPACE-WIPE', "exakt 'WIPE' eingeben"] as $ps1Wipe) {
+            self::assertStringContainsString($ps1Wipe, $ps1, sprintf('deploy-update.ps1 muss %s für E-015 enthalten.', $ps1Wipe));
+        }
     }
 }

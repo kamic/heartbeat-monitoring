@@ -129,7 +129,16 @@ param(
     [string]$ServerLogDir = '',
 
     [Parameter()]
-    [string]$LogsDir = ''
+    [string]$LogsDir = '',
+
+    [Parameter()]
+    [switch]$WipeRemote,
+
+    [Parameter()]
+    [switch]$WithDbReset,
+
+    [Parameter()]
+    [switch]$YesWipeRemote
 )
 
 Set-StrictMode -Version Latest
@@ -297,7 +306,8 @@ function Invoke-SftpBatch {
         [string]$SftpHost,
         [string]$SftpUser,
         [int]$SftpPort,
-        [string]$KeyFile
+        [string]$KeyFile,
+        [string]$OutputFile = ''
     )
 
     $sftpExe = Get-Command sftp.exe -ErrorAction SilentlyContinue
@@ -312,13 +322,23 @@ function Invoke-SftpBatch {
     )
     if (-not [string]::IsNullOrWhiteSpace($KeyFile)) {
         $argsList += @('-i', $KeyFile, '-b', $BatchFile, "${SftpUser}@${SftpHost}")
-        & $sftpExe.Source @argsList
+        if (-not [string]::IsNullOrWhiteSpace($OutputFile)) {
+            $captured = & $sftpExe.Source @argsList
+            Write-Utf8NoBom -Path $OutputFile -Content (($captured -join "`n") + "`n")
+        } else {
+            & $sftpExe.Source @argsList
+        }
         return $LASTEXITCODE
     }
 
     # Ohne SSH-Key: Batch über stdin ohne -b, damit OpenSSH Passwort interaktiv abfragen kann
     $argsList += @("${SftpUser}@${SftpHost}")
-    Get-Content -LiteralPath $BatchFile -Raw | & $sftpExe.Source @argsList
+    if (-not [string]::IsNullOrWhiteSpace($OutputFile)) {
+        $captured = Get-Content -LiteralPath $BatchFile -Raw | & $sftpExe.Source @argsList
+        Write-Utf8NoBom -Path $OutputFile -Content (($captured -join "`n") + "`n")
+    } else {
+        Get-Content -LiteralPath $BatchFile -Raw | & $sftpExe.Source @argsList
+    }
     return $LASTEXITCODE
 }
 
@@ -521,6 +541,15 @@ if (-not [string]::IsNullOrWhiteSpace($dbAction) -and ($Initial -or -not [string
 }
 if ($DownloadLogs -and ($Initial -or -not [string]::IsNullOrWhiteSpace($Rollback) -or -not [string]::IsNullOrWhiteSpace($dbAction))) {
     Fail-Deploy '-DownloadLogs kann nicht mit -Initial, -Rollback oder -Db* kombiniert werden.'
+}
+if ($WipeRemote -and ($Initial -or -not [string]::IsNullOrWhiteSpace($Rollback) -or -not [string]::IsNullOrWhiteSpace($dbAction) -or $DownloadLogs)) {
+    Fail-Deploy '-WipeRemote kann nicht mit -Initial, -Rollback, -Db* oder -DownloadLogs kombiniert werden.'
+}
+if ($WithDbReset -and -not $WipeRemote) {
+    Fail-Deploy '-WithDbReset ist nur zusammen mit -WipeRemote erlaubt.'
+}
+if ($WithDbReset -and [string]::IsNullOrWhiteSpace($PingHost)) {
+    Fail-Deploy 'Für -WipeRemote -WithDbReset muss -PingHost oder DEPLOY_PING_HOST angegeben werden.'
 }
 
 if (-not [string]::IsNullOrWhiteSpace($ServerLogDir)) {
@@ -780,6 +809,219 @@ try {
             foreach ($f in $srvFiles) {
                 Write-Host ("    {0,-32} {1,10} B  {2}" -f $f.Name, $f.Length, $f.LastWriteTime.ToString('yyyy-MM-dd HH:mm:ss'))
             }
+        }
+        exit 0
+    }
+
+    # ==========================================================================
+    # MODUS E: WEBSPACE-WIPE / WERKSZUSTAND (-WipeRemote, E-015)
+    # ==========================================================================
+    if ($WipeRemote) {
+        Write-Step "Webspace-Wipe / Werkszustand: ${User}@${HostName}:${Port} ($RemoteDir)"
+
+        if ($DryRun) {
+            Write-WarnLine 'DRY-RUN aktiv – kein Server-Zugriff. Geplanter Ablauf:'
+            Write-Host "    1. Rekursives SFTP-Inventar (ls -la) von $RemoteDir (max. Tiefe 20, inkl. Dotfiles, ohne Symlink-Verfolgung)"
+            Write-Host '    2. Installations-Marker-Prüfung (mind. eine Datei aus: config/bootstrap.php, public/index.php, composer.json, var/.deployed-release.json)'
+            Write-Host "    3. Warnung zur manuellen Sicherung von config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/* & var/deploy-backups/* + Quittierung 'WIPE'"
+            if ($WithDbReset) {
+                Write-Host "    4. Vorab-DB-Vollreset (force-reset-db) via https://${PingHost}/cron/deploy-db (solange die App noch online ist)"
+                Write-Host "    5. Bottom-Up SFTP-Löschung aller Dateien (-rm) und Unterordner (-rmdir); $RemoteDir bleibt leer bestehen"
+                Write-Host "    6. Post-Wipe-Prüfung (ls -la auf $RemoteDir)"
+            } else {
+                Write-Host "    4. Bottom-Up SFTP-Löschung aller Dateien (-rm) und Unterordner (-rmdir); $RemoteDir bleibt leer bestehen"
+                Write-Host "    5. Post-Wipe-Prüfung (ls -la auf $RemoteDir)"
+            }
+            exit 0
+        }
+
+        $allFiles = New-Object 'System.Collections.Generic.List[string]'
+        $allDirs = New-Object 'System.Collections.Generic.List[string]'
+        $queue = New-Object 'System.Collections.Generic.List[string]'
+        $queue.Add('')
+
+        $lsBatch = Join-Path $tmpWorkDir 'wipe-ls.sftp'
+        $lsOut = Join-Path $tmpWorkDir 'wipe-ls.out'
+        $deleteBatch = Join-Path $tmpWorkDir 'wipe-delete.sftp'
+
+        Write-Step "Erstelle rekursives SFTP-Inventar von $RemoteDir ..."
+        $depth = 0
+        $maxDepth = 20
+        $lsPromptRegex = '^sftp>\s+ls -la(?:\s+"([^"]+)"|\s+(\S+))?\s*$'
+        $lsEntryRegex = '^([dlcbps-])([rwxstST-]{9})\S*\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$'
+
+        while ($queue.Count -gt 0 -and $depth -lt $maxDepth) {
+            $depth++
+            $batchLines = New-Object 'System.Collections.Generic.List[string]'
+            $batchLines.Add("cd $RemoteDir")
+            foreach ($dir in $queue) {
+                if ([string]::IsNullOrEmpty($dir)) {
+                    $batchLines.Add('ls -la')
+                } else {
+                    $batchLines.Add("ls -la `"$dir`"")
+                }
+            }
+            Write-Utf8NoBom -Path $lsBatch -Content (($batchLines -join "`n") + "`n")
+
+            $lsCode = Invoke-SftpBatch -BatchFile $lsBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile -OutputFile $lsOut
+            if ($lsCode -ne 0) {
+                Fail-Deploy "SFTP-Inventar fehlgeschlagen (Tiefe $depth). Prüfe ob '$RemoteDir' existiert."
+            }
+
+            $nextQueue = New-Object 'System.Collections.Generic.List[string]'
+            $currentDir = ''
+            $seenPrompt = $false
+            foreach ($rawLine in (Get-Content -LiteralPath $lsOut -Encoding UTF8)) {
+                $line = $rawLine.TrimEnd("`r")
+                if ($line -match $lsPromptRegex) {
+                    if (-not [string]::IsNullOrEmpty($Matches[1])) {
+                        $currentDir = $Matches[1]
+                    } elseif (-not [string]::IsNullOrEmpty($Matches[2])) {
+                        $currentDir = $Matches[2]
+                    } else {
+                        $currentDir = ''
+                    }
+                    $seenPrompt = $true
+                    continue
+                }
+                if (-not $seenPrompt) {
+                    continue
+                }
+                if ($line -notmatch $lsEntryRegex) {
+                    continue
+                }
+                $entryType = $Matches[1]
+                $entryName = $Matches[3]
+                if ($entryType -eq 'l') {
+                    $arrowIdx = $entryName.IndexOf(' -> ')
+                    if ($arrowIdx -ge 0) {
+                        $entryName = $entryName.Substring(0, $arrowIdx)
+                    }
+                }
+                if ($entryName -eq '.' -or $entryName -eq '..' -or [string]::IsNullOrEmpty($entryName)) {
+                    continue
+                }
+                if ($entryName.Contains('/') -or $entryName.Contains('\') -or $entryName.Contains('"') -or $entryName.Contains(';') -or ($entryName -match '[\x00-\x1F\x7F]')) {
+                    Fail-Deploy "Unsicherer Remote-Dateiname erkannt: '$entryName'"
+                }
+                $relPath = if ([string]::IsNullOrEmpty($currentDir)) { $entryName } else { "$currentDir/$entryName" }
+                if ($entryType -eq 'd') {
+                    $allDirs.Add($relPath)
+                    $nextQueue.Add($relPath)
+                } else {
+                    $allFiles.Add($relPath)
+                }
+            }
+            $queue = $nextQueue
+        }
+
+        if ($queue.Count -gt 0) {
+            Fail-Deploy "SICHERHEITSSTOPP: Verzeichnistiefe > $maxDepth in '$RemoteDir' überschritten. Abbruch."
+        }
+
+        if ($allFiles.Count -eq 0 -and $allDirs.Count -eq 0) {
+            Write-Pass "Zielverzeichnis '$RemoteDir' ist bereits leer – nichts zu löschen."
+            if ($WithDbReset) {
+                Write-WarnLine '-WithDbReset konnte nicht ausgeführt werden, da keine Anwendungsdateien mehr vorhanden sind.'
+            }
+            exit 0
+        }
+
+        # Stufe 1: Installations-Marker-Prüfung
+        $markers = @('config/bootstrap.php', 'public/index.php', 'composer.json', 'var/.deployed-release.json')
+        $hasMarker = $false
+        foreach ($m in $markers) {
+            if ($allFiles.Contains($m)) {
+                $hasMarker = $true
+                break
+            }
+        }
+        if (-not $hasMarker) {
+            Fail-Deploy "SICHERHEITSSTOPP: '$RemoteDir' enthält keine bekannte Heartbeat-Monitoring-Datei (config/bootstrap.php, public/index.php, composer.json oder var/.deployed-release.json). Wipe abgebrochen!"
+        }
+
+        # Stufe 2: Warnung (inkl. Hinweis auf config/.htaccess) & Quittierung
+        Write-Host ''
+        Write-WarnLine '============================================================================'
+        Write-WarnLine 'ACHTUNG: UNWIDERRUFLICHER WEBSPACE-WIPE (WERKSZUSTAND)'
+        Write-WarnLine '============================================================================'
+        Write-Host "    Ziel-Server    : ${User}@${HostName}:${Port}"
+        Write-Host "    Ziel-Ordner    : $RemoteDir (bleibt danach als leerer Ordner bestehen)"
+        Write-Host "    Inventar       : $($allFiles.Count) Datei(en) und $($allDirs.Count) Unterordner werden gelöscht"
+        if ($WithDbReset) {
+            Write-Host "    Datenbank      : VOLLSTÄNDIGER DB-RESET (-WithDbReset via https://${PingHost}/cron/deploy-db)"
+        } else {
+            Write-Host '    Datenbank      : unverändert (kein -WithDbReset angegeben)'
+        }
+        Write-WarnLine 'ACHTUNG: Auch instanz-spezifische Dateien werden UNWIDERRUFLICH mitgelöscht:'
+        foreach ($crit in @('config/bootstrap.php', 'config/.htpasswd', 'public/.htaccess', 'var/.deployed-release.json')) {
+            if ($allFiles.Contains($crit)) {
+                Write-Host "      - $crit (VORHANDEN)"
+            }
+        }
+        Write-Host '      - var/log/* & var/deploy-backups/* (falls vorhanden)'
+        Write-WarnLine 'Bitte sichere config/bootstrap.php, public/.htaccess und Logs jetzt manuell, falls noch benötigt!'
+        Write-Host ''
+
+        if (-not $YesWipeRemote) {
+            $confirmWipe = Read-Host "Zum unwiderruflichen Löschen exakt 'WIPE' eingeben"
+            if ($confirmWipe -ne 'WIPE') {
+                Fail-Deploy 'Webspace-Wipe abgebrochen (Quittierung nicht erteilt – nichts wurde verändert).'
+            }
+        }
+
+        if ($WithDbReset) {
+            Write-Step 'Führe vorab Datenbank-Vollreset aus (-WithDbReset) ...'
+            $prevYesDb = $YesForceResetDb
+            $YesForceResetDb = [System.Management.Automation.SwitchParameter]::new($true)
+            Invoke-RemoteDbTask -Action 'reset' -ForceReset $true -WorkDir $tmpWorkDir
+            $YesForceResetDb = $prevYesDb
+        }
+
+        $sortedDirs = @($allDirs | Sort-Object -Property @{ Expression = { ($_.ToCharArray() | Where-Object { $_ -eq '/' }).Count }; Descending = $true }, @{ Expression = { $_ }; Descending = $true })
+        $delLines = New-Object 'System.Collections.Generic.List[string]'
+        $delLines.Add("cd $RemoteDir")
+        foreach ($f in $allFiles) {
+            $delLines.Add("-rm `"$f`"")
+        }
+        foreach ($d in $sortedDirs) {
+            $delLines.Add("-rmdir `"$d`"")
+        }
+        Write-Utf8NoBom -Path $deleteBatch -Content (($delLines -join "`n") + "`n")
+
+        Write-Step "Lösche $($allFiles.Count) Datei(en) und $($allDirs.Count) Unterordner per SFTP ..."
+        $delCode = Invoke-SftpBatch -BatchFile $deleteBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile -OutputFile (Join-Path $tmpWorkDir 'wipe-delete.out')
+        if ($delCode -ne 0) {
+            Fail-Deploy "SFTP-Wipe fehlgeschlagen (Exit-Code $delCode)."
+        }
+
+        # Post-Wipe-Prüfung
+        $verifyBatch = Join-Path $tmpWorkDir 'wipe-verify.sftp'
+        $verifyOut = Join-Path $tmpWorkDir 'wipe-verify.out'
+        Write-Utf8NoBom -Path $verifyBatch -Content ("cd $RemoteDir`nls -la`n")
+        Invoke-SftpBatch -BatchFile $verifyBatch -SftpHost $HostName -SftpUser $User -SftpPort $Port -KeyFile $IdentityFile -OutputFile $verifyOut | Out-Null
+
+        $remaining = 0
+        $seenVerify = $false
+        foreach ($rawLine in (Get-Content -LiteralPath $verifyOut -Encoding UTF8)) {
+            $line = $rawLine.TrimEnd("`r")
+            if ($line -match '^sftp>\s+ls -la') {
+                $seenVerify = $true
+                continue
+            }
+            if (-not $seenVerify) { continue }
+            if ($line -match $lsEntryRegex) {
+                $n = $Matches[3]
+                if ($n -ne '.' -and $n -ne '..') {
+                    $remaining++
+                }
+            }
+        }
+
+        if ($remaining -eq 0) {
+            Write-Pass "Webspace-Wipe abgeschlossen: '$RemoteDir' ist jetzt komplett leer (Werkszustand)."
+        } else {
+            Write-WarnLine "Webspace-Wipe ausgeführt, aber $remaining Eintrag/Einträge verblieben in '$RemoteDir' (z. B. hoster-geschützte Dateien)."
         }
         exit 0
     }

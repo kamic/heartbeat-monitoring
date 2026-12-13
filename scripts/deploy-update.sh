@@ -78,6 +78,9 @@ DOWNLOAD_LOGS=0
 LOGS_SCOPE="all"
 SERVER_LOG_DIR=""
 LOCAL_LOG_DIR=""
+WIPE_REMOTE=0
+WITH_DB_RESET=0
+YES_WIPE_REMOTE=0
 
 CLI_HOST=0
 CLI_USER=0
@@ -174,6 +177,15 @@ Log-Download per SFTP (E-014, eigenständiger Modus ohne Build/Deploy):
   --logs-scope <SCOPE>        Auswahl: all (Standard), app (<RemoteDir>/var/log) oder server
   --server-log-dir <PFAD>     Optionales Webserver-/PHP-Log-Verzeichnis am Server (oder DEPLOY_SERVER_LOG_DIR)
   --logs-dir <PFAD>           Lokales Zielverzeichnis (Standard: var/log/remote, bereits in .gitignore)
+
+Webspace-Wipe / Werkszustand (E-015, eigenständiger Modus – unwiderruflich!):
+  --wipe-remote               Löscht ALLE Dateien & Unterordner inkl. Dotfiles innerhalb von <RemoteDir>
+                              (config/bootstrap.php, public/.htaccess, .htpasswd, Logs, Backups);
+                              <RemoteDir> selbst bleibt als leerer Ordner bestehen.
+                              Zweistufiger Schutz: Marker-Prüfung + interaktive Quittierung 'WIPE'.
+  --with-db-reset             (Nur mit --wipe-remote, benötigt --ping-host) Führt vor dem Datei-Wipe
+                              automatisch den DB-Vollreset (--force-reset-db) aus
+  --yes-wipe-remote           Überspringt die interaktive 'WIPE'-Abfrage (für automatisierte Skripte)
   -h, --help                  Zeigt diese Hilfe an
 EOF
 }
@@ -410,6 +422,18 @@ while [[ $# -gt 0 ]]; do
             CLI_LOCAL_LOG_DIR=1
             shift 2
             ;;
+        --wipe-remote)
+            WIPE_REMOTE=1
+            shift
+            ;;
+        --with-db-reset)
+            WITH_DB_RESET=1
+            shift
+            ;;
+        --yes-wipe-remote)
+            YES_WIPE_REMOTE=1
+            shift
+            ;;
         -h|--help)
             show_help
             exit 0
@@ -480,6 +504,15 @@ if [[ -n "$DB_ACTION" && ( "$INITIAL_DEPLOY" -eq 1 || -n "$ROLLBACK_NAME" ) ]]; 
 fi
 if [[ "$DOWNLOAD_LOGS" -eq 1 && ( "$INITIAL_DEPLOY" -eq 1 || -n "$ROLLBACK_NAME" || -n "$DB_ACTION" ) ]]; then
     fail_deploy "--download-logs kann nicht mit --initial, --rollback oder --db-* kombiniert werden."
+fi
+if [[ "$WIPE_REMOTE" -eq 1 && ( "$INITIAL_DEPLOY" -eq 1 || -n "$ROLLBACK_NAME" || -n "$DB_ACTION" || "$DOWNLOAD_LOGS" -eq 1 ) ]]; then
+    fail_deploy "--wipe-remote kann nicht mit --initial, --rollback, --db-* oder --download-logs kombiniert werden."
+fi
+if [[ "$WITH_DB_RESET" -eq 1 && "$WIPE_REMOTE" -ne 1 ]]; then
+    fail_deploy "--with-db-reset ist nur zusammen mit --wipe-remote erlaubt."
+fi
+if [[ "$WITH_DB_RESET" -eq 1 && -z "$PING_HOST" ]]; then
+    fail_deploy "Für --wipe-remote --with-db-reset muss --ping-host oder DEPLOY_PING_HOST angegeben werden."
 fi
 
 case "$LOGS_SCOPE" in
@@ -779,6 +812,254 @@ run_download_logs() {
 
 if [[ "$DOWNLOAD_LOGS" -eq 1 ]]; then
     run_download_logs
+    exit 0
+fi
+
+# ==============================================================================
+# MODUS E: WEBSPACE-WIPE / WERKSZUSTAND (--wipe-remote, E-015)
+# ==============================================================================
+run_wipe_remote() {
+    write_step "Webspace-Wipe / Werkszustand: ${SFTP_USER}@${SFTP_HOST}:${SFTP_PORT} (${REMOTE_DIR})"
+
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        write_warn "DRY-RUN aktiv – kein Server-Zugriff. Geplanter Ablauf:"
+        printf '    1. Rekursives SFTP-Inventar (ls -la) von %s (max. Tiefe 20, inkl. Dotfiles, ohne Symlink-Verfolgung)\n' "$REMOTE_DIR"
+        printf '    2. Installations-Marker-Prüfung (mind. eine Datei aus: config/bootstrap.php, public/index.php, composer.json, var/.deployed-release.json)\n'
+        printf '    3. Warnung zur manuellen Sicherung von config/bootstrap.php, config/.htpasswd, public/.htaccess, var/log/* & var/deploy-backups/* + Quittierung '\''WIPE'\''\n'
+        if [[ "$WITH_DB_RESET" -eq 1 ]]; then
+            printf '    4. Vorab-DB-Vollreset (force-reset-db) via https://%s/cron/deploy-db (solange die App noch online ist)\n' "$PING_HOST"
+            printf '    5. Bottom-Up SFTP-Löschung aller Dateien (-rm) und Unterordner (-rmdir); %s bleibt leer bestehen\n' "$REMOTE_DIR"
+            printf '    6. Post-Wipe-Prüfung (ls -la auf %s)\n' "$REMOTE_DIR"
+        else
+            printf '    4. Bottom-Up SFTP-Löschung aller Dateien (-rm) und Unterordner (-rmdir); %s bleibt leer bestehen\n' "$REMOTE_DIR"
+            printf '    5. Post-Wipe-Prüfung (ls -la auf %s)\n' "$REMOTE_DIR"
+        fi
+        return 0
+    fi
+
+    local files_list="${TMP_WORK_DIR}/wipe-files.txt"
+    local dirs_list="${TMP_WORK_DIR}/wipe-dirs.txt"
+    local queue_file="${TMP_WORK_DIR}/wipe-queue.txt"
+    local next_queue="${TMP_WORK_DIR}/wipe-next-queue.txt"
+    local ls_batch="${TMP_WORK_DIR}/wipe-ls.sftp"
+    local ls_out="${TMP_WORK_DIR}/wipe-ls.out"
+    local delete_batch="${TMP_WORK_DIR}/wipe-delete.sftp"
+
+    : > "$files_list"
+    : > "$dirs_list"
+    printf '\n' > "$queue_file"
+
+    write_step "Erstelle rekursives SFTP-Inventar von ${REMOTE_DIR} ..."
+    local depth=0
+    local max_depth=20
+    while [[ -s "$queue_file" && "$depth" -lt "$max_depth" ]]; do
+        depth=$((depth + 1))
+        php -r '
+declare(strict_types=1);
+$remoteDir = $argv[1];
+$queue = file($argv[2], FILE_IGNORE_NEW_LINES);
+if ($queue === false) {
+    fwrite(STDERR, "Konnte Queue nicht lesen.\n");
+    exit(1);
+}
+$lines = ["cd " . $remoteDir];
+foreach ($queue as $dir) {
+    if ($dir === "") {
+        $lines[] = "ls -la";
+    } else {
+        $lines[] = "ls -la \"" . $dir . "\"";
+    }
+}
+file_put_contents($argv[3], implode("\n", $lines) . "\n");
+' "$REMOTE_DIR" "$queue_file" "$ls_batch"
+
+        run_sftp_batch "$ls_batch" > "$ls_out" || fail_deploy "SFTP-Inventar fehlgeschlagen (Tiefe ${depth}). Prüfe ob '${REMOTE_DIR}' existiert."
+
+        php -r '
+declare(strict_types=1);
+$lsOut = file($argv[1], FILE_IGNORE_NEW_LINES);
+if ($lsOut === false) {
+    exit(1);
+}
+$files = [];
+$dirs = [];
+$currentDir = "";
+$seenPrompt = false;
+foreach ($lsOut as $line) {
+    $line = rtrim($line, "\r");
+    if (preg_match("/^sftp>\s+ls -la(?:\s+\"([^\"]+)\"|\s+(\S+))?\s*$/", $line, $m) === 1) {
+        $currentDir = $m[1] !== "" ? $m[1] : ($m[2] ?? "");
+        $seenPrompt = true;
+        continue;
+    }
+    if (!$seenPrompt) {
+        continue;
+    }
+    if (preg_match("/^([dlcbps-])([rwxstST-]{9})\S*\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/", $line, $m) !== 1) {
+        continue;
+    }
+    $type = $m[1];
+    $name = $m[3];
+    if ($type === "l") {
+        $arrowPos = strpos($name, " -> ");
+        if ($arrowPos !== false) {
+            $name = substr($name, 0, $arrowPos);
+        }
+    }
+    if ($name === "." || $name === ".." || $name === "") {
+        continue;
+    }
+    if (str_contains($name, "/") || str_contains($name, "\\") || str_contains($name, "\"") || str_contains($name, ";") || $name === ".." || preg_match("/[\x00-\x1F\x7F]/", $name) === 1) {
+        fwrite(STDERR, "Unsicherer Remote-Dateiname erkannt: " . $name . "\n");
+        exit(2);
+    }
+    $rel = $currentDir === "" ? $name : ($currentDir . "/" . $name);
+    if ($type === "d") {
+        $dirs[] = $rel;
+    } else {
+        $files[] = $rel;
+    }
+}
+if ($files !== []) {
+    file_put_contents($argv[2], implode("\n", $files) . "\n", FILE_APPEND);
+}
+if ($dirs !== []) {
+    file_put_contents($argv[3], implode("\n", $dirs) . "\n", FILE_APPEND);
+    file_put_contents($argv[4], implode("\n", $dirs) . "\n");
+} else {
+    file_put_contents($argv[4], "");
+}
+' "$ls_out" "$files_list" "$dirs_list" "$next_queue" || fail_deploy "Fehler beim Auswerten des SFTP-Inventars."
+
+        mv "$next_queue" "$queue_file"
+    done
+
+    if [[ -s "$queue_file" ]]; then
+        fail_deploy "SICHERHEITSSTOPP: Verzeichnistiefe > ${max_depth} in '${REMOTE_DIR}' überschritten. Abbruch."
+    fi
+
+    local file_count dir_count
+    file_count="$(wc -l < "$files_list" | tr -d ' ')"
+    dir_count="$(wc -l < "$dirs_list" | tr -d ' ')"
+
+    if [[ "$file_count" -eq 0 && "$dir_count" -eq 0 ]]; then
+        write_pass "Zielverzeichnis '${REMOTE_DIR}' ist bereits leer – nichts zu löschen."
+        if [[ "$WITH_DB_RESET" -eq 1 ]]; then
+            write_warn "--with-db-reset konnte nicht ausgeführt werden, da keine Anwendungsdateien mehr vorhanden sind."
+        fi
+        return 0
+    fi
+
+    # Stufe 1: Installations-Marker-Prüfung (verhindert Löschen eines fremden Ordners)
+    local has_marker=0
+    for marker in "config/bootstrap.php" "public/index.php" "composer.json" "var/.deployed-release.json"; do
+        if grep -Fxq "$marker" "$files_list"; then
+            has_marker=1
+            break
+        fi
+    done
+    if [[ "$has_marker" -ne 1 ]]; then
+        fail_deploy "SICHERHEITSSTOPP: '${REMOTE_DIR}' enthält keine bekannte Heartbeat-Monitoring-Datei (config/bootstrap.php, public/index.php, composer.json oder var/.deployed-release.json). Wipe abgebrochen!"
+    fi
+
+    # Stufe 2: Warnung (inkl. Hinweis auf config/.htaccess) & Quittierung
+    printf '\n'
+    write_warn "============================================================================"
+    write_warn "ACHTUNG: UNWIDERRUFLICHER WEBSPACE-WIPE (WERKSZUSTAND)"
+    write_warn "============================================================================"
+    printf '    Ziel-Server    : %s@%s:%s\n' "$SFTP_USER" "$SFTP_HOST" "$SFTP_PORT"
+    printf '    Ziel-Ordner    : %s (bleibt danach als leerer Ordner bestehen)\n' "$REMOTE_DIR"
+    printf '    Inventar       : %s Datei(en) und %s Unterordner werden gelöscht\n' "$file_count" "$dir_count"
+    if [[ "$WITH_DB_RESET" -eq 1 ]]; then
+        printf '    Datenbank      : VOLLSTÄNDIGER DB-RESET (--with-db-reset via https://%s/cron/deploy-db)\n' "$PING_HOST"
+    else
+        printf '    Datenbank      : unverändert (kein --with-db-reset angegeben)\n'
+    fi
+    write_warn "ACHTUNG: Auch instanz-spezifische Dateien werden UNWIDERRUFLICH mitgelöscht:"
+    for critical in "config/bootstrap.php" "config/.htpasswd" "public/.htaccess" "var/.deployed-release.json"; do
+        if grep -Fxq "$critical" "$files_list"; then
+            printf '      - %s (VORHANDEN)\n' "$critical"
+        fi
+    done
+    printf '      - var/log/* & var/deploy-backups/* (falls vorhanden)\n'
+    write_warn "Bitte sichere config/bootstrap.php, public/.htaccess und Logs jetzt manuell, falls noch benötigt!"
+    printf '\n'
+
+    if [[ "$YES_WIPE_REMOTE" -ne 1 ]]; then
+        local confirm_wipe=""
+        read -r -p "Zum unwiderruflichen Löschen exakt 'WIPE' eingeben: " confirm_wipe
+        if [[ "$confirm_wipe" != "WIPE" ]]; then
+            fail_deploy "Webspace-Wipe abgebrochen (Quittierung nicht erteilt – nichts wurde verändert)."
+        fi
+    fi
+
+    if [[ "$WITH_DB_RESET" -eq 1 ]]; then
+        write_step "Führe vorab Datenbank-Vollreset aus (--with-db-reset) ..."
+        local prev_yes_db="$YES_FORCE_RESET_DB"
+        YES_FORCE_RESET_DB=1
+        run_remote_db_task "reset" 1
+        YES_FORCE_RESET_DB="$prev_yes_db"
+    fi
+
+    php -r '
+declare(strict_types=1);
+$remoteDir = $argv[1];
+$files = file($argv[2], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+$dirs = file($argv[3], FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+usort($dirs, static function (string $a, string $b): int {
+    $da = substr_count($a, "/");
+    $db = substr_count($b, "/");
+    if ($da !== $db) {
+        return $db <=> $da;
+    }
+    return strcmp($b, $a);
+});
+$lines = ["cd " . $remoteDir];
+foreach ($files as $f) {
+    $lines[] = "-rm \"" . $f . "\"";
+}
+foreach ($dirs as $d) {
+    $lines[] = "-rmdir \"" . $d . "\"";
+}
+file_put_contents($argv[4], implode("\n", $lines) . "\n");
+' "$REMOTE_DIR" "$files_list" "$dirs_list" "$delete_batch"
+
+    write_step "Lösche ${file_count} Datei(en) und ${dir_count} Unterordner per SFTP ..."
+    run_sftp_batch "$delete_batch" >/dev/null || fail_deploy "SFTP-Wipe fehlgeschlagen."
+
+    # Post-Wipe-Prüfung
+    local verify_batch="${TMP_WORK_DIR}/wipe-verify.sftp"
+    local verify_out="${TMP_WORK_DIR}/wipe-verify.out"
+    printf 'cd %s\nls -la\n' "$REMOTE_DIR" > "$verify_batch"
+    run_sftp_batch "$verify_batch" > "$verify_out" || true
+
+    local remaining
+    remaining="$(php -r '
+declare(strict_types=1);
+$lines = file($argv[1], FILE_IGNORE_NEW_LINES) ?: [];
+$count = 0;
+$seen = false;
+foreach ($lines as $line) {
+    $line = rtrim($line, "\r");
+    if (preg_match("/^sftp>\s+ls -la/", $line) === 1) { $seen = true; continue; }
+    if (!$seen) { continue; }
+    if (preg_match("/^([dlcbps-])([rwxstST-]{9})\S*\s+\d+\s+\S+\s+\S+\s+\d+\s+\S+\s+\S+\s+\S+\s+(.+)$/", $line, $m) === 1) {
+        $name = $m[3];
+        if ($name !== "." && $name !== "..") { $count++; }
+    }
+}
+echo $count;
+' "$verify_out")"
+
+    if [[ "$remaining" -eq 0 ]]; then
+        write_pass "Webspace-Wipe abgeschlossen: '${REMOTE_DIR}' ist jetzt komplett leer (Werkszustand)."
+    else
+        write_warn "Webspace-Wipe ausgeführt, aber ${remaining} Eintrag/Einträge verblieben in '${REMOTE_DIR}' (z. B. hoster-geschützte Dateien)."
+    fi
+}
+
+if [[ "$WIPE_REMOTE" -eq 1 ]]; then
+    run_wipe_remote
     exit 0
 fi
 

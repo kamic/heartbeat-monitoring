@@ -308,6 +308,7 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
 - **Konfigurationsdatei `.deploy.env` (optional, empfohlen):** Vorlage [`.deploy.env.example`](.deploy.env.example) als `.deploy.env` ins Projekt-Root kopieren (ist in `.gitignore`, wird niemals committet oder ins Release gebaut). Beide Skripte laden `.deploy.env` automatisch (Override via `--config` / `-Config`; CLI-Parameter überschreiben stets Config-Werte). Passwort-/Secret-Keys werden aktiv abgelehnt (`ASVS V13.3.1`).
 - **ASVS-konforme Authentifizierung:** Bewusst **kein** Klartext-Passwort-Parameter; unterstützt SSH-Key (`-i` / `-IdentityFile` bzw. `DEPLOY_IDENTITY_FILE`) oder interaktive OpenSSH-Passwortabfrage.
 - **SFTP-Log-Download (`--download-logs` / `-DownloadLogs`):** Eigenständiger Modus zum Herunterladen der Produktions-App-Logs (`<RemoteDir>/var/log/`) und optionaler Server-/PHP-Logs (`DEPLOY_SERVER_LOG_DIR` / `--server-log-dir`) in das bereits git-ignorierte lokale Verzeichnis `var/log/remote/{app,server}/` (mit `--logs-scope all|app|server`, `--logs-dir` und `--dry-run`, ohne Remote-Dateien zu löschen).
+- **Webspace-Wipe / Werkszustand (`--wipe-remote` / `-WipeRemote`):** Entfernt alle Dateien & Unterordner inkl. Dotfiles (`config/bootstrap.php`, `public/.htaccess`, `.htpasswd`, `var/log/*`, `var/deploy-backups/*`) per reinem SFTP (Bottom-Up), sodass `<RemoteDir>` als leeres Verzeichnis verbleibt. Mit optionalem `--with-db-reset` / `-WithDbReset` wird zuvor automatisch der DB-Vollreset ausgeführt. Zweistufig geschützt durch Installations-Marker-Prüfung, ausdrückliche Sicherungswarnung für `config`/`.htaccess` und interaktive Quittierung `WIPE`.
 
 ```bash
 # Mit `.deploy.env` im Projekt-Root entfallen --host, --user, --remote-dir, -i, --ping-host usw.:
@@ -316,6 +317,7 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
 ./scripts/deploy-update.sh --db-status
 ./scripts/deploy-update.sh --download-logs               # App- & ggf. Server-Logs nach var/log/remote/
 ./scripts/deploy-update.sh --download-logs --logs-scope app --dry-run
+./scripts/deploy-update.sh --wipe-remote --with-db-reset --dry-run   # Werkszustand-Vorschau (DB + Webspace)
 
 # 0. Einmaliges Erst-Deployment in ein frisches/leeres Zielverzeichnis (inkl. 2-Subdomain .htaccess):
 ./scripts/deploy-update.sh --initial --host sftp.world4you.com --user ftp12345 \
@@ -354,6 +356,7 @@ Für reguläre Code- und Abhängigkeits-Updates auf einer laufenden World4You-In
 # Äquivalent unter Windows PowerShell (OpenSSH sftp.exe):
 .\scripts\deploy-update.ps1 -DryRun                      # nutzt .deploy.env automatisch
 .\scripts\deploy-update.ps1 -DownloadLogs                # lädt Logs nach var\log\remote\
+.\scripts\deploy-update.ps1 -WipeRemote -WithDbReset -DryRun  # Werkszustand-Vorschau (DB + Webspace)
 .\scripts\deploy-update.ps1 -HostName sftp.world4you.com -User ftp12345 `
   -RemoteDir /home/.sites/123/site456/heartbeat-monitoring -DryRun
 ```

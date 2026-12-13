@@ -268,4 +268,9 @@ Um Fehlkonfigurationen, Hosting-Eigenheiten oder verpasste Alarme sicher auszusc
   - WSL: `./scripts/deploy-update.sh --download-logs` (optional `--logs-scope all|app|server`, `--server-log-dir <PFAD>`, `--logs-dir <PFAD>`, `--dry-run`)
   - PowerShell: `.\scripts\deploy-update.ps1 -DownloadLogs` (optional `-LogsScope all|app|server`, `-ServerLogDir <PFAD>`, `-LogsDir <PFAD>`, `-DryRun`)
   - Lädt App-Logs (`<RemoteDir>/var/log/`) nach `var/log/remote/app/` und (falls `DEPLOY_SERVER_LOG_DIR` gesetzt) Webserver-/PHP-Logs nach `var/log/remote/server/`, ohne Remote-Dateien zu verändern (`var/log/` ist git-ignoriert).
+- [ ] **Webspace komplett zurücksetzen / Werkszustand (`E-015`, unwiderruflich!):**
+  - **Vorab manuell sichern:** `config/bootstrap.php`, `public/.htaccess`, ggf. `config/.htpasswd`, `.hbbak`-Backup und Logs (`--download-logs`).
+  - Nur Webspace-Dateien leeren: `./scripts/deploy-update.sh --wipe-remote` bzw. `.\scripts\deploy-update.ps1 -WipeRemote`
+  - Webspace **und** Datenbank komplett zurücksetzen: `./scripts/deploy-update.sh --wipe-remote --with-db-reset` bzw. `.\scripts\deploy-update.ps1 -WipeRemote -WithDbReset`
+  - Geschützt durch Installations-Marker-Prüfung, Warnhinweis zu `config`/`.htaccess` und Quittierung `WIPE`; `<RemoteDir>` bleibt als leeres Verzeichnis bestehen (danach erneutes `--initial` möglich).
 - [ ] **Alternativ (manueller SFTP-Upload):** Neues Release-Paket via `./scripts/build-release.sh --output /mnt/c/...` (oder `.\scripts\build-release.ps1 -Version vX.Y.Z`) bauen und per SFTP einspielen — dabei **`config/bootstrap.php`**, **`config/.htpasswd`** und die angepasste **`public/.htaccess`** auf dem Server **nicht überschreiben**!
