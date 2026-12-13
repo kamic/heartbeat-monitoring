@@ -16,6 +16,12 @@
 Options -Indexes -MultiViews
 AddDefaultCharset UTF-8
 
+# ASVS V13.4.2 / ZAP 10023: Generische Fehlerseiten ohne Apache-Standardtext
+ErrorDocument 403 "Zugriff verweigert."
+ErrorDocument 404 "Nicht gefunden."
+ErrorDocument 405 "Methode nicht zulässig."
+ErrorDocument 500 "Ein interner Fehler ist aufgetreten."
+
 <FilesMatch "(^\.|(\.(bak|conf|dist|env|example|htpasswd|ini|key|log|neon|pem|phar|sh|sql|sqlite|sqlite3|xml|yaml|yml)$))">
     <IfModule mod_authz_core.c>
         Require all denied
@@ -71,7 +77,9 @@ AddDefaultCharset UTF-8
 
 <IfModule mod_headers.c>
     Header always unset X-Powered-By
-    Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains" env=HTTPS
+    <If "%{HTTPS} == 'on' || %{HTTP:X-Forwarded-Proto} == 'https'">
+        Header always setifempty Strict-Transport-Security "max-age=31536000; includeSubDomains"
+    </If>
     Header always setifempty X-Content-Type-Options "nosniff"
     Header always setifempty Referrer-Policy "same-origin"
     Header always setifempty X-Frame-Options "DENY"
@@ -80,8 +88,9 @@ AddDefaultCharset UTF-8
     Header always setifempty Cross-Origin-Embedder-Policy "require-corp"
     Header always setifempty Cross-Origin-Resource-Policy "same-origin"
     Header always setifempty Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; form-action 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; frame-ancestors 'none'"
+    Header always setifempty Cache-Control "no-store, no-cache, must-revalidate"
 
     <FilesMatch "\.(css|js|svg|png|ico|woff2)$">
-        Header set Cache-Control "public, max-age=86400"
+        Header always set Cache-Control "public, max-age=86400"
     </FilesMatch>
 </IfModule>

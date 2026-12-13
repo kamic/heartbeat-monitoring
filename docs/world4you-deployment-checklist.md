@@ -194,9 +194,11 @@ Alle folgenden Prüfungen direkt gegen die produktive World4You-Instanz ausführ
 - [ ] **Security-Header verifizieren (`V3.4.1`–`V3.4.6`):**
   ```bash
   curl -sI "https://ops-<zufall>.deinedomain.at/login"
+  # Auch direkt von Apache abgewiesene Pfade (404/403) müssen HSTS & Cache-Control: no-store senden:
+  curl -i "https://ops-<zufall>.deinedomain.at/api"
   ```
   Pflicht-Header in der Antwort:
-  - `Strict-Transport-Security: max-age=31536000; includeSubDomains`
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains` *(auch auf Apache-404/403-Antworten)*
   - `Content-Security-Policy` ohne `unsafe-inline`/`unsafe-eval` und mit `frame-ancestors 'none'; object-src 'none'; base-uri 'none'`
   - `X-Content-Type-Options: nosniff`
   - `Referrer-Policy: same-origin` *(auf der UI-Subdomain; `no-referrer` auf der Ping-/Cron-Subdomain)*
@@ -204,8 +206,9 @@ Alle folgenden Prüfungen direkt gegen die produktive World4You-Instanz ausführ
   - `Cross-Origin-Opener-Policy: same-origin`
   - `Cross-Origin-Embedder-Policy: require-corp`
   - `Cross-Origin-Resource-Policy: same-origin`
-  - `Cache-Control: no-store, no-cache, must-revalidate` (auf dynamischen Antworten)
+  - `Cache-Control: no-store, no-cache, must-revalidate` *(auf dynamischen Antworten & Apache-Fehlerseiten; statische Assets `public, max-age=86400`)*
   - **Kein** `X-Powered-By`
+  - *Hinweis für Updates:* Da `public/.htaccess` durch das Update-Skript bewusst geschützt bleibt, müssen Änderungen an den Vorlagen unter `config/htaccess/` nach einem Release manuell in die produktive `public/.htaccess` übernommen werden.
 - [ ] **Session-Cookie prüfen (`V3.3.1`–`V3.3.4`):** Nach dem Login im Browser-DevTools kontrollieren, dass das Session-Cookie `__Host-hb_session` die Flags `Secure`, `HttpOnly`, `SameSite=Strict`, `Path=/` und **kein** `Domain`-Attribut trägt.
 - [ ] **Erstes verschlüsseltes Komplett-Backup erzeugen:** Unter `/admin/backup` ein `.hbbak`-Archiv herunterladen und das gewählte Backup-Passwort im Passwortmanager sichern.
 
