@@ -46,26 +46,42 @@
                 <span>{{ t('nav.account') }}</span>
             </a>
             {% if _is_admin %}
-                <a class="nav-link" href="/admin/users" {% if is_active_nav(_current_path, '/admin/users') %}aria-current="page"{% endif %}>
-                    {{ svg_icon('users', 'sm') }}
-                    <span>{{ t('nav.admin_users') }}</span>
-                </a>
-                <a class="nav-link" href="/admin/settings" {% if is_active_nav(_current_path, '/admin/settings') %}aria-current="page"{% endif %}>
-                    {{ svg_icon('settings', 'sm') }}
-                    <span>{{ t('nav.admin_settings') }}</span>
-                </a>
-                <a class="nav-link" href="/admin/system-updates" {% if is_active_nav(_current_path, '/admin/system-updates') %}aria-current="page"{% endif %}>
-                    {{ svg_icon('shield', 'sm') }}
-                    <span>{{ t('nav.admin_updates') }}</span>
-                </a>
-                <a class="nav-link" href="/admin/audit-log" {% if is_active_nav(_current_path, '/admin/audit-log') %}aria-current="page"{% endif %}>
-                    {{ svg_icon('layers', 'sm') }}
-                    <span>{{ t('nav.admin_audit') }}</span>
-                </a>
-                <a class="nav-link" href="/admin/backup" {% if is_active_nav(_current_path, '/admin/backup') %}aria-current="page"{% endif %}>
-                    {{ svg_icon('database', 'sm') }}
-                    <span>{{ t('nav.admin_backup') }}</span>
-                </a>
+                <div class="nav-dropdown" data-nav-dropdown>
+                    <button
+                        type="button"
+                        class="nav-link nav-dropdown__trigger"
+                        data-nav-dropdown-toggle
+                        aria-expanded="false"
+                        aria-controls="nav-admin-menu"
+                        {% if is_active_nav(_current_path, '/admin') %}data-nav-active="true"{% endif %}
+                    >
+                        {{ svg_icon('shield', 'sm') }}
+                        <span>{{ t('nav.admin_menu') }}</span>
+                        <span class="nav-dropdown__chevron" aria-hidden="true">{{ svg_icon('chevron-down', 'xs') }}</span>
+                    </button>
+                    <div id="nav-admin-menu" class="nav-dropdown__menu" data-nav-dropdown-menu>
+                        <a class="nav-link nav-dropdown__item" href="/admin/users" {% if is_active_nav(_current_path, '/admin/users') %}aria-current="page"{% endif %}>
+                            {{ svg_icon('users', 'sm') }}
+                            <span>{{ t('nav.admin_users') }}</span>
+                        </a>
+                        <a class="nav-link nav-dropdown__item" href="/admin/settings" {% if is_active_nav(_current_path, '/admin/settings') %}aria-current="page"{% endif %}>
+                            {{ svg_icon('settings', 'sm') }}
+                            <span>{{ t('nav.admin_settings') }}</span>
+                        </a>
+                        <a class="nav-link nav-dropdown__item" href="/admin/system-updates" {% if is_active_nav(_current_path, '/admin/system-updates') %}aria-current="page"{% endif %}>
+                            {{ svg_icon('shield', 'sm') }}
+                            <span>{{ t('nav.admin_updates') }}</span>
+                        </a>
+                        <a class="nav-link nav-dropdown__item" href="/admin/audit-log" {% if is_active_nav(_current_path, '/admin/audit-log') %}aria-current="page"{% endif %}>
+                            {{ svg_icon('layers', 'sm') }}
+                            <span>{{ t('nav.admin_audit') }}</span>
+                        </a>
+                        <a class="nav-link nav-dropdown__item" href="/admin/backup" {% if is_active_nav(_current_path, '/admin/backup') %}aria-current="page"{% endif %}>
+                            {{ svg_icon('database', 'sm') }}
+                            <span>{{ t('nav.admin_backup') }}</span>
+                        </a>
+                    </div>
+                </div>
             {% endif %}
         </nav>
 
@@ -138,6 +154,7 @@
                 </a>
             </li>
             {% if _is_admin %}
+                <li class="nav-drawer__section" aria-hidden="true">{{ t('nav.admin_section') }}</li>
                 <li>
                     <a class="nav-link" href="/admin/users" {% if is_active_nav(_current_path, '/admin/users') %}aria-current="page"{% endif %}>
                         {{ svg_icon('users', 'sm') }}

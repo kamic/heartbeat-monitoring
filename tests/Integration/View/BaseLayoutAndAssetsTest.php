@@ -151,12 +151,16 @@ final class BaseLayoutAndAssetsTest extends TestCase
         self::assertStringNotContainsString('<script>alert', $viewerHtml);
         self::assertStringContainsString('&lt;script&gt;alert(&quot;xss&quot;)&lt;/script&gt;', $viewerHtml);
         self::assertStringContainsString('href="/locations"', $viewerHtml);
+        self::assertStringContainsString('<span>Konto</span>', $viewerHtml);
+        self::assertStringNotContainsString('data-nav-dropdown', $viewerHtml);
+        self::assertStringNotContainsString('id="nav-admin-menu"', $viewerHtml);
         self::assertStringNotContainsString('href="/admin/users"', $viewerHtml);
         self::assertStringNotContainsString('href="/admin/settings"', $viewerHtml);
         self::assertStringNotContainsString('href="/admin/system-updates"', $viewerHtml);
         self::assertStringNotContainsString('href="/admin/audit-log"', $viewerHtml);
+        self::assertStringNotContainsString('href="/admin/backup"', $viewerHtml);
 
-        // 3. Basis-Layout für Admin: alle Admin-Navigationslinks vorhanden
+        // 3. Basis-Layout für Admin: Admin-Dropdown (E-012) aktiv auf `/admin/*` & alle 5 Admin-Links vorhanden
         $admin = new User('admin_user', 'admin@example.test', 'hash-placeholder', UserRole::Admin);
         $adminHtml = $twig->render('layout/base.html.twig', [
             'app_name' => 'Heartbeat Monitoring',
@@ -165,10 +169,15 @@ final class BaseLayoutAndAssetsTest extends TestCase
             'csrf_token' => 'token456',
         ]);
 
+        self::assertStringContainsString('data-nav-dropdown', $adminHtml);
+        self::assertStringContainsString('id="nav-admin-menu"', $adminHtml);
+        self::assertStringContainsString('data-nav-active="true"', $adminHtml);
+        self::assertStringContainsString('<span>Admin</span>', $adminHtml);
         self::assertStringContainsString('href="/admin/users"', $adminHtml);
         self::assertStringContainsString('href="/admin/settings"', $adminHtml);
         self::assertStringContainsString('href="/admin/system-updates"', $adminHtml);
         self::assertStringContainsString('href="/admin/audit-log"', $adminHtml);
+        self::assertStringContainsString('href="/admin/backup"', $adminHtml);
     }
 
     public function testAllSvgRegistryIconsExistInLocalSpriteAndAreScriptFree(): void
