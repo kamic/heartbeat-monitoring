@@ -376,12 +376,12 @@ Mit [`scripts/verify-backup.sh`](scripts/verify-backup.sh) lässt sich jede vers
 wsl ./scripts/verify-backup.sh "C:\Users\mkain\Downloads\heartbeat-backup.hbbak" --serve
 ```
 
-### Automatisierte Multi-Cloud-Backups (`/admin/backup`, `E-017` / `E-018`)
+### Automatisierte Multi-Cloud-Backups (`/admin/backup`, `E-017`–`E-019`)
 
 Unter **Admin → Backup & Restore** lassen sich beliebig viele Cloud-Speicherziele parallel einrichten, über den **Bearbeiten**-Button in der Aktionen-Spalte nachträglich anpassen (ohne gespeicherte Secrets neu eingeben zu müssen) und nach Zeitplan (täglich oder wöchentlich in `app.timezone` über `/cron/run`) automatisch mit verschlüsselten `.hbbak`-Komplettarchiven versorgen:
 
 - **Unterstützte Provider (reines `ext-curl` über `SafeHttpClient`, 0 schwere SDKs):**
-  - **Google Drive** (OAuth2 mit In-App-„Verbinden“-Button, Least-Privilege-Scope `https://www.googleapis.com/auth/drive.file`, optional Zielordner-ID)
+  - **Google Drive** (OAuth2 mit In-App-„Verbinden“-Button, Least-Privilege-Scope `https://www.googleapis.com/auth/drive.file`, optionaler Zielordner-Name wird von der App automatisch angelegt oder bestehende App-Ordner-ID unter „Erweitert“)
   - **S3-kompatibel** (AWS Signature Version 4: AWS S3, Cloudflare R2, Backblaze B2, Hetzner Object Storage, MinIO)
   - **WebDAV** (HTTPS Basic Auth: Nextcloud, ownCloud, Hetzner Storage Box, Strato HiDrive)
   - **Dropbox** (OAuth2 mit In-App-„Verbinden“-Button oder manuellem Refresh-Token)

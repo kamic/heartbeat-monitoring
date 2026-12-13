@@ -753,6 +753,7 @@ final readonly class CloudBackupService implements CronCloudBackupRunnerInterfac
         $safeConfig = match ($provider) {
             CloudBackupProvider::GoogleDrive => [
                 'client_id' => is_string($config['client_id'] ?? null) ? $config['client_id'] : '',
+                'folder_name' => is_string($config['folder_name'] ?? null) ? $config['folder_name'] : '',
                 'folder_id' => is_string($config['folder_id'] ?? null) ? $config['folder_id'] : '',
                 'has_client_secret' => is_string($config['client_secret'] ?? null) && $config['client_secret'] !== '',
                 'has_refresh_token' => is_string($config['refresh_token'] ?? null) && $config['refresh_token'] !== '',
@@ -828,6 +829,7 @@ final readonly class CloudBackupService implements CronCloudBackupRunnerInterfac
         $clientId = $this->strInput($input, 'client_id');
         $clientSecret = $this->secretInput($input, 'client_secret', $existing);
         $refreshToken = $this->secretInput($input, 'refresh_token', $existing);
+        $folderName = $this->strInput($input, 'folder_name');
         $folderId = $this->strInput($input, 'folder_id');
 
         if ($clientId === '') {
@@ -835,6 +837,9 @@ final readonly class CloudBackupService implements CronCloudBackupRunnerInterfac
         }
         if ($clientSecret === '') {
             $errors[] = 'Google OAuth2 Client-Secret ist erforderlich.';
+        }
+        if ($folderName !== '' && (mb_strlen($folderName, 'UTF-8') > 100 || preg_match('/[\x00-\x1F\x7F\/\\\\]/', $folderName) === 1)) {
+            $errors[] = 'Ungültiger Google-Drive-Ordnername (max. 100 Zeichen, keine Schrägstriche oder Steuerzeichen).';
         }
         if ($folderId !== '' && preg_match('/^[A-Za-z0-9_-]{3,128}$/', $folderId) !== 1) {
             $errors[] = 'Ungültige Google-Drive-Ordner-ID (nur Buchstaben, Ziffern, - und _).';
@@ -844,6 +849,7 @@ final readonly class CloudBackupService implements CronCloudBackupRunnerInterfac
             'client_id' => $clientId,
             'client_secret' => $clientSecret,
             'refresh_token' => $refreshToken,
+            'folder_name' => $folderName,
             'folder_id' => $folderId,
         ];
     }

@@ -51,6 +51,96 @@ final class CloudBackupAdaptersTest extends TestCase
         self::assertStringContainsString('/files/file_001', $http->recordedRequests[5]['url']);
     }
 
+    public function testGoogleDriveAutoCreatesFolderByNameAndEscapesQuery(): void
+    {
+        $http = $this->createFakeHttpClient([
+            // testConnection: Token -> Ordnersuche (leer) -> Ordner anlegen
+            new HttpResponse(200, '{"access_token":"gd_tok_1"}'),
+            new HttpResponse(200, '{"files":[]}'),
+            new HttpResponse(200, '{"id":"folder_auto_1","name":"Bob\'s Backups"}'),
+            // uploadBackup: Token -> Ordnersuche (gefunden, idempotent) -> Upload
+            new HttpResponse(200, '{"access_token":"gd_tok_2"}'),
+            new HttpResponse(200, '{"files":[{"id":"folder_auto_1","name":"Bob\'s Backups"}]}'),
+            new HttpResponse(200, '{"id":"file_999","name":"heartbeat-backup-20261213-120000Z.hbbak","size":"8","modifiedTime":"2026-12-13T12:00:00Z"}'),
+            // listBackups bei nicht existierendem Ordner: Token -> Ordnersuche (leer) -> kein POST
+            new HttpResponse(200, '{"access_token":"gd_tok_3"}'),
+            new HttpResponse(200, '{"files":[]}'),
+        ]);
+
+        $adapter = new GoogleDriveBackupAdapter($http);
+        $config = [
+            'client_id' => 'cid',
+            'client_secret' => 'csec',
+            'refresh_token' => 'rtok',
+            'folder_name' => "Bob's Backups",
+        ];
+
+        $message = $adapter->testConnection($config);
+        self::assertStringContainsString("Bob's Backups", $message);
+        self::assertStringContainsString('folder_auto_1', $message);
+
+        // Query-Escaping (ASVS V1.2.1): Single-Quote muss escaped sein
+        self::assertSame('GET', $http->recordedRequests[1]['method']);
+        $parsedQuery = [];
+        parse_str((string) parse_url($http->recordedRequests[1]['url'], PHP_URL_QUERY), $parsedQuery);
+        self::assertIsString($parsedQuery['q'] ?? null);
+        self::assertStringContainsString("name = 'Bob\\'s Backups'", $parsedQuery['q']);
+        self::assertStringContainsString("mimeType = 'application/vnd.google-apps.folder'", $parsedQuery['q']);
+
+        // Ordner-Erstellung via POST
+        self::assertSame('POST', $http->recordedRequests[2]['method']);
+        self::assertStringContainsString('/drive/v3/files?fields=id,name', $http->recordedRequests[2]['url']);
+        self::assertStringContainsString('application/vnd.google-apps.folder', (string) $http->recordedRequests[2]['body']);
+
+        // Upload nutzt gefundenen Ordner ohne erneutes POST
+        $uploaded = $adapter->uploadBackup($config, 'heartbeat-backup-20261213-120000Z.hbbak', 'DATA1234');
+        self::assertSame('file_999', $uploaded->remoteId);
+        self::assertSame('POST', $http->recordedRequests[5]['method']);
+        self::assertStringContainsString('"parents":["folder_auto_1"]', (string) $http->recordedRequests[5]['body']);
+
+        // listBackups legt keinen Ordner an, wenn noch nicht vorhanden
+        $listed = $adapter->listBackups($config);
+        self::assertSame([], $listed);
+        self::assertCount(8, $http->recordedRequests);
+    }
+
+    public function testGoogleDriveNotFoundFolderHintMentionsDriveFileScope(): void
+    {
+        $http = $this->createFakeHttpClient([
+            new HttpResponse(200, '{"access_token":"gd_tok_1"}'),
+            new HttpResponse(404, '{"error":{"code":404,"message":"File not found"}}'),
+        ]);
+
+        $adapter = new GoogleDriveBackupAdapter($http);
+
+        $this->expectException(CloudBackupException::class);
+        $this->expectExceptionMessage('drive.file');
+        $adapter->testConnection([
+            'client_id' => 'cid',
+            'client_secret' => 'csec',
+            'refresh_token' => 'rtok',
+            'folder_id' => 'manual_folder_999',
+        ]);
+    }
+
+    public function testGoogleDriveRejectsInvalidFolderName(): void
+    {
+        $http = $this->createFakeHttpClient([
+            new HttpResponse(200, '{"access_token":"gd_tok_1"}'),
+        ]);
+
+        $adapter = new GoogleDriveBackupAdapter($http);
+
+        $this->expectException(CloudBackupException::class);
+        $this->expectExceptionMessage('Ungültiger Google-Drive-Ordnername');
+        $adapter->testConnection([
+            'client_id' => 'cid',
+            'client_secret' => 'csec',
+            'refresh_token' => 'rtok',
+            'folder_name' => 'bad/folder',
+        ]);
+    }
+
     public function testS3SigV4SignatureAndListObjectsXml(): void
     {
         $xml = <<<'XML'

@@ -369,6 +369,7 @@ final class CloudBackupIntegrationTest extends TestCase
             'client_id' => 'gd-client-1',
             'client_secret' => 'initial_gd_secret_123',
             'refresh_token' => 'initial_gd_refresh_456',
+            'folder_name' => 'Heartbeat-Backups',
             'folder_id' => 'folder_old_123',
         ], '127.0.0.1');
 
@@ -384,6 +385,7 @@ final class CloudBackupIntegrationTest extends TestCase
             'client_id' => 'gd-client-2',
             'client_secret' => '',
             'refresh_token' => '',
+            'folder_name' => 'Heartbeat-Backups-Neu',
             'folder_id' => 'folder_new_456',
         ], '127.0.0.1');
 
@@ -397,12 +399,14 @@ final class CloudBackupIntegrationTest extends TestCase
         self::assertSame('gd-client-2', $decrypted['client_id']);
         self::assertSame('initial_gd_secret_123', $decrypted['client_secret']);
         self::assertSame('initial_gd_refresh_456', $decrypted['refresh_token']);
+        self::assertSame('Heartbeat-Backups-Neu', $decrypted['folder_name']);
         self::assertSame('folder_new_456', $decrypted['folder_id']);
 
         // Redacted View liefert nicht-geheime Felder & Flags, aber keine Klartext-Secrets
         $listed = $service->listTargets($this->admin, '127.0.0.1');
         self::assertCount(1, $listed);
         self::assertSame('gd-client-2', $listed[0]['config']['client_id']);
+        self::assertSame('Heartbeat-Backups-Neu', $listed[0]['config']['folder_name']);
         self::assertSame('folder_new_456', $listed[0]['config']['folder_id']);
         self::assertTrue($listed[0]['config']['has_client_secret']);
         self::assertTrue($listed[0]['config']['has_refresh_token']);
@@ -417,12 +421,23 @@ final class CloudBackupIntegrationTest extends TestCase
             'client_id' => 'gd-client-2',
             'client_secret' => 'rotated_gd_secret_789',
             'refresh_token' => '',
+            'folder_name' => 'Heartbeat-Backups-Neu',
             'folder_id' => 'folder_new_456',
         ], '127.0.0.1');
 
         $decryptedAfterRotation = $service->decryptTargetConfig($rotated);
         self::assertSame('rotated_gd_secret_789', $decryptedAfterRotation['client_secret']);
         self::assertSame('initial_gd_refresh_456', $decryptedAfterRotation['refresh_token']);
+
+        // Ungültiger Ordnername mit Schrägstrich wird abgewiesen
+        $this->expectException(\App\Application\Service\Backup\BackupValidationException::class);
+        $service->saveTarget($this->admin, $targetId, [
+            'name' => 'Google Drive Neu',
+            'is_enabled' => '1',
+            'retention_count' => '21',
+            'client_id' => 'gd-client-2',
+            'folder_name' => 'Pfad/NichtErlaubt',
+        ], '127.0.0.1');
     }
 
     public function testOAuthCallbackIncludesSanitizedProviderErrorDetails(): void
