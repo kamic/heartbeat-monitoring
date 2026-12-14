@@ -4,7 +4,7 @@
 # ==============================================================================
 # Erfasst relevante System-, Hardware-, Speicher-, RAID- und Update-Metriken
 # eines QNAP-NAS (QTS, auch QuTS-hero-kompatibel) über QNAP-eigene Tools
-# (`getsysinfo`, `getcfg`, `qpkg_cli`) und sendet sie per HTTPS POST an
+# (`getsysinfo`, `getcfg`, QTS App-Center-XML) und sendet sie per HTTPS POST an
 # `POST /api/v1/heartbeat` (Authorization: Bearer <token>).
 #
 # Abhängigkeiten: Nur QNAP-Bordmittel (bash, awk, df, curl, getsysinfo, getcfg).
@@ -32,9 +32,11 @@
 #      EOF
 #      chmod 600 /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/heartbeat-monitor.env
 #
-#   3. Persistenter QNAP-Cronjob (/etc/config/crontab):
-#      echo '*/5 * * * * /bin/bash /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh >/dev/null 2>&1' >> /etc/config/crontab
-#      crontab /etc/config/crontab && /etc/init.d/crond.sh restart
+#   3. Persistenter QNAP-Cronjob (/etc/config/crontab – läuft als admin/root):
+#      echo '*/5 * * * * /bin/bash /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh >/dev/null 2>&1' | sudo tee -a /etc/config/crontab >/dev/null
+#      sudo crontab /etc/config/crontab && sudo /etc/init.d/crond.sh restart
+#      # Manueller Test per SSH ebenfalls mit sudo (für getsysinfo-Sensoren/SMART):
+#      # sudo /bin/bash /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh
 #
 #   Empfohlene Schwellwertregeln im Dashboard:
 #     - hdd_smart_errors > 0           -> DOWN
@@ -339,9 +341,33 @@ for mp in ${EXTRA_MOUNTS}; do
 done
 
 # --- Linux Software-RAID (/proc/mdstat) & optional ZFS (QuTS hero) ---
+# Hinweis QNAP QTS: Interne System-Arrays (md9, md13) reservieren 32-128 Slots
+# (z. B. [128/4] [UUUU____...]) und gelten daher nur bei "(F)"-Membern oder
+# inactive-Status als degradiert, nicht wegen leerer Slots.
 RAID_DEGRADED=""
 if [[ -r /proc/mdstat ]] && grep -q '^md[0-9]' /proc/mdstat; then
-  RAID_DEGRADED="$(grep -cE '\[[U_]*_[U_]*\]' /proc/mdstat || true)"
+  RAID_DEGRADED="$(awk '
+    /^md[0-9]+[[:space:]]*:/ {
+      md = $1
+      sub(/:$/, "", md)
+      is_sys = (md == "md9" || md == "md13")
+      degraded = 0
+      if ($0 ~ /\(F\)/ || $0 ~ /inactive/) {
+        degraded = 1
+      }
+      next
+    }
+    md != "" && /\[[U_]+\]/ {
+      if (!is_sys && $0 ~ /\[[U_]*_[U_]*\]/) {
+        degraded = 1
+      }
+      if (degraded) {
+        count++
+      }
+      md = ""
+    }
+    END { print count + 0 }
+  ' /proc/mdstat)"
   add_num_metric "mdraid_degraded" "${RAID_DEGRADED}" ""
 fi
 
@@ -387,43 +413,49 @@ check_qnap_updates() {
 
   local fw_avail="false" fw_latest="" qpkg_cnt=""
 
-  # 1) QTS Firmware-Update-Status (zuerst lokaler QTS-Cache / uLinux.conf, sonst read-only XML-Abfrage)
-  local xml_file=""
-  for candidate in /tmp/update_fw.xml /tmp/rssdoc/liveupdate.xml /tmp/fw_info.xml; do
-    if [[ -r "${candidate}" ]] && [[ -s "${candidate}" ]]; then
-      xml_file="${candidate}"
-      break
+  # 1) QTS Firmware-Update-Status (read-only über offizielle URL aus /etc/config/uLinux.conf)
+  local fw_xml_url=""
+  if [[ -r /etc/config/uLinux.conf ]]; then
+    fw_xml_url="$(awk -F= '
+      /^[[:space:]]*QTS Live Update XML[[:space:]]*=/ {
+        v = $2; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v); print v; exit
+      }
+    ' /etc/config/uLinux.conf 2>/dev/null | tr -d '\r\n' || true)"
+    if [[ -z "${fw_xml_url}" ]]; then
+      fw_xml_url="$(awk -F= '
+        /^[[:space:]]*QTS Auto Update XML[[:space:]]*=/ {
+          v = $2; gsub(/^[[:space:]]+|[[:space:]]+$/, "", v); print v; exit
+        }
+      ' /etc/config/uLinux.conf 2>/dev/null | tr -d '\r\n' || true)"
     fi
-  done
+  fi
 
-  if [[ -n "${xml_file}" && -n "${QNAP_FW_BUILD}" ]]; then
-    local xml_build xml_ver
-    xml_build="$(sed -n 's/.*<build>\([0-9][0-9]*\)<\/build>.*/\1/p' "${xml_file}" 2>/dev/null | head -n 1 || true)"
-    xml_ver="$(sed -n 's/.*<version>\([^<]*\)<\/version>.*/\1/p' "${xml_file}" 2>/dev/null | head -n 1 || true)"
-    if [[ "${xml_build}" =~ ^[0-9]+$ && "${QNAP_FW_BUILD}" =~ ^[0-9]+$ ]]; then
-      if (( 10#${xml_build} > 10#${QNAP_FW_BUILD} )); then
-        fw_avail="true"
-        fw_latest="${xml_ver}"
-      fi
-    fi
-  elif [[ -n "${QNAP_FW_BUILD}" && -n "${QNAP_INTERNAL_MODEL:-${QNAP_MODEL}}" ]]; then
-    # Read-only Abfrage des offiziellen QNAP-Update-Katalogs (installiert niemals etwas)
+  # Strikte Allowlist-Prüfung auf offizielle QNAP-HTTPS-Update-URL
+  if [[ -n "${fw_xml_url}" && ! "${fw_xml_url}" =~ ^https://update\.qnap\.com/[A-Za-z0-9._-]+\.xml$ ]]; then
+    fw_xml_url=""
+  fi
+
+  if [[ -n "${fw_xml_url}" && -n "${QNAP_FW_BUILD}" && -n "${QNAP_INTERNAL_MODEL:-${QNAP_MODEL}}" ]]; then
     local fw_xml
-    fw_xml="$(curl -fsS --proto '=https' --tlsv1.2 --connect-timeout 5 --max-time 10 \
-      "https://update.qnap.com/QTS_FW_Update.xml" 2>/dev/null || true)"
+    fw_xml="$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 --connect-timeout 5 --max-time 10 \
+      "${fw_xml_url}" 2>/dev/null || true)"
     if [[ -n "${fw_xml}" ]]; then
       local target_model="${QNAP_INTERNAL_MODEL:-${QNAP_MODEL}}"
+      local alt_model="${QNAP_MODEL}"
       local remote_info remote_ver remote_build
-      remote_info="$(printf '%s\n' "${fw_xml}" | awk -v model="${target_model}" '
+      remote_info="$(printf '%s\n' "${fw_xml}" | awk -v m1="${target_model}" -v m2="${alt_model}" '
         /<modelName>/ {
           line = $0; gsub(/.*<modelName>|<\/modelName>.*/, "", line);
-          in_model = (line == model);
+          in_model = (line == m1 || (m2 != "" && line == m2));
         }
+        /<\/model>/ { in_model = 0 }
         in_model && /<version>/ {
           v = $0; gsub(/.*<version>|<\/version>.*/, "", v);
+          gsub(/^[[:space:]]+|[[:space:]]+$/, "", v);
         }
         in_model && /<build>/ {
           b = $0; gsub(/.*<build>|<\/build>.*/, "", b);
+          gsub(/[^0-9]/, "", b);
           if (b ~ /^[0-9]+$/) { print v "|" b; exit }
         }
       ')"
@@ -440,18 +472,73 @@ check_qnap_updates() {
     fi
   fi
 
-  # 2) App-Center / QPKG-Updates via qpkg_cli (rein lesend / Katalog-Abgleich)
-  if command -v qpkg_cli >/dev/null 2>&1; then
-    qpkg_cli -U >/dev/null 2>&1 || true
-    local qpkg_out
-    qpkg_out="$(qpkg_cli -l 2>/dev/null || true)"
-    if [[ -n "${qpkg_out}" ]]; then
-      qpkg_cnt="$(printf '%s\n' "${qpkg_out}" | awk '
-        BEGIN { IGNORECASE = 1; c = 0 }
-        /update[[:space:]]+available|new[[:space:]]+version|upgradeable/ { c++ }
-        END { print c+0 }
-      ')"
+  # 2) App-Center / QPKG-Updates (rein lokaler Abgleich /etc/config/qpkg.conf vs. QTS-App-Center-XML)
+  local qpkg_xml=""
+  for candidate in \
+    /home/httpd/RSS/rssdoc/qpkgcenter_ger.xml \
+    /home/httpd/RSS/rssdoc/qpkgcenter_eng.xml \
+    /tmp/rssdoc/qpkgcenter_ger.xml \
+    /tmp/rssdoc/qpkgcenter_eng.xml; do
+    if [[ -r "${candidate}" && -s "${candidate}" ]]; then
+      qpkg_xml="${candidate}"
+      break
     fi
+  done
+
+  if [[ -n "${qpkg_xml}" && -r /etc/config/qpkg.conf ]]; then
+    qpkg_cnt="$(awk '
+      function ver_gt(a, b,    na, nb, pa, pb, i, m, va, vb) {
+        na = split(a, pa, /[^0-9]+/)
+        nb = split(b, pb, /[^0-9]+/)
+        m = (na > nb ? na : nb)
+        for (i = 1; i <= m; i++) {
+          va = (i <= na && pa[i] != "" ? pa[i] + 0 : 0)
+          vb = (i <= nb && pb[i] != "" ? pb[i] + 0 : 0)
+          if (va > vb) return 1
+          if (va < vb) return 0
+        }
+        return 0
+      }
+      FNR == NR {
+        if ($0 ~ /^\[[^]]+\]/) {
+          sec = $0
+          gsub(/^\[|\][[:space:]\r]*$/, "", sec)
+          next
+        }
+        if (sec != "" && $0 ~ /^[[:space:]]*Version[[:space:]]*=/) {
+          v = $0
+          sub(/^[^=]*=[[:space:]]*/, "", v)
+          gsub(/[[:space:]\r]+$/, "", v)
+          if (v != "") installed[sec] = v
+        }
+        next
+      }
+      /<item>/ { app_name = ""; app_ver = "" }
+      /<internalName>/ {
+        n = $0
+        gsub(/.*<internalName>|<\/internalName>.*/, "", n)
+        gsub(/<!\[CDATA\[|\]\]>/, "", n)
+        gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, "", n)
+        app_name = n
+      }
+      /<version>/ {
+        v = $0
+        gsub(/.*<version>|<\/version>.*/, "", v)
+        gsub(/<!\[CDATA\[|\]\]>/, "", v)
+        gsub(/^[[:space:]\r]+|[[:space:]\r]+$/, "", v)
+        if (app_ver == "") app_ver = v
+      }
+      /<\/item>/ {
+        if (app_name != "" && app_ver != "" && (app_name in installed)) {
+          if (ver_gt(app_ver, installed[app_name]) && !(app_name in counted)) {
+            counted[app_name] = 1
+            pending++
+          }
+        }
+        app_name = ""; app_ver = ""
+      }
+      END { print pending + 0 }
+    ' /etc/config/qpkg.conf "${qpkg_xml}" 2>/dev/null || true)"
   fi
 
   FW_UPDATE_AVAILABLE="${fw_avail}"

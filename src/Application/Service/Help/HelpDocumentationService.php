@@ -594,11 +594,11 @@ UPDATE_CHECK_INTERVAL_HOURS=6
 EOF
 chmod 600 /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/heartbeat-monitor.env
 
-# 3. Persistenter QNAP-Cronjob (/etc/config/crontab):
-echo '*/5 * * * * /bin/bash /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh >/dev/null 2>&1' >> /etc/config/crontab
-crontab /etc/config/crontab && /etc/init.d/crond.sh restart
+# 3. Persistenter QNAP-Cronjob (/etc/config/crontab – läuft als admin/root):
+echo '*/5 * * * * /bin/bash /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh >/dev/null 2>&1' | sudo tee -a /etc/config/crontab >/dev/null
+sudo crontab /etc/config/crontab && sudo /etc/init.d/crond.sh restart
 
-# Erfasste QNAP-Metriken (via getsysinfo, getcfg, /proc/mdstat, qpkg_cli):
+# Erfasste QNAP-Metriken (via getsysinfo, getcfg, /proc/mdstat, QTS App-Center-XML):
 #   cpu_percent, cpu_temp, sys_temp, sys_fan_min_rpm, hdd_count, hdd_temp_max,
 #   hdd_smart_errors, disk_cachedev1_data_percent/_free_gb, mdraid_degraded,
 #   docker_containers_running/_unhealthy, qnap_fw_update_available, qnap_qpkg_updates_pending
