@@ -552,6 +552,64 @@
   // Gespeichertes Theme sofort anwenden
   applyTheme(readStoredTheme());
 
+  /**
+   * Klappt die Inline-Bearbeitungszeilen für Metrik-Schwellwertregeln in `/devices/{id}` auf/zu (E-021).
+   */
+  function initMetricRuleEditForms() {
+    const editToggles = document.querySelectorAll('[data-metric-rule-edit-toggle]');
+    const editRows = document.querySelectorAll('[data-metric-rule-edit-row]');
+    if (editToggles.length === 0 || editRows.length === 0) {
+      return;
+    }
+
+    const setEditRowOpen = function setEditRowOpen(ruleId, open) {
+      let activeRow = null;
+      editRows.forEach(function syncRow(row) {
+        const rowId = row.getAttribute('data-metric-rule-edit-row');
+        const shouldShow = open && rowId === ruleId;
+        row.classList.toggle('is-hidden', !shouldShow);
+        if (shouldShow) {
+          row.removeAttribute('hidden');
+          if (row instanceof HTMLElement) {
+            activeRow = row;
+          }
+        } else {
+          row.setAttribute('hidden', '');
+        }
+      });
+      editToggles.forEach(function syncToggle(btn) {
+        const btnId = btn.getAttribute('data-metric-rule-edit-toggle');
+        btn.setAttribute('aria-expanded', open && btnId === ruleId ? 'true' : 'false');
+      });
+      if (activeRow instanceof HTMLElement) {
+        const firstInput = activeRow.querySelector('input[type="text"], select');
+        if (firstInput instanceof HTMLElement) {
+          firstInput.focus();
+        }
+      }
+    };
+
+    editToggles.forEach(function bindToggle(btn) {
+      btn.addEventListener('click', function onToggleEdit() {
+        const ruleId = btn.getAttribute('data-metric-rule-edit-toggle');
+        if (!ruleId) {
+          return;
+        }
+        const isCurrentlyOpen = btn.getAttribute('aria-expanded') === 'true';
+        setEditRowOpen(ruleId, !isCurrentlyOpen);
+      });
+    });
+
+    document.querySelectorAll('[data-metric-rule-edit-close]').forEach(function bindClose(btn) {
+      btn.addEventListener('click', function onCloseEdit() {
+        const ruleId = btn.getAttribute('data-metric-rule-edit-close');
+        if (ruleId) {
+          setEditRowOpen(ruleId, false);
+        }
+      });
+    });
+  }
+
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', function onReady() {
       applyTheme(readStoredTheme());
@@ -560,6 +618,7 @@
       initDelegatedInteractions();
       initAutoSlugFields();
       initCloudBackupForms();
+      initMetricRuleEditForms();
     });
   } else {
     initMobileNavigation();
@@ -567,6 +626,7 @@
     initDelegatedInteractions();
     initAutoSlugFields();
     initCloudBackupForms();
+    initMetricRuleEditForms();
   }
 
   // Eingefrorene Hilfsfunktionen für spätere Module (T6.3 / T6.4)

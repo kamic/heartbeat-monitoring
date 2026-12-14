@@ -157,7 +157,16 @@ final readonly class MetricRuleController
                 ]);
             }
 
-            return $this->renderDeviceDetailWithRuleErrors($request, $response, $actor, $deviceId, $ip, $exception->getErrors(), $rawInput);
+            return $this->renderDeviceDetailWithRuleErrors(
+                $request,
+                $response,
+                $actor,
+                $deviceId,
+                $ip,
+                $exception->getErrors(),
+                $rawInput,
+                $ruleId,
+            );
         }
 
         if ($this->wantsJson($request)) {
@@ -261,9 +270,30 @@ final readonly class MetricRuleController
         string $ip,
         array $errors,
         array $rawInput,
+        ?int $editingRuleId = null,
     ): ResponseInterface {
         $detail = $this->deviceDetailService->getDeviceDetail($actor, $deviceId, DeviceDetailService::RANGE_24H, $ip);
         $csrf = $request->getAttribute(SessionMiddleware::ATTRIBUTE_CSRF_TOKEN);
+
+        $defaultRuleForm = [
+            'metric_key' => '',
+            'operator' => '>',
+            'threshold_value' => '',
+            'severity' => 'warning',
+            'description' => '',
+        ];
+        $submittedForm = [
+            'metric_key' => is_string($rawInput['metric_key'] ?? null) ? trim($rawInput['metric_key']) : '',
+            'operator' => is_string($rawInput['operator'] ?? null) ? trim($rawInput['operator']) : '>',
+            'threshold_value' => is_scalar($rawInput['threshold_value'] ?? null) ? trim((string) $rawInput['threshold_value']) : '',
+            'severity' => is_string($rawInput['severity'] ?? null) ? strtolower(trim($rawInput['severity'])) : 'warning',
+            'description' => is_string($rawInput['description'] ?? null) ? trim($rawInput['description']) : '',
+        ];
+        $ruleEditForm = $editingRuleId !== null
+            ? $submittedForm + [
+                'is_enabled' => array_key_exists('is_enabled', $rawInput) ? $this->toBool($rawInput['is_enabled']) : true,
+            ]
+            : null;
 
         $rendered = $this->twig->render('devices/detail.html.twig', [
             'app_name' => $detail->appName,
@@ -274,13 +304,9 @@ final readonly class MetricRuleController
             'flash_messages' => [],
             'action_errors' => [],
             'rule_errors' => $errors,
-            'rule_form' => [
-                'metric_key' => is_string($rawInput['metric_key'] ?? null) ? trim($rawInput['metric_key']) : '',
-                'operator' => is_string($rawInput['operator'] ?? null) ? trim($rawInput['operator']) : '>',
-                'threshold_value' => is_scalar($rawInput['threshold_value'] ?? null) ? trim((string) $rawInput['threshold_value']) : '',
-                'severity' => is_string($rawInput['severity'] ?? null) ? strtolower(trim($rawInput['severity'])) : 'warning',
-                'description' => is_string($rawInput['description'] ?? null) ? trim($rawInput['description']) : '',
-            ],
+            'rule_form' => $editingRuleId === null ? $submittedForm : $defaultRuleForm,
+            'rule_edit_id' => $editingRuleId,
+            'rule_edit_form' => $ruleEditForm,
         ]);
 
         $response = $response

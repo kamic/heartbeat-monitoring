@@ -195,13 +195,15 @@ final class DeviceDetailTest extends TestCase
         self::assertNotNull($devForeignId);
 
         // Metrik-Regel anlegen
-        $metricRuleService->create($admin, $devAllowedId, new MetricRuleInput(
+        $initialRule = $metricRuleService->create($admin, $devAllowedId, new MetricRuleInput(
             metricKey: 'disk_percent',
             operator: MetricOperator::GreaterThan,
             thresholdValue: '85',
             severity: AlertSeverity::Warning,
             description: 'Speicher voll',
         ), '127.0.0.1', $now);
+        $initialRuleId = $initialRule->getId();
+        self::assertNotNull($initialRuleId);
 
         // Drei historische Heartbeats mit Metriken & XSS-Log-Auszug einspielen
         $ingestionService->ingest($devAllowed, new HeartbeatPayload(
@@ -264,6 +266,9 @@ final class DeviceDetailTest extends TestCase
         self::assertStringContainsString('145 ms', $adminHtml);
         self::assertStringContainsString('203.0.113.55', $adminHtml);
         self::assertStringContainsString('Speicher voll', $adminHtml);
+        self::assertStringContainsString('data-metric-rule-edit-toggle="' . $initialRuleId . '"', $adminHtml);
+        self::assertStringContainsString('id="metric-rule-edit-row-' . $initialRuleId . '"', $adminHtml);
+        self::assertStringContainsString('action="/devices/' . $devAllowedId . '/metric-rules/' . $initialRuleId . '"', $adminHtml);
 
         // Admin sieht Endpunkt-URLs der aktivierten Adapter (Healthchecks & Custom API), aber NICHT deaktivierte
         self::assertStringContainsString($devAllowed->getPingUuid(), $adminHtml);
@@ -298,6 +303,8 @@ final class DeviceDetailTest extends TestCase
         self::assertStringNotContainsString('/rotate-token', $viewerHtml);
         self::assertStringNotContainsString('/pause', $viewerHtml);
         self::assertStringNotContainsString('/delete', $viewerHtml);
+        self::assertStringNotContainsString('data-metric-rule-edit-toggle', $viewerHtml);
+        self::assertStringNotContainsString('data-metric-rule-edit-row', $viewerHtml);
 
         // 3. Viewer IDOR-Prüfung: fremdes Gerät & nicht-existentes Gerät -> 403 (ASVS V8.2.2)
         foreach (['/devices/' . $devForeignId, '/devices/99999'] as $forbiddenPath) {
@@ -375,6 +382,80 @@ final class DeviceDetailTest extends TestCase
         $ruleInvalidRes = $app->handle($ruleInvalidReq);
         self::assertSame(422, $ruleInvalidRes->getStatusCode());
         self::assertStringContainsString('text/html', $ruleInvalidRes->getHeaderLine('Content-Type'));
+
+        // Inline-Bearbeitung einer bestehenden Metrik-Regel (E-021):
+        // 1) Viewer darf Regel nicht bearbeiten -> 403
+        $viewerRuleEditReq = $factory->createServerRequest('POST', 'https://ops.example.test/devices/' . $devAllowedId . '/metric-rules/' . $initialRuleId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '198.51.100.77'])
+            ->withHeader('Host', 'ops.example.test')
+            ->withHeader('Accept', 'text/html')
+            ->withHeader('Origin', 'https://ops.example.test')
+            ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $viewerSession->rawSessionToken])
+            ->withParsedBody([
+                '_csrf' => $viewerSession->session->getCsrfToken(),
+                'metric_key' => 'disk_percent',
+                'operator' => '>=',
+                'threshold_value' => '90',
+                'severity' => 'down',
+                'is_enabled' => '1',
+                'description' => 'Unzulässig',
+            ]);
+        self::assertSame(403, $app->handle($viewerRuleEditReq)->getStatusCode());
+
+        // 2) Admin-Update mit Validierungsfehler -> 422 klappt gezielt Edit-Zeile auf, Create-Formular bleibt leer
+        $ruleEditInvalidReq = $factory->createServerRequest('POST', 'https://ops.example.test/devices/' . $devAllowedId . '/metric-rules/' . $initialRuleId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeader('Host', 'ops.example.test')
+            ->withHeader('Accept', 'text/html')
+            ->withHeader('Origin', 'https://ops.example.test')
+            ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken])
+            ->withParsedBody([
+                '_csrf' => $adminSession->session->getCsrfToken(),
+                'metric_key' => 'disk_percent',
+                'operator' => '>=',
+                'threshold_value' => 'ungueltig-edit',
+                'severity' => 'down',
+                'is_enabled' => '0',
+                'description' => 'Fehlerhafte Änderung',
+            ]);
+        $ruleEditInvalidRes = $app->handle($ruleEditInvalidReq);
+        self::assertSame(422, $ruleEditInvalidRes->getStatusCode());
+        $ruleEditInvalidHtml = (string) $ruleEditInvalidRes->getBody();
+        self::assertStringContainsString('data-metric-rule-edit-toggle="' . $initialRuleId . '"', $ruleEditInvalidHtml);
+        self::assertStringContainsString('aria-expanded="true"', $ruleEditInvalidHtml);
+        self::assertStringContainsString('value="ungueltig-edit"', $ruleEditInvalidHtml);
+        self::assertStringNotContainsString('id="metric-rule-edit-row-' . $initialRuleId . '" class="metric-rule-edit-row is-hidden"', $ruleEditInvalidHtml);
+        self::assertMatchesRegularExpression('/id="rule-metric-key"[^>]*value=""/', $ruleEditInvalidHtml);
+
+        // 3) Admin-Update gültig inkl. Deaktivieren (is_enabled=0) -> 303 + Persistenz sichtbar
+        $ruleEditReq = $factory->createServerRequest('POST', 'https://ops.example.test/devices/' . $devAllowedId . '/metric-rules/' . $initialRuleId, ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeader('Host', 'ops.example.test')
+            ->withHeader('Accept', 'text/html')
+            ->withHeader('Origin', 'https://ops.example.test')
+            ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken])
+            ->withParsedBody([
+                '_csrf' => $adminSession->session->getCsrfToken(),
+                'metric_key' => 'mem_percent',
+                'operator' => '<=',
+                'threshold_value' => '92',
+                'severity' => 'down',
+                'is_enabled' => '0',
+                'description' => 'RAM-Grenze angepasst',
+            ]);
+        $ruleEditRes = $app->handle($ruleEditReq);
+        self::assertSame(303, $ruleEditRes->getStatusCode());
+        self::assertSame('/devices/' . $devAllowedId . '?notice=rule_updated#metric-rules', $ruleEditRes->getHeaderLine('Location'));
+
+        $afterEditReq = $factory->createServerRequest('GET', 'https://ops.example.test/devices/' . $devAllowedId . '?notice=rule_updated', ['HTTPS' => 'on', 'REMOTE_ADDR' => '127.0.0.1'])
+            ->withHeader('Host', 'ops.example.test')
+            ->withHeader('Accept', 'text/html')
+            ->withCookieParams([CookieHelper::PROD_SESSION_COOKIE => $adminSession->rawSessionToken]);
+        $afterEditRes = $app->handle($afterEditReq);
+        self::assertSame(200, $afterEditRes->getStatusCode());
+        $afterEditHtml = (string) $afterEditRes->getBody();
+        self::assertStringContainsString('Metrik-Schwellwertregel wurde aktualisiert.', $afterEditHtml);
+        self::assertStringContainsString('mem_percent', $afterEditHtml);
+        self::assertStringContainsString('&lt;= 92', $afterEditHtml);
+        self::assertStringContainsString('RAM-Grenze angepasst', $afterEditHtml);
+        self::assertStringContainsString('Deaktiviert', $afterEditHtml);
     }
 
     public function testMetricsDetailPageConfigurableDisplayAndPrioritizedPreviews(): void

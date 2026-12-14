@@ -403,6 +403,8 @@ return [
         'rule_disable_btn' => 'Deaktivieren',
         'rule_delete_confirm' => 'Diese Metrik-Schwellwertregel wirklich dauerhaft löschen?',
         'rule_add_heading' => 'Neue Schwellwertregel anlegen',
+        'rule_edit_heading' => 'Schwellwertregel bearbeiten',
+        'rule_enabled_checkbox' => 'Regel aktiv (bei Heartbeats auswerten)',
         'rule_operator_label' => 'Operator',
         'rule_threshold_label' => 'Schwellwert',
         'rule_add_button' => 'Regel speichern',

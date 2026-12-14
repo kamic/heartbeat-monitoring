@@ -251,6 +251,8 @@ final readonly class DeviceController
                 'severity' => 'warning',
                 'description' => '',
             ],
+            'rule_edit_id' => null,
+            'rule_edit_form' => null,
         ]);
     }
 

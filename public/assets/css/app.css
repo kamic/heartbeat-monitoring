@@ -2435,7 +2435,8 @@ svg {
   background-color: var(--bg-subtle);
 }
 
-.cloud-target-edit-row td {
+.cloud-target-edit-row td,
+.metric-rule-edit-row td {
   background-color: var(--bg-subtle);
   padding: var(--space-4);
 }

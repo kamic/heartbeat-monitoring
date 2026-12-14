@@ -301,6 +301,15 @@
                 </thead>
                 <tbody>
                     {% for rule in detail.metricRules %}
+                        {% set is_editing_rule = (rule_edit_id|default(null) is not null) and (rule_edit_id == rule.getId()) %}
+                        {% set edit_vals = is_editing_rule and (rule_edit_form|default(null) is not null) ? rule_edit_form : {
+                            'metric_key': rule.getMetricKey(),
+                            'operator': rule.getOperator().value,
+                            'threshold_value': rule.getThresholdValue(),
+                            'severity': rule.getSeverity().value,
+                            'is_enabled': rule.isEnabled(),
+                            'description': rule.getDescription() ?? '',
+                        } %}
                         <tr>
                             <td class="text-mono">{{ rule.getMetricKey() }}</td>
                             <td class="text-mono">{{ rule.getOperator().value }} {{ rule.getThresholdValue() }}</td>
@@ -329,6 +338,13 @@
                                                 {{ rule.isEnabled() ? t('device.rule_disable_btn') : t('device.rule_enable_btn') }}
                                             </button>
                                         </form>
+                                        <button
+                                            type="button"
+                                            class="btn btn--secondary btn--sm"
+                                            data-metric-rule-edit-toggle="{{ rule.getId() }}"
+                                            aria-expanded="{{ is_editing_rule ? 'true' : 'false' }}"
+                                            aria-controls="metric-rule-edit-row-{{ rule.getId() }}"
+                                        >{{ t('action.edit') }}</button>
                                         <form
                                             method="post"
                                             action="/devices/{{ detail.deviceId }}/metric-rules/{{ rule.getId() }}/delete"
@@ -344,6 +360,104 @@
                                 </td>
                             {% endif %}
                         </tr>
+                        {% if current_user.isAdmin() %}
+                            <tr
+                                id="metric-rule-edit-row-{{ rule.getId() }}"
+                                class="metric-rule-edit-row{% if not is_editing_rule %} is-hidden{% endif %}"
+                                data-metric-rule-edit-row="{{ rule.getId() }}"
+                                {% if not is_editing_rule %}hidden{% endif %}
+                            >
+                                <td colspan="6">
+                                    <form method="post" action="/devices/{{ detail.deviceId }}/metric-rules/{{ rule.getId() }}" class="form-stack">
+                                        {{ csrf_input(csrf_token) }}
+                                        <div class="cluster">
+                                            <strong>{{ t('device.rule_edit_heading') }}: <span class="text-mono">{{ rule.getMetricKey() }}</span></strong>
+                                        </div>
+                                        <div class="rule-form-grid">
+                                            <div class="form-group">
+                                                <label class="form-label" for="edit-rule-metric-key-{{ rule.getId() }}">{{ t('device.rule_col_metric') }}</label>
+                                                <input
+                                                    class="form-input"
+                                                    id="edit-rule-metric-key-{{ rule.getId() }}"
+                                                    name="metric_key"
+                                                    type="text"
+                                                    maxlength="64"
+                                                    required
+                                                    value="{{ edit_vals.metric_key }}"
+                                                    placeholder="z. B. disk_percent"
+                                                >
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="form-label" for="edit-rule-operator-{{ rule.getId() }}">{{ t('device.rule_operator_label') }}</label>
+                                                <select class="form-select" id="edit-rule-operator-{{ rule.getId() }}" name="operator">
+                                                    <option value=">" {% if edit_vals.operator == '>' %}selected{% endif %}>&gt; (größer als)</option>
+                                                    <option value=">=" {% if edit_vals.operator == '>=' %}selected{% endif %}>&gt;= (größer/gleich)</option>
+                                                    <option value="<" {% if edit_vals.operator == '<' %}selected{% endif %}>&lt; (kleiner als)</option>
+                                                    <option value="<=" {% if edit_vals.operator == '<=' %}selected{% endif %}>&lt;= (kleiner/gleich)</option>
+                                                    <option value="==" {% if edit_vals.operator == '==' %}selected{% endif %}>== (gleich)</option>
+                                                    <option value="!=" {% if edit_vals.operator == '!=' %}selected{% endif %}>!= (ungleich)</option>
+                                                    <option value="contains" {% if edit_vals.operator == 'contains' %}selected{% endif %}>contains (enthält Text)</option>
+                                                    <option value="not_contains" {% if edit_vals.operator == 'not_contains' %}selected{% endif %}>not_contains (enthält nicht)</option>
+                                                </select>
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="form-label" for="edit-rule-threshold-{{ rule.getId() }}">{{ t('device.rule_threshold_label') }}</label>
+                                                <input
+                                                    class="form-input"
+                                                    id="edit-rule-threshold-{{ rule.getId() }}"
+                                                    name="threshold_value"
+                                                    type="text"
+                                                    maxlength="255"
+                                                    required
+                                                    value="{{ edit_vals.threshold_value }}"
+                                                    placeholder="z. B. 85"
+                                                >
+                                            </div>
+                                            <div class="form-group">
+                                                <label class="form-label" for="edit-rule-severity-{{ rule.getId() }}">{{ t('device.rule_col_severity') }}</label>
+                                                <select class="form-select" id="edit-rule-severity-{{ rule.getId() }}" name="severity">
+                                                    <option value="warning" {% if edit_vals.severity == 'warning' %}selected{% endif %}>{{ t('status.warning') }}</option>
+                                                    <option value="down" {% if edit_vals.severity == 'down' %}selected{% endif %}>{{ t('status.down') }}</option>
+                                                </select>
+                                            </div>
+                                        </div>
+                                        <div class="form-group">
+                                            <label class="form-label" for="edit-rule-description-{{ rule.getId() }}">{{ t('device.rule_col_description') }} ({{ t('common.optional') }})</label>
+                                            <input
+                                                class="form-input"
+                                                id="edit-rule-description-{{ rule.getId() }}"
+                                                name="description"
+                                                type="text"
+                                                maxlength="255"
+                                                value="{{ edit_vals.description }}"
+                                                placeholder="z. B. Speicherbelegung über 85 %"
+                                            >
+                                        </div>
+                                        <div class="form-group">
+                                            <input type="hidden" name="is_enabled" value="0">
+                                            <label class="checkbox-field" for="edit-rule-enabled-{{ rule.getId() }}">
+                                                <input
+                                                    id="edit-rule-enabled-{{ rule.getId() }}"
+                                                    name="is_enabled"
+                                                    type="checkbox"
+                                                    value="1"
+                                                    {% if edit_vals.is_enabled %}checked{% endif %}
+                                                >
+                                                <span>{{ t('device.rule_enabled_checkbox') }}</span>
+                                            </label>
+                                        </div>
+                                        <div class="form-actions">
+                                            <button type="submit" class="btn btn--primary btn--sm">{{ t('action.save') }}</button>
+                                            <button
+                                                type="button"
+                                                class="btn btn--secondary btn--sm"
+                                                data-metric-rule-edit-close="{{ rule.getId() }}"
+                                            >{{ t('action.cancel') }}</button>
+                                        </div>
+                                    </form>
+                                </td>
+                            </tr>
+                        {% endif %}
                     {% endfor %}
                 </tbody>
             </table>
