@@ -62,6 +62,8 @@ curl -fsS -X POST "https://hb.example.at/api/v1/heartbeat" \
 
 Ein fertiges, abhängigkeitsfreies Linux-Cron-Skript (`LC_ALL=C`, Env-Datei `/etc/heartbeat-monitor.env` mit `chmod 600`, Token-Übergabe über `curl -K -` ohne `ps`-Leak, CPU/Load/RAM/Swap/Disk/Inodes/Uptime/Prozesse + optionale Auto-Erkennung für CPU-Temp, `systemd`, `apt`, `docker` und `mdraid`) liegt unter [`scripts/linux-heartbeat-metrics.sh`](scripts/linux-heartbeat-metrics.sh) und steht zusätzlich in `/help/custom-api` zum Kopieren bereit.
 
+Für **QNAP QTS NAS-Systeme** gibt es zusätzlich die QNAP-spezifische, BusyBox-kompatible Variante [`scripts/qnap-heartbeat-metrics.sh`](scripts/qnap-heartbeat-metrics.sh) (persistente Ablage unter `/share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/` & `/etc/config/crontab`, Hardware-Sensoren via `getsysinfo` wie CPU-/System-/HDD-Temperatur, Lüfter-RPM & SMART-Fehler, automatische Erkennung aller Daten-Volumes, RAID/Container Station sowie gecachte Firmware- & App-Center-Update-Prüfung via `getcfg`/`qpkg_cli` & QNAP-Update-XML).
+
 **Empfehlung bei mehreren Servern (Crontab-Jitter / Lastverteilung):** Damit nicht alle Clients exakt zur selben Sekunde (`:00`) pingen (wichtig bei Shared-Hosting-Prozesslimits), empfiehlt sich ein fester Host-Offset oder zufälliger Jitter im Cron-Job sowie bei Mehr-Minuten-Intervallen eine Minutenstaffelung (`0-59/5`, `1-59/5`, `2-59/5`, …):
 
 ```cron
@@ -115,7 +117,8 @@ heartbeat-monitoring/
 ├── scripts/
 │   ├── build-release.ps1           # Gehärtetes SFTP-Release-Build-Skript (--no-dev + Post-Build-Audit)
 │   ├── dev-up.sh                   # Ein-Befehl-Startskript für lokale WSL-Testumgebung (SQLite + Migrationen + PHP-Server)
-│   └── linux-heartbeat-metrics.sh  # Fertiges Linux-Cron-Skript für POST /api/v1/heartbeat (Systemmetriken ohne jq/Python)
+│   ├── linux-heartbeat-metrics.sh  # Fertiges Linux-Cron-Skript für POST /api/v1/heartbeat (Systemmetriken ohne jq/Python)
+│   └── qnap-heartbeat-metrics.sh   # QNAP-QTS-Metrik- & Update-Cron-Skript (getsysinfo, Volumes, RAID, FW-/QPKG-Updates)
 ├── src/
 │   ├── Adapter/
 │   │   ├── Heartbeat/              # 5 modulare Heartbeat-Adapter + HeartbeatAdapterRegistry

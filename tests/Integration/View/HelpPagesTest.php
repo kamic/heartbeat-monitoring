@@ -200,6 +200,9 @@ final class HelpPagesTest extends TestCase
         // Alle geforderten Beispiel-Skripte (Bash minimal + Linux-Metrik-Cron + Crontab-Jitter, PowerShell, Python, Home Assistant rest_command)
         self::assertStringContainsString('#!/usr/bin/env bash', $apiHtml);
         self::assertStringContainsString('help-script-linux-metrics', $apiHtml);
+        self::assertStringContainsString('help-script-qnap-metrics', $apiHtml);
+        self::assertStringContainsString('qnap-heartbeat-metrics.sh', $apiHtml);
+        self::assertStringContainsString('qnap_fw_update_available', $apiHtml);
         self::assertStringContainsString('help-script-crontab-jitter', $apiHtml);
         self::assertStringContainsString('FixedRandomDelay=true', $apiHtml);
         self::assertStringContainsString('shuf -i 0-45 -n 1', $apiHtml);

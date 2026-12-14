@@ -575,6 +575,35 @@ EOF
 send_heartbeat
 BASH;
 
+        $qnapMetricsScript = <<<BASH
+# Einrichtung auf QNAP QTS (persistent über Reboots, vollständiges Skript: scripts/qnap-heartbeat-metrics.sh)
+# 1. Verzeichnis anlegen & Skript kopieren:
+mkdir -p /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor
+cp qnap-heartbeat-metrics.sh /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/
+chmod 700 /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh
+
+# 2. Geschützte Env-Datei anlegen (chmod 600):
+cat <<'EOF' > /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/heartbeat-monitor.env
+HEARTBEAT_URL="{$apiUrl}"
+HEARTBEAT_TOKEN="<DEVICE_PING_TOKEN>"
+# Optional: zusätzliche Mountpoints (leerzeichengetrennt)
+# EXTRA_MOUNTS="/share/USB_BACKUP"
+# Optional: Firmware- & App-Center-Update-Prüfung (Standard: 1 = aktiv, alle 6 h gecacht)
+ENABLE_UPDATE_CHECK=1
+UPDATE_CHECK_INTERVAL_HOURS=6
+EOF
+chmod 600 /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/heartbeat-monitor.env
+
+# 3. Persistenter QNAP-Cronjob (/etc/config/crontab):
+echo '*/5 * * * * /bin/bash /share/CACHEDEV1_DATA/.qpkg/heartbeat-monitor/qnap-heartbeat-metrics.sh >/dev/null 2>&1' >> /etc/config/crontab
+crontab /etc/config/crontab && /etc/init.d/crond.sh restart
+
+# Erfasste QNAP-Metriken (via getsysinfo, getcfg, /proc/mdstat, qpkg_cli):
+#   cpu_percent, cpu_temp, sys_temp, sys_fan_min_rpm, hdd_count, hdd_temp_max,
+#   hdd_smart_errors, disk_cachedev1_data_percent/_free_gb, mdraid_degraded,
+#   docker_containers_running/_unhealthy, qnap_fw_update_available, qnap_qpkg_updates_pending
+BASH;
+
         $powershellScript = <<<POWERSHELL
 #Requires -Version 5.1
 \$ErrorActionPreference = 'Stop'
@@ -776,6 +805,13 @@ CRON;
                 language: 'Bash',
                 description: 'Erfasst CPU, Load, RAM/Swap, Disk/Inodes, Uptime, Prozesse, Reboot-Status sowie optional CPU-Temperatur, systemd, APT, Docker und mdraid ohne jq/Python. Übergibt das Bearer-Token via stdin (curl -K -) statt in der Prozessliste.',
                 code: $linuxMetricsScript,
+            ),
+            'bash_qnap_metrics' => new HelpCodeSnippet(
+                id: 'help-script-qnap-metrics',
+                title: 'QNAP QTS NAS-Cron-Skript (scripts/qnap-heartbeat-metrics.sh)',
+                language: 'Bash',
+                description: 'QNAP-spezifische, BusyBox-kompatible Variante mit persistentem /etc/config/crontab-Setup: erfasst Hardware-Sensoren (getsysinfo: CPU-/System-/HDD-Temperatur, Lüfter-RPM, SMART-Fehler), Daten-Volumes, RAID, Container Station sowie gecachte Firmware- & App-Center-Update-Prüfungen.',
+                code: $qnapMetricsScript,
             ),
             'crontab_jitter' => new HelpCodeSnippet(
                 id: 'help-script-crontab-jitter',
