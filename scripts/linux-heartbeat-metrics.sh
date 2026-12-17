@@ -40,7 +40,10 @@ fi
 
 # Optional: zusätzliche Mountpoints (leerzeichengetrennt), z. B. "/var /home /mnt/backup"
 EXTRA_MOUNTS="${EXTRA_MOUNTS:-}"
-CURL_TIMEOUT="${CURL_TIMEOUT:-20}"
+CURL_TIMEOUT="${CURL_TIMEOUT:-30}"
+CURL_CONNECT_TIMEOUT="${CURL_CONNECT_TIMEOUT:-15}"
+CURL_MAX_ATTEMPTS="${CURL_MAX_ATTEMPTS:-5}"
+CURL_FORCE_IPV4="${CURL_FORCE_IPV4:-0}"
 
 now_ms() {
   local ms
@@ -206,13 +209,18 @@ PAYLOAD="{\"status\":\"up\",\"message\":\"${MESSAGE}\",\"duration_ms\":${DURATIO
 
 # Robuster Versand mit gezielten Retries für transiente Transportfehler
 # (u. a. curl 52 Empty reply, 28 SSL/Connect timeout) und HTTP 429/5xx.
+# 5 Versuche mit 5/10/20/40 s Backoff überbrücken ~2-2,5 Min. nächtliche Reconnects/Wartungen.
 send_heartbeat() {
-  local attempt=1 max_attempts=3 delay=3 rc=0 http_code="" err_msg="" retryable=0
+  local attempt=1 max_attempts="${CURL_MAX_ATTEMPTS}" delay=5 rc=0 http_code="" err_msg="" retryable=0
+  local -a curl_opts=()
+  if [[ "${CURL_FORCE_IPV4}" == "1" ]]; then
+    curl_opts+=(-4)
+  fi
   while (( attempt <= max_attempts )); do
     rc=0
     http_code=""
-    err_msg="$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 \
-      --connect-timeout 10 --max-time "${CURL_TIMEOUT}" \
+    err_msg="$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 "${curl_opts[@]+"${curl_opts[@]}"}" \
+      --connect-timeout "${CURL_CONNECT_TIMEOUT}" --max-time "${CURL_TIMEOUT}" \
       -o /dev/null -w '%{http_code}' \
       -X POST "${HEARTBEAT_URL}" \
       -H "Content-Type: application/json" \
@@ -242,7 +250,7 @@ EOF
     esac
 
     if (( retryable == 0 || attempt == max_attempts )); then
-      printf '%s\n' "${err_msg}" >&2
+      printf '[heartbeat] fehlgeschlagen nach %d/%d Versuch(en) (rc=%d): %s\n' "${attempt}" "${max_attempts}" "${rc}" "${err_msg}" >&2
       return "${rc}"
     fi
 

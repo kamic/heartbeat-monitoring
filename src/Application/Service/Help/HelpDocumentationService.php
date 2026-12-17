@@ -461,7 +461,10 @@ fi
 : "\${HEARTBEAT_URL:={$apiUrl}}"
 : "\${HEARTBEAT_TOKEN:?HEARTBEAT_TOKEN muss gesetzt sein}"
 EXTRA_MOUNTS="\${EXTRA_MOUNTS:-}"
-CURL_TIMEOUT="\${CURL_TIMEOUT:-20}"
+CURL_TIMEOUT="\${CURL_TIMEOUT:-30}"
+CURL_CONNECT_TIMEOUT="\${CURL_CONNECT_TIMEOUT:-15}"
+CURL_MAX_ATTEMPTS="\${CURL_MAX_ATTEMPTS:-5}"
+CURL_FORCE_IPV4="\${CURL_FORCE_IPV4:-0}"
 
 now_ms() {
   local ms
@@ -548,10 +551,12 @@ METRICS_JSON="\$(IFS=,; printf '%s' "\${METRICS_PARTS[*]}")"
 PAYLOAD="{\"status\":\"up\",\"message\":\"\${MESSAGE}\",\"duration_ms\":\${DURATION_MS},\"exit_code\":0,\"run_id\":\"\${RUN_ID}\",\"metrics\":{\${METRICS_JSON}}}"
 
 send_heartbeat() {
-  local attempt=1 max_attempts=3 delay=3 rc=0 http_code="" err_msg="" retryable=0
+  local attempt=1 max_attempts="\${CURL_MAX_ATTEMPTS}" delay=5 rc=0 http_code="" err_msg="" retryable=0
+  local -a curl_opts=()
+  [[ "\${CURL_FORCE_IPV4}" == "1" ]] && curl_opts+=(-4)
   while (( attempt <= max_attempts )); do
     rc=0; http_code=""
-    err_msg="\$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 --connect-timeout 10 --max-time "\${CURL_TIMEOUT}" \\
+    err_msg="\$(curl -fsS --proto '=https' --tlsv1.2 --http1.1 "\${curl_opts[@]+"\${curl_opts[@]}"}" --connect-timeout "\${CURL_CONNECT_TIMEOUT}" --max-time "\${CURL_TIMEOUT}" \\
       -o /dev/null -w '%{http_code}' -X POST "\${HEARTBEAT_URL}" \\
       -H "Content-Type: application/json" -H "Accept: application/json" -K - \\
       --data-binary "\${PAYLOAD}" 2>&1 <<EOF
@@ -566,7 +571,7 @@ EOF
       22) [[ "\${http_code}" == "429" || "\${http_code}" =~ ^5[0-9]{2}\$ ]] && retryable=1 ;;
     esac
     if (( retryable == 0 || attempt == max_attempts )); then
-      printf '%s\n' "\${err_msg}" >&2
+      printf '[heartbeat] fehlgeschlagen nach %d/%d Versuch(en) (rc=%d): %s\\n' "\${attempt}" "\${max_attempts}" "\${rc}" "\${err_msg}" >&2
       return "\${rc}"
     fi
     sleep "\${delay}"; delay=\$(( delay * 2 )); attempt=\$(( attempt + 1 ))
