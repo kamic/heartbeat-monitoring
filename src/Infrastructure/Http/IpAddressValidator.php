@@ -38,9 +38,9 @@ final class IpAddressValidator
      * @var list<array{0: string, 1: int}>
      */
     private const array BLOCKED_IPV6_CIDRS = [
-        ['::', 128],             // Unspecified
-        ['::1', 128],            // Loopback
+        ['::', 96],              // Unspecified, Loopback (::1) & veraltete IPv4-kompatible Adressen (RFC 4291)
         ['::ffff:0:0', 96],      // IPv4-mapped IPv6 (verhindert IPv4-in-IPv6-Bypass)
+        ['::ffff:0:0:0', 96],    // IPv4-translated IPv6 (RFC 2765)
         ['64:ff9b::', 96],       // IPv4/IPv6 Translation (RFC 6052)
         ['64:ff9b:1::', 48],     // Local-Use IPv4/IPv6 Translation (RFC 8215)
         ['100::', 64],           // Discard-Only (RFC 6666)
@@ -49,6 +49,7 @@ final class IpAddressValidator
         ['2002::', 16],          // 6to4 (kann private IPv4 einbetten)
         ['fc00::', 7],           // Unique Local Address (RFC 4193)
         ['fe80::', 10],          // Link-Local Unicast (RFC 4291)
+        ['fec0::', 10],          // Veraltete Site-Local-Adressen (RFC 3879)
         ['ff00::', 8],           // Multicast (RFC 4291)
     ];
 

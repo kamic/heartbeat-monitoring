@@ -22,13 +22,30 @@ final class CryptoService
 
     private string $masterKeyBytes;
 
-    public function __construct(string $masterKeyBytes)
+    public function __construct(#[\SensitiveParameter] string $masterKeyBytes)
     {
         if (strlen($masterKeyBytes) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
             throw new CryptoException('Master-Key muss exakt 32 Byte lang sein.');
         }
 
         $this->masterKeyBytes = $masterKeyBytes;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function __debugInfo(): array
+    {
+        return ['masterKeyBytes' => '[REDACTED]'];
+    }
+
+    public function __destruct()
+    {
+        $key = $this->masterKeyBytes;
+        $this->masterKeyBytes = '';
+        if ($key !== '') {
+            sodium_memzero($key);
+        }
     }
 
     public static function fromBootstrapConfig(BootstrapConfig $config): self
@@ -41,7 +58,7 @@ final class CryptoService
      *
      * @param string $associatedData Optionaler Kontext (z. B. "app_settings:smtp_password") als AAD
      */
-    public function encrypt(string $plaintext, string $associatedData = ''): string
+    public function encrypt(#[\SensitiveParameter] string $plaintext, string $associatedData = ''): string
     {
         return $this->encryptWithKey($plaintext, $this->masterKeyBytes, $associatedData);
     }
@@ -57,7 +74,7 @@ final class CryptoService
     /**
      * Verschlüsselt einen Klartext mit einem explizit übergebenen 32-Byte-Schlüssel (z. B. Backup-Key).
      */
-    public function encryptWithKey(string $plaintext, string $keyBytes, string $associatedData = ''): string
+    public function encryptWithKey(#[\SensitiveParameter] string $plaintext, #[\SensitiveParameter] string $keyBytes, string $associatedData = ''): string
     {
         if (strlen($keyBytes) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
             throw new CryptoException('Ungültige Schlüssellänge für AEAD-Verschlüsselung.');
@@ -81,7 +98,7 @@ final class CryptoService
     /**
      * Entschlüsselt einen Chiffretext mit einem explizit übergebenen 32-Byte-Schlüssel.
      */
-    public function decryptWithKey(string $payload, string $keyBytes, string $associatedData = ''): string
+    public function decryptWithKey(string $payload, #[\SensitiveParameter] string $keyBytes, string $associatedData = ''): string
     {
         if (strlen($keyBytes) !== SODIUM_CRYPTO_AEAD_XCHACHA20POLY1305_IETF_KEYBYTES) {
             throw new CryptoException('Ungültige Schlüssellänge für AEAD-Entschlüsselung.');
@@ -124,7 +141,7 @@ final class CryptoService
     /**
      * Schlüsselt einen bestehenden Chiffretext auf einen neuen 32-Byte-Master-Key um (Key-Rotation, ASVS V11.2.2).
      */
-    public function reEncrypt(string $payload, string $newKeyBytes, string $associatedData = ''): string
+    public function reEncrypt(string $payload, #[\SensitiveParameter] string $newKeyBytes, string $associatedData = ''): string
     {
         $plaintext = $this->decrypt($payload, $associatedData);
         try {
@@ -141,7 +158,7 @@ final class CryptoService
      * @param int<8192, max> $memLimit
      */
     public function deriveKeyFromPassword(
-        string $password,
+        #[\SensitiveParameter] string $password,
         string $salt,
         int $opsLimit = SODIUM_CRYPTO_PWHASH_OPSLIMIT_MODERATE,
         int $memLimit = SODIUM_CRYPTO_PWHASH_MEMLIMIT_MODERATE,
@@ -171,7 +188,7 @@ final class CryptoService
     /**
      * Erzeugt einen kollisionsresistenten SHA-256-Hash (64 Hex-Zeichen) für Token-Lookups (ASVS V11.4.1 / V11.4.3).
      */
-    public function hashLookupToken(string $rawToken): string
+    public function hashLookupToken(#[\SensitiveParameter] string $rawToken): string
     {
         return hash('sha256', $rawToken);
     }

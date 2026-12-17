@@ -104,8 +104,28 @@ final readonly class RecoveryCodeService
 
         foreach ($unusedCodes as $codeEntity) {
             if ($this->passwordService->verify($normalized, $codeEntity->getCodeHash())) {
-                $codeEntity->markAsUsed($utcNow);
-                $this->entityManager->flush();
+                $codeId = $codeEntity->getId();
+                if ($codeId === null) {
+                    return false;
+                }
+
+                // Atomares bedingtes DB-Update verhindert paralleles Einlösen desselben Einmal-Recovery-Codes (ASVS V2.3.3 / V6.5.1).
+                $affectedRows = $this->entityManager->getConnection()->executeStatement(
+                    'UPDATE user_recovery_codes
+                     SET used_at = :now
+                     WHERE id = :id
+                       AND used_at IS NULL',
+                    [
+                        'now' => $utcNow->format('Y-m-d H:i:s'),
+                        'id' => $codeId,
+                    ],
+                );
+
+                if ($affectedRows !== 1) {
+                    return false;
+                }
+
+                $this->entityManager->refresh($codeEntity);
 
                 $this->auditLogger->log(
                     eventType: 'auth.recovery_code.used',

@@ -111,6 +111,20 @@ final class EntityManagerFactory
                 throw new InvalidArgumentException('MySQL-Konfiguration erfordert mindestens dbname und user.');
             }
 
+            $driverOptions = [
+                PDO::ATTR_EMULATE_PREPARES => false,
+                PDO::ATTR_STRINGIFY_FETCHES => false,
+            ];
+
+            $sslCa = is_string($db['ssl_ca'] ?? null) ? trim($db['ssl_ca']) : '';
+            if ($sslCa !== '') {
+                $driverOptions[\Pdo\Mysql::ATTR_SSL_CA] = $sslCa;
+                $verifyServerCert = is_bool($db['ssl_verify_server_cert'] ?? null)
+                    ? $db['ssl_verify_server_cert']
+                    : true;
+                $driverOptions[\Pdo\Mysql::ATTR_SSL_VERIFY_SERVER_CERT] = $verifyServerCert;
+            }
+
             return DriverManager::getConnection([
                 'driver' => 'pdo_mysql',
                 'host' => $host,
@@ -119,10 +133,7 @@ final class EntityManagerFactory
                 'user' => $user,
                 'password' => $password,
                 'charset' => $charset,
-                'driverOptions' => [
-                    PDO::ATTR_EMULATE_PREPARES => false,
-                    PDO::ATTR_STRINGIFY_FETCHES => false,
-                ],
+                'driverOptions' => $driverOptions,
             ], $ormConfig);
         }
 

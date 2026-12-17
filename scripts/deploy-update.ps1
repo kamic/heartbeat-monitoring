@@ -1886,18 +1886,26 @@ try {
     # 8. Optionaler Health-Check
     if (-not [string]::IsNullOrWhiteSpace($HealthUrl)) {
         Write-Step "Prüfe Live-Erreichbarkeit: $HealthUrl"
+        $statusCode = 0
         try {
-            $resp = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 15 -MaximumRedirection 0 -ErrorAction SilentlyContinue
+            $resp = Invoke-WebRequest -Uri $HealthUrl -UseBasicParsing -TimeoutSec 15 -MaximumRedirection 0 -ErrorAction Stop
             $statusCode = [int]$resp.StatusCode
-            if ($statusCode -in @(200, 302, 401)) {
-                Write-Pass "Health-Check erfolgreich (HTTP $statusCode)."
-            }
-            else {
-                Write-WarnLine "Health-Check meldete HTTP $statusCode! Bitte sofort prüfen."
-            }
         }
         catch {
-            Write-WarnLine ("Health-Check fehlgeschlagen: " + $_.Exception.Message)
+            $errResp = $_.Exception.Response
+            if ($null -ne $errResp) {
+                $statusCode = [int]$errResp.StatusCode
+            }
+            else {
+                Write-WarnLine ("Health-Check fehlgeschlagen: " + $_.Exception.Message)
+            }
+        }
+
+        if ($statusCode -in @(200, 302, 401)) {
+            Write-Pass "Health-Check erfolgreich (HTTP $statusCode)."
+        }
+        elseif ($statusCode -gt 0) {
+            Write-WarnLine "Health-Check meldete HTTP $statusCode! Bitte sofort prüfen."
         }
     }
 

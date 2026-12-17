@@ -73,6 +73,10 @@ final class CurlHttpTransport implements HttpTransportInterface
             ];
         }
 
+        if ($request->method === 'HEAD') {
+            $options[CURLOPT_NOBODY] = true;
+        }
+
         if ($request->body !== null) {
             $options[CURLOPT_POSTFIELDS] = $request->body;
         }

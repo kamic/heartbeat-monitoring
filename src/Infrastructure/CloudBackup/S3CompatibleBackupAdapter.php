@@ -351,7 +351,7 @@ final readonly class S3CompatibleBackupAdapter implements CloudBackupStorageAdap
             $prefix .= '/';
         }
 
-        $port = isset($parts['port']) ? ':' . (string) $parts['port'] : '';
+        $port = isset($parts['port']) && $parts['port'] !== 443 ? ':' . (string) $parts['port'] : '';
         $schemeHost = 'https://' . strtolower($parts['host']) . $port;
         $basePath = isset($parts['path']) ? trim($parts['path'], '/') : '';
 

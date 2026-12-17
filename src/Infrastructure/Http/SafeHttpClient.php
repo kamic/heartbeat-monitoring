@@ -97,7 +97,7 @@ final readonly class SafeHttpClient implements SafeHttpClientInterface
         }
 
         // Backslash-Tricks im Hostnamen verhindern.
-        if (str_contains($rawHost, '\\')) {
+        if (str_contains($rawHost, '\\') || str_ends_with($rawHost, '.')) {
             throw new SafeHttpException('Ungültiger Hostname in Ziel-URL.');
         }
 

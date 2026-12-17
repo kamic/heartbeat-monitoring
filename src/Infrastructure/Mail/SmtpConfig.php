@@ -37,7 +37,7 @@ final readonly class SmtpConfig
         int $port,
         string $encryption,
         ?string $username,
-        ?string $password,
+        #[\SensitiveParameter] ?string $password,
         string $fromEmail,
         string $fromName = 'Heartbeat Monitoring',
         int $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS,

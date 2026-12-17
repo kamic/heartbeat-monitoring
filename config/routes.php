@@ -239,8 +239,10 @@ return static function (App $app): void {
                 $admin->post('/backup/cloud/targets/{id:[0-9]+}/test', [AdminBackupController::class, 'testCloudTarget']);
                 $admin->post('/backup/cloud/targets/{id:[0-9]+}/delete', [AdminBackupController::class, 'deleteCloudTarget'])
                     ->add(RequireRecentAuthMiddleware::class);
-                $admin->post('/backup/cloud/run', [AdminBackupController::class, 'runCloudBackup']);
-                $admin->post('/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/start', [AdminBackupController::class, 'startCloudOAuth']);
+                $admin->post('/backup/cloud/run', [AdminBackupController::class, 'runCloudBackup'])
+                    ->add(RequireRecentAuthMiddleware::class);
+                $admin->post('/backup/cloud/oauth/{provider:(?:google_drive|dropbox)}/start', [AdminBackupController::class, 'startCloudOAuth'])
+                    ->add(RequireRecentAuthMiddleware::class);
             })->add(RequireAdminMiddleware::class);
         })->add(RequireAuthMiddleware::class);
     })

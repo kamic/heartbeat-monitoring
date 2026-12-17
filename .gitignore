@@ -107,4 +107,5 @@ Desktop.ini
 # KI-Agent Arbeitsordner (Pläne, Notizen, Entwürfe)
 # ==============================================================================
 /.agent-workspace/
+/.agents/
 

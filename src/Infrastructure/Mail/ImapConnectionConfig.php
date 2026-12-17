@@ -39,7 +39,7 @@ final readonly class ImapConnectionConfig
         int $port,
         string $encryption,
         string $username,
-        string $password,
+        #[\SensitiveParameter] string $password,
         string $folder = 'INBOX',
         int $timeoutSeconds = self::DEFAULT_TIMEOUT_SECONDS,
         int $maxMessages = self::DEFAULT_MAX_MESSAGES,

@@ -94,19 +94,42 @@ final readonly class CheckEvaluatorService
 
             // Fall 2: Gerät ist überfällig (`next_due_at <= now`, inkl. Grace Time) -> atomar auf `DOWN` setzen
             if ($nextDueAt !== null && $nextDueAt->setTimezone(new DateTimeZone('UTC')) <= $utcNow) {
+                $deviceId = $device->getId();
+                if ($deviceId === null) {
+                    continue;
+                }
+
                 $overdueSeconds = max(0, $utcNow->getTimestamp() - $nextDueAt->setTimezone(new DateTimeZone('UTC'))->getTimestamp());
                 $previousStatus = $currentStatus;
+                $nowStr = $utcNow->format('Y-m-d H:i:s');
 
-                $this->entityManager->wrapInTransaction(function () use ($device, $utcNow): void {
-                    $device->updateStatus(DeviceStatus::Down, $utcNow);
-                    $device->setLastAlertAt($utcNow);
-                    $this->entityManager->flush();
-                });
+                // Atomares bedingtes DB-Update verhindert TOCTOU-Race mit gleichzeitigem Heartbeat-Eingang (ASVS V2.3.3).
+                $affectedRows = $this->entityManager->getConnection()->executeStatement(
+                    'UPDATE devices
+                     SET status = :down,
+                         last_status_change_at = :now,
+                         last_alert_at = :now,
+                         updated_at = :now
+                     WHERE id = :id
+                       AND status != :down
+                       AND is_paused = 0
+                       AND next_due_at IS NOT NULL
+                       AND next_due_at <= :now',
+                    [
+                        'down' => DeviceStatus::Down->value,
+                        'now' => $nowStr,
+                        'id' => $deviceId,
+                    ],
+                );
+
+                if ($affectedRows !== 1) {
+                    continue;
+                }
+
+                $this->entityManager->refresh($device);
 
                 $markedDown++;
-                if ($device->getId() !== null) {
-                    $markedDownDeviceIds[] = $device->getId();
-                }
+                $markedDownDeviceIds[] = $deviceId;
 
                 $this->auditLogger->log(
                     eventType: 'device.marked_down',
@@ -198,6 +221,9 @@ final readonly class CheckEvaluatorService
         }
 
         if ($changed) {
+            if (!$this->deviceService->isEffectivelyPaused($device, $utcNow)) {
+                $this->deviceService->refreshNextDueAtAfterResume($device, $utcNow);
+            }
             $this->entityManager->flush();
         }
     }

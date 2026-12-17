@@ -12,6 +12,7 @@ use App\Domain\Entity\Device;
 use App\Domain\Entity\Location;
 use App\Domain\Entity\User;
 use App\Domain\Enum\AuditSeverity;
+use App\Domain\Enum\DeviceStatus;
 use App\Domain\Enum\ScheduleType;
 use App\Infrastructure\Crypto\TokenGenerator;
 use App\Infrastructure\Logging\AuditLogger;
@@ -397,7 +398,11 @@ final readonly class DeviceService
             }
         }
 
+        $wasEffectivelyPaused = $this->isEffectivelyPaused($device, $utcNow);
         $device->setPause($paused, $utcPausedUntil, $utcNow);
+        if ($wasEffectivelyPaused && !$paused && !$this->isEffectivelyPaused($device, $utcNow)) {
+            $this->refreshNextDueAtAfterResume($device, $utcNow);
+        }
         $this->entityManager->flush();
 
         $this->auditLogger->log(
@@ -416,6 +421,26 @@ final readonly class DeviceService
         );
 
         return $device;
+    }
+
+    /**
+     * Berechnet `next_due_at` ab `$utcNow` neu, wenn ein zuvor pausiertes Gerät mit abgelaufener Fälligkeit
+     * wieder aktiviert wird (verhindert sofortige Fehlalarme nach Wartungsfenstern, ASVS V2.3.1).
+     */
+    public function refreshNextDueAtAfterResume(Device $device, DateTimeImmutable $utcNow): bool
+    {
+        if ($device->getLastPingAt() === null || $device->getStatus() === DeviceStatus::Down) {
+            return false;
+        }
+
+        $nextDueAt = $device->getNextDueAt();
+        if ($nextDueAt === null || $nextDueAt->setTimezone(new DateTimeZone('UTC')) > $utcNow) {
+            return false;
+        }
+
+        $device->setNextDueAt($this->scheduleService->calculateNextDueAtForDevice($device, $utcNow));
+
+        return true;
     }
 
     /**

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace App\Http\Controller;
 
+use App\Application\Security\AuthorizationException;
 use App\Application\Security\AuthorizationService;
 use App\Application\Service\Backup\BackupException;
 use App\Application\Service\Backup\BackupSchemaDefinition;
@@ -666,7 +667,9 @@ final readonly class AdminBackupController
                 ->withHeader('Cache-Control', 'no-store');
         }
 
-        if (!$actor->isAdmin()) {
+        try {
+            $this->authorizationService->assertAdmin($actor, 'admin.backup.cloud.oauth_callback', $this->getRemoteIp($request));
+        } catch (AuthorizationException) {
             if ($this->wantsJson($request)) {
                 return $this->json($response, 403, ['error' => 'Zugriff verweigert.']);
             }
@@ -678,6 +681,19 @@ final readonly class AdminBackupController
             $response->getBody()->write('Zugriff verweigert.');
 
             return $response;
+        }
+
+        if (!$this->sessionService->isRecentlyAuthenticated($session)) {
+            if ($this->wantsJson($request)) {
+                return $this->json($response, 403, ['error' => 'Erneute Authentifizierung erforderlich.'])
+                    ->withHeader('X-Reauth-Required', '1');
+            }
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', '/reauth?return=' . rawurlencode('/admin/backup'))
+                ->withHeader('X-Reauth-Required', '1')
+                ->withHeader('Cache-Control', 'no-store');
         }
 
         $code = is_string($query['code'] ?? null) ? $query['code'] : null;

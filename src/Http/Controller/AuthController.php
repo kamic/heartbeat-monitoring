@@ -223,6 +223,20 @@ final readonly class AuthController
             return $response->withStatus(302)->withHeader('Location', '/login');
         }
 
+        if (!$user->mustSetupMfa() && !$this->sessionService->isRecentlyAuthenticated($session)) {
+            if ($this->wantsJson($request)) {
+                return $this->jsonResponse($response, 403, [
+                    'error' => 'Erneute Authentifizierung erforderlich.',
+                    'status' => 403,
+                ])->withHeader('X-Reauth-Required', '1');
+            }
+
+            return $response
+                ->withStatus(302)
+                ->withHeader('Location', '/reauth?return=' . rawurlencode('/mfa/setup'))
+                ->withHeader('X-Reauth-Required', '1');
+        }
+
         $setupData = $this->authService->beginTotpSetup($user, $session);
         $response = $response->withAddedHeader(
             'Set-Cookie',
@@ -258,6 +272,13 @@ final readonly class AuthController
 
         if (!$user instanceof User || !$session instanceof UserSession) {
             return $response->withStatus(401);
+        }
+
+        if (!$user->mustSetupMfa() && !$this->sessionService->isRecentlyAuthenticated($session)) {
+            return $this->jsonResponse($response, 403, [
+                'error' => 'Erneute Authentifizierung erforderlich.',
+                'status' => 403,
+            ])->withHeader('X-Reauth-Required', '1');
         }
 
         $setupCookie = $this->getCookieValue($request, $this->cookieHelper->getTotpSetupCookieName());

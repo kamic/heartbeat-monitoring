@@ -121,9 +121,12 @@ final readonly class CsrfMiddleware implements MiddlewareInterface
             return false;
         }
 
-        $requestPort = $request->getUri()->getPort();
-        $originPort = $parsed['port'] ?? null;
-        if ($requestPort !== null && $originPort !== null && $requestPort !== $originPort) {
+        $effectiveRequestScheme = $this->config->requireHttps ? 'https' : strtolower($request->getUri()->getScheme());
+        $defaultRequestPort = $effectiveRequestScheme === 'https' ? 443 : ($effectiveRequestScheme === 'http' ? 80 : null);
+        $defaultOriginPort = $originScheme === 'https' ? 443 : ($originScheme === 'http' ? 80 : null);
+        $effectiveRequestPort = $request->getUri()->getPort() ?? $defaultRequestPort;
+        $effectiveOriginPort = $parsed['port'] ?? $defaultOriginPort;
+        if ($effectiveRequestPort !== null && $effectiveOriginPort !== null && $effectiveRequestPort !== $effectiveOriginPort) {
             return false;
         }
 

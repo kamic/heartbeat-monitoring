@@ -179,7 +179,9 @@ final readonly class DailyDigestService
         }
 
         if ($sentCount > 0) {
-            $this->settingsService->set(SettingsService::KEY_DIGEST_LAST_SENT_DATE, $todayDate);
+            if (!$force) {
+                $this->settingsService->set(SettingsService::KEY_DIGEST_LAST_SENT_DATE, $todayDate);
+            }
 
             if ($adminDelivered && $adminUpdateSection !== null) {
                 try {

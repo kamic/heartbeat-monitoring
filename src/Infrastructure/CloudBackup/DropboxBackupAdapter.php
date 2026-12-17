@@ -213,6 +213,13 @@ final readonly class DropboxBackupAdapter implements CloudBackupStorageAdapterIn
             throw new CloudBackupException('Ungültiger Dropbox-Dateipfad zum Löschen.');
         }
 
+        $folderPath = $this->normalizeFolderPath($config);
+        $expectedDir = $folderPath === '' ? '/' : $folderPath;
+        $actualDir = str_replace('\\', '/', dirname($remoteId));
+        if (strtolower($actualDir) !== strtolower($expectedDir)) {
+            throw new CloudBackupException('Dropbox-Dateipfad liegt außerhalb des konfigurierten Zielordners.');
+        }
+
         $accessToken = $this->fetchAccessToken($config);
         try {
             $payload = json_encode(['path' => $remoteId], JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES);

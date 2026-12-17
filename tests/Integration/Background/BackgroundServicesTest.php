@@ -194,17 +194,26 @@ final class BackgroundServicesTest extends TestCase
         self::assertSame(NotificationEventType::Down, $fakePush->sent[0]['message']->eventType);
 
         // Lauf 3 bei 10:16:00 (Pause von tempPausedDev abgelaufen, aber < 30 Min seit activeDev-Alarm)
-        // -> tempPausedDev wird automatisch entpausiert und DOWN; activeDev bekommt noch keinen Reminder!
+        // -> tempPausedDev wird automatisch entpausiert und erhält eine neue Intervall+Grace-Frist (10:22:00, bleibt UP)!
         $resAfterTempPause = $evaluator->evaluate(new DateTimeImmutable('2026-12-08 10:16:00', new DateTimeZone('UTC')));
-        self::assertSame(1, $resAfterTempPause->markedDown);
+        self::assertSame(0, $resAfterTempPause->markedDown);
         self::assertSame(0, $resAfterTempPause->remindersSent);
         self::assertSame(2, $resAfterTempPause->pausedSkipped);
         $em->refresh($tempPausedDev);
         self::assertFalse($tempPausedDev->isPaused());
+        self::assertSame(DeviceStatus::Up, $tempPausedDev->getStatus());
+        self::assertSame('2026-12-08 10:22:00', $tempPausedDev->getNextDueAt()?->format('Y-m-d H:i:s'));
+        self::assertCount(1, $fakePush->sent);
+
+        // Lauf 3b bei 10:22:01 (neue Frist nach Pause abgelaufen ohne Ping) -> jetzt wird tempPausedDev DOWN!
+        $resTempPauseOverdue = $evaluator->evaluate(new DateTimeImmutable('2026-12-08 10:22:01', new DateTimeZone('UTC')));
+        self::assertSame(1, $resTempPauseOverdue->markedDown);
+        self::assertSame(0, $resTempPauseOverdue->remindersSent);
+        $em->refresh($tempPausedDev);
         self::assertSame(DeviceStatus::Down, $tempPausedDev->getStatus());
         self::assertCount(2, $fakePush->sent);
 
-        // Lauf 4 bei 10:37:00 (> 30 Min seit 10:06:01 für activeDev, < 30 Min seit 10:16:00 für tempPausedDev)
+        // Lauf 4 bei 10:37:00 (> 30 Min seit 10:06:01 für activeDev, < 30 Min seit 10:22:01 für tempPausedDev)
         // -> genau 1 Reminder für activeDev!
         $resReminder = $evaluator->evaluate(new DateTimeImmutable('2026-12-08 10:37:00', new DateTimeZone('UTC')));
         self::assertSame(0, $resReminder->markedDown);

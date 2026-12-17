@@ -283,14 +283,16 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
                 }
             }
 
-            // Wiederholungs-Intervall für Reminder prüfen
-            if ($isReminder && $device instanceof Device && !$this->isReminderDue($channel, $device, $utcNow)) {
+            $inQuietHours = $this->quietHoursEvaluator->isInQuietHours($user, $utcNow);
+
+            // Wiederholungs-Intervall für Reminder prüfen (inkl. Drosselung von SuppressedQuiet in Ruhezeiten)
+            if ($isReminder && $device instanceof Device && !$this->isReminderDue($channel, $device, $utcNow, $inQuietHours)) {
                 $skippedCount++;
                 continue;
             }
 
             // Ruhezeiten (Quiet Hours) je Benutzer prüfen
-            if ($this->quietHoursEvaluator->isInQuietHours($user, $utcNow)) {
+            if ($inQuietHours) {
                 $this->entityManager->persist(new NotificationLog(
                     channel: $channel,
                     device: $device,
@@ -488,10 +490,20 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
         NotificationChannel $channel,
         Device $device,
         DateTimeImmutable $utcNow,
+        bool $includeSuppressedQuiet = false,
     ): bool {
         $intervalMinutes = $channel->getRepeatIntervalMinutes();
         if ($intervalMinutes <= 0) {
             return false;
+        }
+
+        $statuses = [
+            NotificationDeliveryStatus::Sent,
+            NotificationDeliveryStatus::FallbackSent,
+            NotificationDeliveryStatus::Failed,
+        ];
+        if ($includeSuppressedQuiet) {
+            $statuses[] = NotificationDeliveryStatus::SuppressedQuiet;
         }
 
         $qb = $this->entityManager->createQueryBuilder()
@@ -508,11 +520,7 @@ final readonly class NotificationDispatcher implements HeartbeatTransitionListen
                 NotificationEventType::Warning,
                 NotificationEventType::Reminder,
             ])
-            ->setParameter('statuses', [
-                NotificationDeliveryStatus::Sent,
-                NotificationDeliveryStatus::FallbackSent,
-                NotificationDeliveryStatus::Failed,
-            ])
+            ->setParameter('statuses', $statuses)
             ->orderBy('l.sentAt', 'DESC')
             ->addOrderBy('l.id', 'DESC')
             ->setMaxResults(1);

@@ -139,18 +139,24 @@ final readonly class DeployDatabaseService
 
     private function consumeTaskFile(string $taskFile): ?string
     {
+        // Atomares Umbenennen beansprucht die Einmal-Task-Datei exklusiv und verhindert paralleles Replay (ASVS V2.3.3).
+        $claimedFile = $taskFile . '.' . bin2hex(random_bytes(8)) . '.claimed';
+        if (!@rename($taskFile, $claimedFile)) {
+            return null;
+        }
+
         $content = null;
         try {
-            $size = filesize($taskFile);
+            $size = filesize($claimedFile);
             if ($size !== false && $size > 0 && $size <= self::MAX_TASK_FILE_BYTES) {
-                $read = file_get_contents($taskFile);
+                $read = file_get_contents($claimedFile);
                 if (is_string($read) && $read !== '') {
                     $content = $read;
                 }
             }
         } finally {
-            if (is_file($taskFile)) {
-                unlink($taskFile);
+            if (is_file($claimedFile)) {
+                unlink($claimedFile);
             }
         }
 

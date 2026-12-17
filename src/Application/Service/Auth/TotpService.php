@@ -175,8 +175,30 @@ final readonly class TotpService
         $utcNow = ($now ?? new DateTimeImmutable('now', new DateTimeZone('UTC')))
             ->setTimezone(new DateTimeZone('UTC'));
 
-        $user->setTotpLastTimeSlice($matchedSlice, $utcNow);
-        $this->entityManager->flush();
+        $userId = $user->getId();
+        if ($userId === null) {
+            return false;
+        }
+
+        // Atomares bedingtes DB-Update verhindert paralleles Replay desselben TOTP-Zeit-Slices (ASVS V2.3.3 / V6.5.1).
+        $affectedRows = $this->entityManager->getConnection()->executeStatement(
+            'UPDATE users
+             SET totp_last_time_slice = :slice,
+                 updated_at = :now
+             WHERE id = :id
+               AND (totp_last_time_slice IS NULL OR totp_last_time_slice < :slice)',
+            [
+                'slice' => $matchedSlice,
+                'now' => $utcNow->format('Y-m-d H:i:s'),
+                'id' => $userId,
+            ],
+        );
+
+        if ($affectedRows !== 1) {
+            return false;
+        }
+
+        $this->entityManager->refresh($user);
 
         return true;
     }

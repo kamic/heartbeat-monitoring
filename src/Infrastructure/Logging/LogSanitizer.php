@@ -143,7 +143,9 @@ final class LogSanitizer
         }
 
         if ($value instanceof \DateTimeInterface) {
-            return $value->format('Y-m-d\TH:i:s\Z');
+            return \DateTimeImmutable::createFromInterface($value)
+                ->setTimezone(new \DateTimeZone('UTC'))
+                ->format('Y-m-d\TH:i:s\Z');
         }
 
         if ($value instanceof \BackedEnum) {

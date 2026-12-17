@@ -12,6 +12,7 @@ use App\Application\Service\SessionService;
 use App\Domain\Entity\User;
 use App\Domain\Entity\UserSession;
 use App\Http\CookieHelper;
+use App\Http\Middleware\JsonBodyParsingMiddleware;
 use App\Http\Middleware\SessionMiddleware;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
@@ -32,8 +33,16 @@ final readonly class PasskeyController
     public function beginRegistration(ServerRequestInterface $request, ResponseInterface $response): ResponseInterface
     {
         $user = $request->getAttribute(SessionMiddleware::ATTRIBUTE_USER);
-        if (!$user instanceof User) {
+        $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
+        if (!$user instanceof User || !$session instanceof UserSession) {
             return $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
+        }
+
+        if (!$user->mustSetupMfa() && !$this->sessionService->isRecentlyAuthenticated($session)) {
+            return $this->json($response, 403, [
+                'error' => 'Erneute Authentifizierung erforderlich.',
+                'status' => 403,
+            ])->withHeader('X-Reauth-Required', '1');
         }
 
         try {
@@ -59,6 +68,13 @@ final readonly class PasskeyController
         $session = $request->getAttribute(SessionMiddleware::ATTRIBUTE_SESSION);
         if (!$user instanceof User || !$session instanceof UserSession) {
             return $this->json($response, 401, ['error' => 'Authentifizierung erforderlich.', 'status' => 401]);
+        }
+
+        if (!$user->mustSetupMfa() && !$this->sessionService->isRecentlyAuthenticated($session)) {
+            return $this->json($response, 403, [
+                'error' => 'Erneute Authentifizierung erforderlich.',
+                'status' => 403,
+            ])->withHeader('X-Reauth-Required', '1');
         }
 
         $body = $this->parseJsonOrFormBody($request);
@@ -260,10 +276,19 @@ final readonly class PasskeyController
             return $parsed;
         }
 
-        $raw = (string) $request->getBody();
+        $stream = $request->getBody();
+        if ($stream->isSeekable()) {
+            $stream->rewind();
+        }
+
+        $raw = $stream->read(JsonBodyParsingMiddleware::DEFAULT_MAX_BYTES + 1);
+        if (strlen($raw) > JsonBodyParsingMiddleware::DEFAULT_MAX_BYTES) {
+            return [];
+        }
+
         if (trim($raw) !== '') {
             /** @var mixed $decoded */
-            $decoded = json_decode($raw, true);
+            $decoded = json_decode($raw, true, JsonBodyParsingMiddleware::DEFAULT_MAX_DEPTH);
             if (is_array($decoded)) {
                 /** @var array<string, mixed> $decoded */
                 return $decoded;

@@ -74,8 +74,20 @@ EXTRA_MOUNTS="${EXTRA_MOUNTS:-}"
 CURL_TIMEOUT="${CURL_TIMEOUT:-20}"
 ENABLE_UPDATE_CHECK="${ENABLE_UPDATE_CHECK:-1}"
 UPDATE_CHECK_INTERVAL_HOURS="${UPDATE_CHECK_INTERVAL_HOURS:-6}"
-UPDATE_CACHE_FILE="${UPDATE_CACHE_FILE:-/tmp/heartbeat-qnap-updates.cache}"
-LOCK_DIR="${LOCK_DIR:-/tmp/heartbeat-qnap-metrics.lock}"
+STATE_DIR="${STATE_DIR:-/var/run/heartbeat-qnap-metrics}"
+UPDATE_CACHE_FILE="${UPDATE_CACHE_FILE:-${STATE_DIR}/updates.cache}"
+LOCK_DIR="${LOCK_DIR:-${STATE_DIR}/metrics.lock}"
+
+ensure_state_dir() {
+  if [[ -L "${STATE_DIR}" ]]; then
+    echo "Fehler: STATE_DIR darf kein Symlink sein: ${STATE_DIR}" >&2
+    exit 1
+  fi
+  mkdir -p -m 700 "${STATE_DIR}"
+  chmod 700 "${STATE_DIR}" 2>/dev/null || true
+}
+
+ensure_state_dir
 
 # --- BusyBox-sicherer Lock (kein flock auf QTS erforderlich) ---
 acquire_lock() {
@@ -85,15 +97,23 @@ acquire_lock() {
   fi
 
   # Verwaisten Lock aufräumen (tote PID oder älter als 10 Minuten)
+  local stale=0
   if [[ -r "${LOCK_DIR}/pid" ]]; then
     local old_pid
     old_pid="$(tr -dc '0-9' < "${LOCK_DIR}/pid" || true)"
     if [[ -n "${old_pid}" ]] && ! kill -0 "${old_pid}" 2>/dev/null; then
-      rm -rf "${LOCK_DIR}"
-      if mkdir "${LOCK_DIR}" 2>/dev/null; then
-        printf '%s\n' "$$" > "${LOCK_DIR}/pid"
-        return 0
-      fi
+      stale=1
+    fi
+  fi
+  if [[ "${stale}" -eq 0 ]] && [[ -n "$(find "${LOCK_DIR}" -maxdepth 0 -mmin +10 2>/dev/null || true)" ]]; then
+    stale=1
+  fi
+
+  if [[ "${stale}" -eq 1 ]]; then
+    rm -rf "${LOCK_DIR}"
+    if mkdir "${LOCK_DIR}" 2>/dev/null; then
+      printf '%s\n' "$$" > "${LOCK_DIR}/pid"
+      return 0
     fi
   fi
 
@@ -545,14 +565,23 @@ check_qnap_updates() {
   FW_LATEST_VERSION="${fw_latest}"
   QPKG_UPDATES_PENDING="${qpkg_cnt}"
 
-  # Cache atomar schreiben
-  local tmp_cache="${UPDATE_CACHE_FILE}.tmp.$$"
-  {
-    printf 'checked_at=%s\n' "${now_ts}"
-    printf 'fw_update_available=%s\n' "${FW_UPDATE_AVAILABLE}"
-    printf 'fw_latest_version=%s\n' "${FW_LATEST_VERSION}"
-    printf 'qpkg_updates_pending=%s\n' "${QPKG_UPDATES_PENDING}"
-  } > "${tmp_cache}" 2>/dev/null && mv -f "${tmp_cache}" "${UPDATE_CACHE_FILE}" 2>/dev/null || rm -f "${tmp_cache}" 2>/dev/null || true
+  # Cache atomar schreiben (sichere Temp-Datei im geschützten STATE_DIR)
+  local tmp_cache=""
+  if command -v mktemp >/dev/null 2>&1; then
+    tmp_cache="$(mktemp "${STATE_DIR}/updates.tmp.XXXXXX" 2>/dev/null || true)"
+  fi
+  if [[ -z "${tmp_cache}" ]]; then
+    tmp_cache="${STATE_DIR}/updates.tmp.$$"
+  fi
+  (
+    umask 077
+    {
+      printf 'checked_at=%s\n' "${now_ts}"
+      printf 'fw_update_available=%s\n' "${FW_UPDATE_AVAILABLE}"
+      printf 'fw_latest_version=%s\n' "${FW_LATEST_VERSION}"
+      printf 'qpkg_updates_pending=%s\n' "${QPKG_UPDATES_PENDING}"
+    } > "${tmp_cache}"
+  ) 2>/dev/null && mv -f "${tmp_cache}" "${UPDATE_CACHE_FILE}" 2>/dev/null || rm -f "${tmp_cache}" 2>/dev/null || true
 }
 
 if [[ "${ENABLE_UPDATE_CHECK}" == "1" ]]; then

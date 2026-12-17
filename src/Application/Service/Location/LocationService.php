@@ -6,10 +6,12 @@ namespace App\Application\Service\Location;
 
 use App\Application\Security\AuthorizationException;
 use App\Application\Security\AuthorizationService;
+use App\Application\Service\Schedule\ScheduleService;
 use App\Domain\Entity\Device;
 use App\Domain\Entity\Location;
 use App\Domain\Entity\User;
 use App\Domain\Enum\AuditSeverity;
+use App\Domain\Enum\DeviceStatus;
 use App\Infrastructure\Crypto\TokenGenerator;
 use App\Infrastructure\Logging\AuditLogger;
 use DateTimeImmutable;
@@ -37,6 +39,7 @@ final readonly class LocationService
         private AuthorizationService $authorizationService,
         private TokenGenerator $tokenGenerator,
         private AuditLogger $auditLogger,
+        private ScheduleService $scheduleService = new ScheduleService(),
     ) {
     }
 
@@ -255,7 +258,26 @@ final readonly class LocationService
             }
         }
 
+        $wasPaused = $this->isEffectivelyPaused($location, $utcNow);
         $location->setPause($paused, $utcPausedUntil, $utcNow);
+        if ($wasPaused && !$paused) {
+            /** @var list<Device> $devices */
+            $devices = $this->entityManager->getRepository(Device::class)->findBy([
+                'location' => $location,
+                'isPaused' => false,
+            ]);
+            foreach ($devices as $device) {
+                $nextDueAt = $device->getNextDueAt();
+                if (
+                    $device->getLastPingAt() !== null
+                    && $device->getStatus() !== DeviceStatus::Down
+                    && $nextDueAt !== null
+                    && $nextDueAt->setTimezone(new DateTimeZone('UTC')) <= $utcNow
+                ) {
+                    $device->setNextDueAt($this->scheduleService->calculateNextDueAtForDevice($device, $utcNow));
+                }
+            }
+        }
         $this->entityManager->flush();
 
         $this->auditLogger->log(

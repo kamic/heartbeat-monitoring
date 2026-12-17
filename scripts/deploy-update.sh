@@ -642,12 +642,12 @@ run_remote_db_task() {
     raw_token="$(php -r 'echo bin2hex(random_bytes(32));')"
     [[ "$raw_token" =~ ^[0-9a-f]{64}$ ]] || fail_deploy "Konnte Einmal-Token nicht generieren."
 
-    php -r '
+    printf '%s' "$raw_token" | php -r '
 declare(strict_types=1);
 $action     = $argv[1];
 $forceReset = ($argv[2] === "1");
-$rawToken   = $argv[3];
-$outFile    = $argv[4];
+$outFile    = $argv[3];
+$rawToken   = trim((string) stream_get_contents(STDIN));
 
 $expiresAt = (new DateTimeImmutable("now", new DateTimeZone("UTC")))
     ->modify("+300 seconds")
@@ -662,11 +662,11 @@ $payload = [
 
 file_put_contents($outFile, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
 chmod($outFile, 0600);
-' "$action" "$force_reset" "$raw_token" "$task_json_file"
+' "$action" "$force_reset" "$task_json_file"
 
     cat > "$upload_task_batch" <<EOF
 cd ${REMOTE_DIR}
-put ${task_json_file} var/.deploy-task.json
+put "${task_json_file}" var/.deploy-task.json
 -chmod 600 var/.deploy-task.json
 EOF
 
@@ -696,12 +696,16 @@ EOF
     write_step "Führe DB-Aktion '${action}' über HTTPS aus: POST ${endpoint_url}"
     local http_code="000"
     if curl --http1.1 -sS -X POST -d "" \
-        -H "Authorization: Bearer ${raw_token}" \
+        --proto '=https' --tlsv1.2 \
+        -K - \
         -H "Accept: application/json" \
         --max-time 60 \
         -o "$response_file" \
         -w '%{http_code}' \
-        "$endpoint_url" > "${TMP_WORK_DIR}/http_code.txt"; then
+        "$endpoint_url" > "${TMP_WORK_DIR}/http_code.txt" <<EOF
+header = "Authorization: Bearer ${raw_token}"
+EOF
+    then
         http_code="$(cat "${TMP_WORK_DIR}/http_code.txt")"
     else
         http_code="000"
@@ -2038,25 +2042,25 @@ mkdir ${STAGE_REL}/public
 mkdir ${STAGE_REL}/bin
 mkdir ${STAGE_REL}/docs
 cd ${STAGE_REL}
-put -r ${PAYLOAD_DIR}/src
-put -r ${PAYLOAD_DIR}/vendor
-put -r ${PAYLOAD_DIR}/templates
-put -r ${PAYLOAD_DIR}/resources
-put -r ${PAYLOAD_DIR}/migrations
+put -r "${PAYLOAD_DIR}/src"
+put -r "${PAYLOAD_DIR}/vendor"
+put -r "${PAYLOAD_DIR}/templates"
+put -r "${PAYLOAD_DIR}/resources"
+put -r "${PAYLOAD_DIR}/migrations"
 cd config
-put -r ${PAYLOAD_DIR}/config/htaccess
-put ${PAYLOAD_DIR}/config/routes.php routes.php
-put ${PAYLOAD_DIR}/config/bootstrap.example.php bootstrap.example.php
+put -r "${PAYLOAD_DIR}/config/htaccess"
+put "${PAYLOAD_DIR}/config/routes.php" routes.php
+put "${PAYLOAD_DIR}/config/bootstrap.example.php" bootstrap.example.php
 cd ../public
-put -r ${PAYLOAD_DIR}/public/assets
-put ${PAYLOAD_DIR}/public/index.php index.php
+put -r "${PAYLOAD_DIR}/public/assets"
+put "${PAYLOAD_DIR}/public/index.php" index.php
 cd ../bin
-put ${PAYLOAD_DIR}/bin/doctrine doctrine
+put "${PAYLOAD_DIR}/bin/doctrine" doctrine
 cd ../docs
-put ${PAYLOAD_DIR}/docs/sbom.cdx.json sbom.cdx.json
+put "${PAYLOAD_DIR}/docs/sbom.cdx.json" sbom.cdx.json
 cd ..
-put ${PAYLOAD_DIR}/composer.json composer.json
-put ${PAYLOAD_DIR}/composer.lock composer.lock
+put "${PAYLOAD_DIR}/composer.json" composer.json
+put "${PAYLOAD_DIR}/composer.lock" composer.lock
 EOF
 
     cat > "$SWAP_BATCH" <<EOF
@@ -2101,10 +2105,10 @@ rename ${STAGE_REL}/docs/sbom.cdx.json docs/sbom.cdx.json
 -rmdir ${STAGE_REL}/bin
 -rmdir ${STAGE_REL}/docs
 -rmdir ${STAGE_REL}
-put ${NEW_DEPLOYED_JSON} var/.deployed-release.json
+put "${NEW_DEPLOYED_JSON}" var/.deployed-release.json
 EOF
     if [[ -f "$REMOTE_DEPLOYED_JSON" ]]; then
-        printf 'put %s %s/previous-deployed-release.json\n' "$REMOTE_DEPLOYED_JSON" "$PREV_REL" >> "$SWAP_BATCH"
+        printf 'put "%s" %s/previous-deployed-release.json\n' "$REMOTE_DEPLOYED_JSON" "$PREV_REL" >> "$SWAP_BATCH"
     fi
 else
     php -r '

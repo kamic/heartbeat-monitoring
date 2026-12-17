@@ -71,7 +71,7 @@ final class PasswordService
      *
      * @param list<string> $dynamicContextWords Benutzername, E-Mail-Teile, App-Name etc.
      */
-    public function validatePolicy(string $password, array $dynamicContextWords = []): PasswordPolicyResult
+    public function validatePolicy(#[\SensitiveParameter] string $password, array $dynamicContextWords = []): PasswordPolicyResult
     {
         $errors = [];
 
@@ -116,7 +116,7 @@ final class PasswordService
     /**
      * Hasht ein Passwort unverändert (keine Kürzung/Normalisierung, V6.2.8) mit Argon2id.
      */
-    public function hash(string $password): string
+    public function hash(#[\SensitiveParameter] string $password): string
     {
         return password_hash($password, PASSWORD_ARGON2ID, $this->argonOptions);
     }
@@ -124,7 +124,7 @@ final class PasswordService
     /**
      * Verifiziert ein Passwort unverändert gegen einen Argon2id-Hash.
      */
-    public function verify(string $password, string $hash): bool
+    public function verify(#[\SensitiveParameter] string $password, string $hash): bool
     {
         return password_verify($password, $hash);
     }
@@ -140,7 +140,7 @@ final class PasswordService
     /**
      * Hasht einen Einmal-Recovery-Code mit Argon2id (ASVS V6.5.2).
      */
-    public function hashRecoveryCode(string $recoveryCode): string
+    public function hashRecoveryCode(#[\SensitiveParameter] string $recoveryCode): string
     {
         return $this->hash($this->normalizeRecoveryCode($recoveryCode));
     }
@@ -148,7 +148,7 @@ final class PasswordService
     /**
      * Verifiziert einen eingegebenen Einmal-Recovery-Code gegen seinen Argon2id-Hash.
      */
-    public function verifyRecoveryCode(string $recoveryCode, string $hash): bool
+    public function verifyRecoveryCode(#[\SensitiveParameter] string $recoveryCode, string $hash): bool
     {
         return $this->verify($this->normalizeRecoveryCode($recoveryCode), $hash);
     }

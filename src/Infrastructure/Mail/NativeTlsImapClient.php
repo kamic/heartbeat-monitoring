@@ -195,7 +195,7 @@ final class NativeTlsImapClient implements ImapClientInterface
     /**
      * Liest eine `UID FETCH`-Antwort inkl. RFC-3501-Literalen (`{<bytes>}\r\n<payload>`).
      *
-     * @return list<string>
+     * @return array{headers: string, body: string}
      */
     private function executeFetchCommand(string $command): array
     {
@@ -206,7 +206,8 @@ final class NativeTlsImapClient implements ImapClientInterface
         $tag = $this->nextTag();
         $this->writeRaw($tag . ' ' . $command . "\r\n");
 
-        $literals = [];
+        $headers = null;
+        $body = null;
         for ($i = 0; $i < self::MAX_RESPONSE_LINES; $i++) {
             $line = $this->readLine();
             if (str_starts_with($line, $tag . ' ')) {
@@ -215,7 +216,10 @@ final class NativeTlsImapClient implements ImapClientInterface
                     throw new ImapClientException('IMAP-FETCH wurde vom Server abgelehnt.');
                 }
 
-                return $literals;
+                return [
+                    'headers' => $headers ?? '',
+                    'body' => $body ?? '',
+                ];
             }
 
             if (preg_match('/\{(\d+)\}$/', $line, $matches) === 1) {
@@ -223,7 +227,19 @@ final class NativeTlsImapClient implements ImapClientInterface
                 if ($byteLength > (self::MAX_TEXT_FETCH_BYTES * 2)) {
                     throw new ImapClientException('IMAP-Literal überschreitet das zulässige Größenlimit.');
                 }
-                $literals[] = $byteLength > 0 ? $this->readExactBytes($byteLength) : '';
+                $literal = $byteLength > 0 ? $this->readExactBytes($byteLength) : '';
+                $upperLine = strtoupper($line);
+                if (preg_match('/BODY\[(HEADER|TEXT)[^\]]*\](?:<\d+>)?\s+\{\d+\}$/', $upperLine, $sectionMatch) === 1) {
+                    if ($sectionMatch[1] === 'HEADER') {
+                        $headers = $literal;
+                    } else {
+                        $body = $literal;
+                    }
+                } elseif ($headers === null) {
+                    $headers = $literal;
+                } elseif ($body === null) {
+                    $body = $literal;
+                }
             }
         }
 
@@ -231,12 +247,12 @@ final class NativeTlsImapClient implements ImapClientInterface
     }
 
     /**
-     * @param list<string> $literals
+     * @param array{headers: string, body: string} $literals
      */
     private function parseFetchedMessage(string $uid, array $literals): ImapMessage
     {
-        $rawHeaders = $literals[0] ?? '';
-        $rawBody = $literals[1] ?? '';
+        $rawHeaders = $literals['headers'];
+        $rawBody = $literals['body'];
 
         $headers = $this->parseHeaderBlock($rawHeaders);
         $from = $headers['from'][0] ?? null;
@@ -244,7 +260,7 @@ final class NativeTlsImapClient implements ImapClientInterface
         $recipients = [];
         foreach (['to', 'delivered-to', 'x-original-to', 'envelope-to'] as $rcptKey) {
             foreach ($headers[$rcptKey] ?? [] as $val) {
-                $recipients[] = $val;
+                $recipients[] = $this->stripControlChars($val);
             }
         }
 
