@@ -226,8 +226,8 @@ fi
 # 1. Abhängigkeits-Sicherheitsprüfung vor dem Build (ASVS V15.2.3)
 # ------------------------------------------------------------------------------
 if [[ "$SKIP_AUDIT" -eq 0 ]]; then
-    write_step 'Prüfe Produktionsabhängigkeiten mit `composer audit --no-dev --abandoned=report`'
-    composer --working-dir="$REPO_ROOT" audit --no-dev --abandoned=report --format=plain
+    write_step 'Prüfe Produktionsabhängigkeiten aus composer.lock mit `composer audit --no-dev --abandoned=report --locked`'
+    composer --working-dir="$REPO_ROOT" audit --no-dev --abandoned=report --locked --format=plain
     write_pass 'Keine bekannten Sicherheitslücken oder verwaisten Produktionspakete.'
 else
     write_warn 'composer audit wurde per --skip-audit übersprungen (nicht für Produktiv-Releases empfohlen).'

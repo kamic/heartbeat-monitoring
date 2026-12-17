@@ -35,6 +35,7 @@ final class ReleaseBuildTest extends TestCase
         self::assertStringContainsString("'--classmap-authoritative'", $content);
         self::assertStringContainsString("'audit'", $content);
         self::assertStringContainsString("'--abandoned=report'", $content);
+        self::assertStringContainsString("'--locked'", $content);
 
         // Verbotene Entwicklungs-, VCS- und Secret-Dateien (ASVS V13.4.1 / V13.4.2)
         foreach (
@@ -98,7 +99,7 @@ final class ReleaseBuildTest extends TestCase
         self::assertStringContainsString('--no-dev', $content);
         self::assertStringContainsString('--optimize-autoloader', $content);
         self::assertStringContainsString('--classmap-authoritative', $content);
-        self::assertStringContainsString('audit --no-dev --abandoned=report', $content);
+        self::assertStringContainsString('audit --no-dev --abandoned=report --locked', $content);
 
         // Automatische Git-Tag-Auflösung, --version-Override, --output (inkl. wslpath), --zip-only, --with-checks
         self::assertStringContainsString('describe --tags --exact-match HEAD', $content);

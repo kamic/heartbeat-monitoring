@@ -579,11 +579,12 @@ Write-Step "Starte World4You-Release-Build '$releaseName' (ComposerRuntime: $run
 
 # 1. Abhängigkeits-Sicherheitsprüfung vor dem Build (ASVS V15.2.3)
 if (-not $SkipAudit) {
-    Write-Step 'Prüfe Produktionsabhängigkeiten mit `composer audit --no-dev --abandoned=report`'
+    Write-Step 'Prüfe Produktionsabhängigkeiten aus composer.lock mit `composer audit --no-dev --abandoned=report --locked`'
     Invoke-ComposerCommand -Runtime $runtime -WorkingDirectory $repoRoot -Arguments @(
         'audit',
         '--no-dev',
         '--abandoned=report',
+        '--locked',
         '--format=plain'
     )
     Write-Pass 'Keine bekannten Sicherheitslücken oder verwaisten Produktionspakete.'
