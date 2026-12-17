@@ -24,8 +24,8 @@
         "slim/psr7": "^1.7",
         "slim/slim": "^4.14",
         "spomky-labs/otphp": "^11.3",
-        "symfony/cache": "^7.2 || ^8.0",
-        "symfony/mailer": "^7.2 || ^8.0",
+        "symfony/cache": "^8.2.2",
+        "symfony/mailer": "^8.2.2",
         "twig/twig": "^3.19",
         "web-auth/webauthn-lib": "^5.0"
     },
