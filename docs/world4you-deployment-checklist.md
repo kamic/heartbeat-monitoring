@@ -27,7 +27,7 @@ Diese Checkliste begleitet das gehärtete Erst-Deployment, die Sicherheitsabnahm
   - `heartbeat-monitoring-<version>.zip` (POSIX-ZIP mit Forward-Slashes)
   - `heartbeat-monitoring-<version>.zip.sha256` (SHA-256-Prüfsumme)
   - `heartbeat-monitoring-<version>.manifest.json` (Build-Protokoll)
-- [ ] **Paket-Integrität bestätigt:** Das Build-Skript hat das Post-Build-Audit mit **0 Verstößen** bestanden (kein `.git`, keine `tests/`, kein `.agent-workspace/`, kein `config/bootstrap.php`, keine `.env`/`.htpasswd`, keine Dev-Pakete wie `phpunit`/`phpstan`, keine lokalen Caches/Logs).
+- [ ] **Paket-Integrität bestätigt:** Das Build-Skript hat das Post-Build-Audit mit **0 Verstößen** bestanden (kein `.git`, keine `tests/`, kein `.agents/`, kein `config/bootstrap.php`, keine `.env`/`.htpasswd`, keine Dev-Pakete wie `phpunit`/`phpstan`, keine lokalen Caches/Logs).
 
 ---
 

@@ -104,8 +104,7 @@ Desktop.ini
 .Trashes
 
 # ==============================================================================
-# KI-Agent Arbeitsordner (Pläne, Notizen, Entwürfe)
+# KI-Agent Arbeitsordner (Pläne, Notizen, Entwürfe, Audits)
 # ==============================================================================
-/.agent-workspace/
 /.agents/
 

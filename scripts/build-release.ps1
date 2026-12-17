@@ -284,7 +284,7 @@ function Assert-ReleaseTreeClean {
         '.github',
         '.svn',
         '.hg',
-        '.agent-workspace',
+        '.agents',
         '.idea',
         '.vscode',
         '.phpstan',

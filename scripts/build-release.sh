@@ -324,7 +324,7 @@ if ($stagingDir === false || !is_dir($stagingDir)) {
 }
 
 $forbiddenSegments = [
-    ".git", ".github", ".svn", ".hg", ".agent-workspace",
+    ".git", ".github", ".svn", ".hg", ".agents",
     ".idea", ".vscode", ".phpstan", "node_modules",
 ];
 $forbiddenTopLevel = [

@@ -294,7 +294,7 @@ Für den produktiven SFTP-Upload auf World4You stehen zwei funktionsgleiche Rele
 .\scripts\build-release.ps1 -Version v1.0.0 -OutputRoot C:\Temp\Releases
 ```
 
-Beide Skripte prüfen vorab `composer audit --no-dev --abandoned=report`, kopieren ausschließlich freigegebene Produktionsdateien (Allowlist), installieren Abhängigkeiten mit `--no-dev --optimize-autoloader --classmap-authoritative` (in WSL schnell im isolierten Linux-`/tmp`), verifizieren die Abwesenheit von `.git`, `tests/`, `tools/`, `.agent-workspace/`, `config/bootstrap.php`, `.env`, `.htpasswd` sowie Dev-Paketen und erzeugen im Zielordner (Standard `dist/`):
+Beide Skripte prüfen vorab `composer audit --no-dev --abandoned=report`, kopieren ausschließlich freigegebene Produktionsdateien (Allowlist), installieren Abhängigkeiten mit `--no-dev --optimize-autoloader --classmap-authoritative` (in WSL schnell im isolierten Linux-`/tmp`), verifizieren die Abwesenheit von `.git`, `tests/`, `tools/`, `.agents/`, `config/bootstrap.php`, `.env`, `.htpasswd` sowie Dev-Paketen und erzeugen im Zielordner (Standard `dist/`):
 
 - `heartbeat-monitoring-<version>/` *(entpackter SFTP-Upload-Ordner; entfällt bei `--zip-only`)*
 - `heartbeat-monitoring-<version>.zip` *(POSIX-kompatibles ZIP-Archiv mit Forward-Slashes)*

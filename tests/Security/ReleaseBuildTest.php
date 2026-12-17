@@ -40,7 +40,7 @@ final class ReleaseBuildTest extends TestCase
         foreach (
             [
                 "'.git'",
-                "'.agent-workspace'",
+                "'.agents'",
                 "'tests'",
                 "'tools'",
                 "'config/bootstrap.php'",
@@ -113,7 +113,7 @@ final class ReleaseBuildTest extends TestCase
         foreach (
             [
                 '".git"',
-                '".agent-workspace"',
+                '".agents"',
                 '"tests"',
                 '"tools"',
                 '"config/bootstrap.php"',
