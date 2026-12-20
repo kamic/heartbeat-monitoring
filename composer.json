@@ -21,12 +21,12 @@
         "dragonmantank/cron-expression": "^3.4",
         "monolog/monolog": "^3.8",
         "php-di/php-di": "^7.0",
-        "slim/psr7": "^1.7",
-        "slim/slim": "^4.14",
+        "slim/psr7": "^1.9.0",
+        "slim/slim": "^4.16.2",
         "spomky-labs/otphp": "^11.3",
         "symfony/cache": "^8.2.2",
         "symfony/mailer": "^8.2.2",
-        "twig/twig": "^3.19",
+        "twig/twig": "^3.32",
         "web-auth/webauthn-lib": "^5.0"
     },
     "require-dev": {

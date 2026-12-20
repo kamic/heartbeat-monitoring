@@ -2,7 +2,7 @@
     "$schema": "http://cyclonedx.org/schema/bom-1.5.schema.json",
     "bomFormat": "CycloneDX",
     "specVersion": "1.5",
-    "serialNumber": "urn:uuid:ca9fbedb-29c0-5450-bf4a-79cf0ed1c604",
+    "serialNumber": "urn:uuid:d1ce8578-1307-5bc0-b7fd-1e178d7640a4",
     "version": 1,
     "metadata": {
         "component": {
@@ -25,7 +25,7 @@
                 },
                 {
                     "name": "composer:lock-content-hash",
-                    "value": "a8cbfc83d37f8b5ddceedb78d9e7a41c"
+                    "value": "bc1b260f480fcba683e905d63e1f1878"
                 }
             ]
         },
@@ -1751,12 +1751,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/slim/psr7@1.8.2",
+            "bom-ref": "pkg:composer/slim/psr7@1.9.0",
             "group": "slim",
             "name": "psr7",
-            "version": "1.8.2",
+            "version": "1.9.0",
             "scope": "required",
-            "purl": "pkg:composer/slim/psr7@1.8.2",
+            "purl": "pkg:composer/slim/psr7@1.9.0",
             "description": "Strict PSR-7 implementation",
             "licenses": [
                 {
@@ -1772,7 +1772,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/slimphp/Slim-Psr7/zipball/4c28cf03bed613b450c0dbf2be2969cc9cb04a08"
+                    "url": "https://api.github.com/repos/slimphp/Slim-Psr7/zipball/c4ed6bffdab83b35799511853295beb22199c4c2"
                 },
                 {
                     "type": "website",
@@ -1790,7 +1790,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "4c28cf03bed613b450c0dbf2be2969cc9cb04a08"
+                    "value": "c4ed6bffdab83b35799511853295beb22199c4c2"
                 },
                 {
                     "name": "composer:repository",
@@ -1800,12 +1800,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/slim/slim@4.16.1",
+            "bom-ref": "pkg:composer/slim/slim@4.16.2",
             "group": "slim",
             "name": "slim",
-            "version": "4.16.1",
+            "version": "4.16.2",
             "scope": "required",
-            "purl": "pkg:composer/slim/slim@4.16.1",
+            "purl": "pkg:composer/slim/slim@4.16.2",
             "description": "Slim is a PHP micro framework that helps you quickly write simple yet powerful web applications and APIs",
             "licenses": [
                 {
@@ -1821,7 +1821,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/slimphp/Slim/zipball/a5deedcc6f62536ea7d0e4a0eca4311e3065091d"
+                    "url": "https://api.github.com/repos/slimphp/Slim/zipball/08606f7b0892a232ab199f302961799a5f637bb7"
                 },
                 {
                     "type": "website",
@@ -1839,7 +1839,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "a5deedcc6f62536ea7d0e4a0eca4311e3065091d"
+                    "value": "08606f7b0892a232ab199f302961799a5f637bb7"
                 },
                 {
                     "name": "composer:repository",
@@ -3364,12 +3364,12 @@
         },
         {
             "type": "library",
-            "bom-ref": "pkg:composer/twig/twig@v3.31.1",
+            "bom-ref": "pkg:composer/twig/twig@v3.32.0",
             "group": "twig",
             "name": "twig",
-            "version": "v3.31.1",
+            "version": "v3.32.0",
             "scope": "required",
-            "purl": "pkg:composer/twig/twig@v3.31.1",
+            "purl": "pkg:composer/twig/twig@v3.32.0",
             "description": "Twig, the flexible, fast, and secure template language for PHP",
             "licenses": [
                 {
@@ -3385,7 +3385,7 @@
                 },
                 {
                     "type": "distribution",
-                    "url": "https://api.github.com/repos/twigphp/Twig/zipball/6f6ec372231b53d1d564567a78beb8844cafa132"
+                    "url": "https://api.github.com/repos/twigphp/Twig/zipball/2b7fbfe19db684d368a8543aa6c36cca915a1c65"
                 },
                 {
                     "type": "website",
@@ -3403,7 +3403,7 @@
                 },
                 {
                     "name": "composer:source-reference",
-                    "value": "6f6ec372231b53d1d564567a78beb8844cafa132"
+                    "value": "2b7fbfe19db684d368a8543aa6c36cca915a1c65"
                 },
                 {
                     "name": "composer:repository",
@@ -3566,12 +3566,12 @@
                 "pkg:composer/dragonmantank/cron-expression@v3.6.1",
                 "pkg:composer/monolog/monolog@3.14.0",
                 "pkg:composer/php-di/php-di@7.1.1",
-                "pkg:composer/slim/psr7@1.8.2",
-                "pkg:composer/slim/slim@4.16.1",
+                "pkg:composer/slim/psr7@1.9.0",
+                "pkg:composer/slim/slim@4.16.2",
                 "pkg:composer/spomky-labs/otphp@11.6.0",
                 "pkg:composer/symfony/cache@v8.2.2",
                 "pkg:composer/symfony/mailer@v8.2.2",
-                "pkg:composer/twig/twig@v3.31.1",
+                "pkg:composer/twig/twig@v3.32.0",
                 "pkg:composer/web-auth/webauthn-lib@5.3.19"
             ]
         },
@@ -3782,7 +3782,7 @@
             "dependsOn": []
         },
         {
-            "ref": "pkg:composer/slim/psr7@1.8.2",
+            "ref": "pkg:composer/slim/psr7@1.9.0",
             "dependsOn": [
                 "pkg:composer/fig/http-message-util@1.1.5",
                 "pkg:composer/psr/http-factory@1.1.0",
@@ -3791,7 +3791,7 @@
             ]
         },
         {
-            "ref": "pkg:composer/slim/slim@4.16.1",
+            "ref": "pkg:composer/slim/slim@4.16.2",
             "dependsOn": [
                 "pkg:composer/nikic/fast-route@1.4.0",
                 "pkg:composer/psr/container@2.0.2",
@@ -3993,7 +3993,7 @@
             ]
         },
         {
-            "ref": "pkg:composer/twig/twig@v3.31.1",
+            "ref": "pkg:composer/twig/twig@v3.32.0",
             "dependsOn": [
                 "pkg:composer/symfony/deprecation-contracts@v3.8.1",
                 "pkg:composer/symfony/polyfill-ctype@v1.37.0",

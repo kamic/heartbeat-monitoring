@@ -6,12 +6,15 @@ namespace App\Tests\Unit\Http;
 
 use App\Bootstrap\ApplicationFactory;
 use App\Config\BootstrapConfig;
+use App\Http\CookieHelper;
 use App\Http\HostPolicy;
 use App\Http\Middleware\SecurityHeadersMiddleware;
+use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
 use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
+use Slim\Psr7\Cookies;
 use Slim\Psr7\Factory\ResponseFactory;
 use Slim\Psr7\Factory\ServerRequestFactory;
 
@@ -206,6 +209,60 @@ final class SecurityHeadersMiddlewareTest extends TestCase
         $trace = $app->handle($factory->createServerRequest('TRACE', 'https://ops.example.test/dashboard'));
         self::assertSame(405, $trace->getStatusCode());
         $this->assertBaselineSecurityHeaders($trace, 'same-origin');
+    }
+
+    public function testSlimPsr7HardeningAcceptsCookieHelperHeadersAndRejectsInjections(): void
+    {
+        $config = $this->createConfig(requireHttps: true);
+        $cookieHelper = new CookieHelper($config);
+        $middleware = new SecurityHeadersMiddleware($config, new HostPolicy($config));
+
+        $handler = new class ($cookieHelper) implements RequestHandlerInterface {
+            public function __construct(private readonly CookieHelper $cookieHelper)
+            {
+            }
+
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                $response = (new ResponseFactory())
+                    ->createResponse(200)
+                    ->withHeader('Content-Type', 'text/html')
+                    ->withAddedHeader('Set-Cookie', $this->cookieHelper->buildSessionCookieHeader('a1b2c3d4e5f6', 3600));
+
+                return $this->cookieHelper->attachLogoutHeaders($response);
+            }
+        };
+
+        $request = (new ServerRequestFactory())->createServerRequest('GET', 'https://ops.example.test/account');
+        $response = $middleware->process($request, $handler);
+        $setCookies = $response->getHeader('Set-Cookie');
+
+        self::assertNotEmpty($setCookies);
+        self::assertStringContainsString(CookieHelper::PROD_SESSION_COOKIE . '=a1b2c3d4e5f6', $setCookies[0]);
+        self::assertSame(CookieHelper::CLEAR_SITE_DATA_VALUE, $response->getHeaderLine('Clear-Site-Data'));
+
+        // slim/psr7 1.9.0: CRLF-Header-Injection muss hart mit InvalidArgumentException abgewiesen werden
+        $crlfRejected = false;
+        try {
+            (new ResponseFactory())->createResponse(200)->withHeader('X-Test', "ok\r\nX-Injected: 1");
+        } catch (InvalidArgumentException) {
+            $crlfRejected = true;
+        }
+        self::assertTrue($crlfRejected, 'CRLF-Header-Injection muss durch slim/psr7 abgewiesen werden.');
+
+        // slim/psr7 1.9.0: Cookie-Attribut-Injection (Semikolon/Steuerzeichen in path/domain) wird abgewiesen
+        foreach (['path' => '/; Domain=evil.test', 'domain' => "example.test\r\n; Secure"] as $attr => $maliciousValue) {
+            $cookies = new Cookies();
+            $cookies->set('probe', ['value' => '1', $attr => $maliciousValue]);
+
+            $cookieInjectionRejected = false;
+            try {
+                $cookies->toHeaders();
+            } catch (InvalidArgumentException) {
+                $cookieInjectionRejected = true;
+            }
+            self::assertTrue($cookieInjectionRejected, sprintf('Cookie-Attribut-Injection in "%s" muss abgewiesen werden.', $attr));
+        }
     }
 
     private function assertBaselineSecurityHeaders(

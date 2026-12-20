@@ -63,6 +63,25 @@ final class JsonBodyParsingMiddlewareTest extends TestCase
         }
     }
 
+    public function testIgnoresXmlEntityExpansionPayloadsWithoutParsing(): void
+    {
+        $middleware = new JsonBodyParsingMiddleware($this->responseFactory);
+        $xmlBomb = '<?xml version="1.0"?><!DOCTYPE lolz [<!ENTITY lol "lol">]><lolz>&lol;</lolz>';
+
+        foreach (['application/xml', 'text/xml', 'application/xml; charset=UTF-8'] as $contentType) {
+            $capturedBody = 'sentinel';
+            $handler = $this->createCapturingHandler($capturedBody);
+            $request = $this->requestFactory->createServerRequest('POST', 'https://ops.example.test/devices/suggest-slug')
+                ->withHeader('Content-Type', $contentType)
+                ->withBody($this->streamFactory->createStream($xmlBomb));
+
+            $response = $middleware->process($request, $handler);
+
+            self::assertSame(200, $response->getStatusCode());
+            self::assertNull($capturedBody);
+        }
+    }
+
     public function testPreservesExistingParsedBody(): void
     {
         $middleware = new JsonBodyParsingMiddleware($this->responseFactory);

@@ -402,6 +402,10 @@ final class SettingsAccountAndAdminPagesTest extends TestCase
         self::assertStringContainsString('Viewer Laptop', $accHtml);
         self::assertStringContainsString('Viewer Smartphone', $accHtml);
         self::assertStringContainsString('/assets/js/account.js', $accHtml);
+        // Twig 3.32.0 Regression (Null-Coalescing `??` auf Entity-Methoden & leeren Array-Keys unter strict_variables)
+        self::assertStringContainsString('value="22:00"', $accHtml);
+        self::assertStringContainsString('value="07:00"', $accHtml);
+        self::assertStringContainsString('value="viewer-acc@example.test"', $accHtml);
 
         // 2. Viewer konfiguriert Ruhezeiten (Quiet Hours) & Tagesbericht via HTML-PRG
         $prefsRes = $this->sendHtml(
