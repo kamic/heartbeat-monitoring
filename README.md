@@ -391,3 +391,14 @@ Unter **Admin → Backup & Restore** lassen sich beliebig viele Cloud-Speicherzi
 - **Sicherheit & Betrieb:** Alle Zugangsdaten (`cloud_backup_targets.config_enc`) und die Backup-Passphrase (`app_settings`) werden ausschließlich libsodium-AEAD-verschlüsselt gespeichert, beim `.hbbak`-Restore automatisch mitumgeschlüsselt und niemals im Klartext an die UI zurückgegeben. Pro Lauf wird das Archiv einmalig erzeugt, mit Fehler-Isolation an alle aktiven Ziele hochgeladen, je Ziel automatisch rotiert (`retention_count`, 1–365) und bei Fehlern per System-E-Mail an alle aktiven Admins gemeldet.
 
 Die vollständige Schritt-für-Schritt-Anleitung für 2-Subdomain-Setup, Let's Encrypt, optionale `.htpasswd`, `config/bootstrap.php`, `cron-job.org`, Qualys SSL Labs und den **2–4-wöchigen Parallelbetrieb neben `healthchecks.io`** befindet sich in [`docs/world4you-deployment-checklist.md`](docs/world4you-deployment-checklist.md).
+
+---
+
+## Hinweis zur KI-gestützten Entwicklung
+
+Teile dieses Projekts (Code, Tests und Dokumentation) wurden mithilfe von KI-gestützten Entwicklungsassistenten erstellt und überarbeitet. Architektur, Anforderungen, Sicherheitskonzept sowie die finale Prüfung und Freigabe liegen beim Autor. Alle Änderungen werden automatisiert durch statische Analyse (`PHPStan Level 8 + Strict Rules`), automatisierte Test-Suiten (`PHPUnit`) sowie Prüfungen entlang **OWASP ASVS 5.0.0 (Level 2)** verifiziert.
+
+## Lizenz
+
+Dieses Projekt steht unter der **MIT-Lizenz** – siehe [`LICENSE`](LICENSE) für Details.
+
